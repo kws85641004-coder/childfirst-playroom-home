@@ -1,0 +1,236 @@
+(function () {
+  const HOME_KEY = "ifirst_playroom_home_v1";
+  const STAGE_W = 1280;
+  const STAGE_H = 800;
+
+  let soundOn = true;
+  let tvPad = false;
+  try {
+    const home = JSON.parse(localStorage.getItem(HOME_KEY) || "{}");
+    soundOn = home.soundOn !== false;
+    tvPad = Boolean(home.tvPad);
+  } catch (e) {}
+  document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
+
+  const viewportWrap = document.getElementById("viewportWrap");
+  const stage = document.getElementById("stage");
+  const toastEl = document.getElementById("toast");
+  const setupView = document.getElementById("setupView");
+  const runView = document.getElementById("runView");
+  const endView = document.getElementById("endView");
+  const summaryTime = document.getElementById("summaryTime");
+  const summaryModeBadge = document.getElementById("summaryModeBadge");
+  const modeWorkBtn = document.getElementById("modeWorkBtn");
+  const modeRestBtn = document.getElementById("modeRestBtn");
+  const directMin = document.getElementById("directMin");
+  const directSec = document.getElementById("directSec");
+  const runBadge = document.getElementById("runBadge");
+  const endBadge = document.getElementById("endBadge");
+  const hugeTime = document.getElementById("hugeTime");
+  const startPauseBtn = document.getElementById("startPauseBtn");
+
+  let mode = "work"; // work | rest
+  let durationSec = 300;
+  let remainingSec = 300;
+  let running = false;
+  let endAt = 0;
+  let tickTimer = null;
+  let lastBeepSec = null;
+
+  function fitStage() {
+    const vw = viewportWrap.clientWidth || window.innerWidth;
+    const vh = viewportWrap.clientHeight || window.innerHeight;
+    const scale = Math.min(vw / STAGE_W, vh / STAGE_H);
+    stage.style.transform = `scale(${scale > 0 ? scale : 1})`;
+  }
+  new ResizeObserver(fitStage).observe(viewportWrap);
+  window.addEventListener("resize", fitStage);
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.remove("show"), 1600);
+  }
+
+  function fmt(sec) {
+    sec = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+
+  function beep(freq, durMs, delayMs) {
+    if (!soundOn) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = beep._ctx || (beep._ctx = new AudioCtx());
+      if (ctx.state === "suspended") ctx.resume();
+      const t0 = ctx.currentTime + (delayMs || 0) / 1000;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.12, t0);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durMs / 1000);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + durMs / 1000 + 0.02);
+    } catch (e) {}
+  }
+
+  function syncSetup() {
+    summaryTime.textContent = fmt(durationSec);
+    const isWork = mode === "work";
+    summaryModeBadge.textContent = isWork ? "운동 시간" : "휴식 시간";
+    summaryModeBadge.className = "mode-badge " + mode;
+    modeWorkBtn.classList.toggle("selected", isWork);
+    modeRestBtn.classList.toggle("selected", !isWork);
+    directMin.value = Math.floor(durationSec / 60);
+    directSec.value = durationSec % 60;
+  }
+
+  function syncRun() {
+    const isWork = mode === "work";
+    runBadge.textContent = isWork ? "🔥 운동" : "휴식";
+    runBadge.className = "run-badge " + mode;
+    endBadge.textContent = isWork ? "🔥 운동" : "휴식";
+    endBadge.className = "run-badge " + mode;
+    hugeTime.textContent = fmt(remainingSec);
+    hugeTime.className = "huge-time " + mode;
+    startPauseBtn.textContent = running ? "일시정지" : (remainingSec < durationSec ? "계속" : "시작");
+  }
+
+  function showView(name) {
+    setupView.style.display = name === "setup" ? "flex" : "none";
+    runView.style.display = name === "run" ? "flex" : "none";
+    endView.style.display = name === "end" ? "flex" : "none";
+  }
+
+  function setDuration(sec, minSec) {
+    durationSec = Math.min(99 * 60 + 59, Math.max(minSec || 10, Math.round(sec)));
+    remainingSec = durationSec;
+    syncSetup();
+  }
+
+  function stopTicking() {
+    running = false;
+    if (tickTimer) clearInterval(tickTimer);
+    tickTimer = null;
+  }
+
+  function finish() {
+    stopTicking();
+    remainingSec = 0;
+    syncRun();
+    showView("end");
+    beep(880, 260, 0);
+    beep(880, 260, 320);
+    beep(1174, 520, 640);
+  }
+
+  function tick() {
+    remainingSec = Math.max(0, (endAt - Date.now()) / 1000);
+    const whole = Math.ceil(remainingSec);
+    if (whole <= 3 && whole >= 1 && whole !== lastBeepSec) {
+      lastBeepSec = whole;
+      beep(1046, 140, 0);
+    }
+    syncRun();
+    if (remainingSec <= 0) finish();
+  }
+
+  function start() {
+    if (remainingSec <= 0) remainingSec = durationSec;
+    running = true;
+    lastBeepSec = null;
+    endAt = Date.now() + remainingSec * 1000;
+    if (tickTimer) clearInterval(tickTimer);
+    tickTimer = setInterval(tick, 100);
+    syncRun();
+  }
+
+  function pause() {
+    remainingSec = Math.max(0, (endAt - Date.now()) / 1000);
+    stopTicking();
+    syncRun();
+  }
+
+  document.getElementById("homeBtn").addEventListener("click", () => {
+    window.location.href = "../../index.html";
+  });
+  modeWorkBtn.addEventListener("click", () => { mode = "work"; syncSetup(); });
+  modeRestBtn.addEventListener("click", () => { mode = "rest"; syncSetup(); });
+  document.getElementById("minus30Btn").addEventListener("click", () => setDuration(durationSec - 30));
+  document.getElementById("plus30Btn").addEventListener("click", () => setDuration(durationSec + 30));
+  document.querySelectorAll(".preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setDuration(Number(btn.dataset.sec)));
+  });
+  document.getElementById("directApplyBtn").addEventListener("click", () => {
+    const total = (Number(directMin.value) || 0) * 60 + (Number(directSec.value) || 0);
+    if (total <= 0) {
+      showToast("시간을 입력해 주세요");
+      return;
+    }
+    setDuration(total, 1);
+    showToast(fmt(durationSec) + "으로 맞췄습니다");
+  });
+
+  document.getElementById("switchBtn").addEventListener("click", () => {
+    stopTicking();
+    remainingSec = durationSec;
+    syncRun();
+    showView("run");
+  });
+
+  startPauseBtn.addEventListener("click", () => {
+    if (running) pause();
+    else start();
+  });
+  document.getElementById("runMinus30Btn").addEventListener("click", () => {
+    remainingSec = Math.max(0, remainingSec - 30);
+    if (running) endAt = Date.now() + remainingSec * 1000;
+    lastBeepSec = null;
+    syncRun();
+    if (remainingSec <= 0 && running) finish();
+  });
+  document.getElementById("runPlus30Btn").addEventListener("click", () => {
+    remainingSec = remainingSec + 30;
+    if (running) endAt = Date.now() + remainingSec * 1000;
+    lastBeepSec = null;
+    syncRun();
+  });
+  document.getElementById("runResetBtn").addEventListener("click", () => {
+    stopTicking();
+    remainingSec = durationSec;
+    lastBeepSec = null;
+    syncRun();
+  });
+  document.getElementById("runExitBtn").addEventListener("click", () => {
+    stopTicking();
+    syncSetup();
+    showView("setup");
+  });
+  document.getElementById("againBtn").addEventListener("click", () => {
+    remainingSec = durationSec;
+    showView("run");
+    start();
+  });
+  document.getElementById("endExitBtn").addEventListener("click", () => {
+    syncSetup();
+    showView("setup");
+  });
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("../../sw.js").catch(() => {});
+    });
+  }
+
+  fitStage();
+  syncSetup();
+  syncRun();
+  showView("setup");
+})();

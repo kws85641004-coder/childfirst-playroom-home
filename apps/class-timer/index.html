@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>수업 타이머 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+
+      <!-- 1. 설정 화면 -->
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">수업 타이머</div>
+          <div class="top-spacer"></div>
+        </header>
+
+        <div class="summary-box">
+          <div class="summary-label">현재 타이머 설정</div>
+          <div class="summary-time" id="summaryTime">05:00</div>
+          <div class="mode-badge work" id="summaryModeBadge">운동 시간</div>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="ctrl-btn big mode-btn selected" id="modeWorkBtn">운동 시간</button>
+          <button type="button" class="ctrl-btn big mode-btn" id="modeRestBtn">휴식 시간</button>
+          <button type="button" class="ctrl-btn big" id="minus30Btn">- 30초</button>
+          <button type="button" class="ctrl-btn big" id="plus30Btn">+ 30초</button>
+        </div>
+
+        <div class="btn-row presets">
+          <button type="button" class="ctrl-btn big preset-btn" data-sec="10">10초</button>
+          <button type="button" class="ctrl-btn big preset-btn" data-sec="30">30초</button>
+          <button type="button" class="ctrl-btn big preset-btn" data-sec="60">1분</button>
+          <button type="button" class="ctrl-btn big preset-btn" data-sec="90">1분 30초</button>
+          <button type="button" class="ctrl-btn big preset-btn" data-sec="120">2분</button>
+          <button type="button" class="ctrl-btn big preset-btn" data-sec="180">3분</button>
+          <button type="button" class="ctrl-btn big preset-btn" data-sec="300">5분</button>
+        </div>
+
+        <div class="direct-row">
+          <span class="direct-label">직접 입력</span>
+          <input type="number" class="num-input" id="directMin" min="0" max="99" value="5" />
+          <span class="unit">분</span>
+          <input type="number" class="num-input" id="directSec" min="0" max="59" value="0" />
+          <span class="unit">초</span>
+          <button type="button" class="ctrl-btn big" id="directApplyBtn">맞추기</button>
+        </div>
+
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+      </section>
+
+      <!-- 2. 전체화면 타이머 -->
+      <section class="view run-view" id="runView" style="display: none;">
+        <div class="run-top">
+          <div class="run-badge work" id="runBadge">🔥 운동</div>
+          <button type="button" class="ctrl-btn exit-btn" id="runExitBtn">나가기</button>
+        </div>
+        <div class="huge-time work" id="hugeTime">05:00</div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn primary" id="startPauseBtn">시작</button>
+          <button type="button" class="ctrl-btn huge-btn" id="runMinus30Btn">-30초</button>
+          <button type="button" class="ctrl-btn huge-btn" id="runPlus30Btn">+30초</button>
+          <button type="button" class="ctrl-btn huge-btn" id="runResetBtn">리셋</button>
+        </div>
+      </section>
+
+      <!-- 3. 종료 화면 -->
+      <section class="view run-view" id="endView" style="display: none;">
+        <div class="run-top">
+          <div class="run-badge work" id="endBadge">🔥 운동</div>
+          <div class="top-spacer"></div>
+        </div>
+        <div class="end-text">시간 종료!</div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn primary" id="againBtn">다시</button>
+          <button type="button" class="ctrl-btn huge-btn" id="endExitBtn">나가기</button>
+        </div>
+      </section>
+
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

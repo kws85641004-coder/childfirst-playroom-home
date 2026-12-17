@@ -10,6 +10,7 @@
   --accent-gold: #ffd166;
   --accent-blue: #4ea8de;
   --tv-pad: 0px;
+  --card-font-size: 16px;
 }
 
 * {
@@ -207,7 +208,7 @@ html, body {
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: var(--card-font-size, 16px);
   font-weight: 700;
   line-height: 1.28;
   text-align: center;
@@ -427,4 +428,112 @@ html, body {
 .toast.show {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+/* 카드명 글자크기 조절 */
+.font-size-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.font-size-row .ctrl-btn {
+  min-width: 44px;
+}
+.font-size-value {
+  min-width: 58px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+/* 폴더 카드 */
+.app-card.is-folder {
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.14), inset 0 0 0 5px rgba(255, 255, 255, 0.05);
+}
+.folder-count-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  z-index: 2;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(14, 17, 24, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #f3f5f8;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+/* 선택 묶기 모드 */
+.stage.selecting .app-card {
+  border-style: dashed;
+  border-color: rgba(255, 209, 102, 0.45);
+}
+.stage.selecting .edit-badge-row {
+  display: none;
+}
+.app-card.selected {
+  border: 2px solid var(--accent-gold);
+  background: rgba(255, 209, 102, 0.16);
+}
+.app-card.selected::after {
+  content: "✓";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--accent-gold);
+  color: #141923;
+  font-size: 15px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 폴더 내부 모달 */
+.folder-modal-box {
+  width: 760px;
+  background: #0e1118;
+}
+.folder-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 56vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.folder-inner-card {
+  position: relative;
+  min-height: 104px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 13px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 10px 10px;
+  cursor: pointer;
+}
+.folder-inner-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: var(--card-color, #4ea8de);
+}
+.folder-inner-card:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--border-strong);
 }

@@ -29,12 +29,14 @@
       title,
       color: PALETTE[idx % PALETTE.length],
       hidden: false,
-      custom: false
+      custom: false,
+      type: "card"
     }));
     return {
       items,
       soundOn: true,
-      tvPad: false
+      tvPad: false,
+      cardFontSize: 16
     };
   }
 
@@ -43,6 +45,11 @@
   let currentScale = 1;
   let renamingId = null;
   let selectedNewColor = PALETTE[0];
+  let isSelecting = false;
+  let selectedIds = new Set();
+  let selectedFolderColor = PALETTE[0];
+  let openFolderId = null;
+  let deferredInstallPrompt = null;
 
   // 드래그 상태
   let dragSession = null;
@@ -56,6 +63,8 @@
   const gridScrollArea = document.getElementById("gridScrollArea");
   const launcherGrid = document.getElementById("launcherGrid");
   const hiddenManageBtn = document.getElementById("hiddenManageBtn");
+  const selectTopBar = document.getElementById("selectTopBar");
+  const selectCountLabel = document.getElementById("selectCountLabel");
   const toastEl = document.getElementById("toast");
 
   function loadState() {
@@ -64,10 +73,34 @@
       if (!raw) return buildDefaultState();
       const parsed = JSON.parse(raw);
       if (!parsed || !Array.isArray(parsed.items)) return buildDefaultState();
+      const normalizeCard = (it) => ({
+        id: String(it.id || "card_" + Math.random().toString(36).slice(2)),
+        title: String(it.title || "카드"),
+        color: it.color || PALETTE[0],
+        hidden: Boolean(it.hidden),
+        custom: Boolean(it.custom),
+        type: "card"
+      });
+      const items = parsed.items.map((it) => {
+        if (it && it.type === "folder" && Array.isArray(it.children)) {
+          return {
+            id: String(it.id || "folder_" + Math.random().toString(36).slice(2)),
+            title: String(it.title || "폴더"),
+            color: it.color || PALETTE[0],
+            hidden: Boolean(it.hidden),
+            custom: false,
+            type: "folder",
+            children: it.children.map(normalizeCard)
+          };
+        }
+        return normalizeCard(it || {});
+      });
+      const fontSize = Number(parsed.cardFontSize);
       return {
-        items: parsed.items,
+        items,
         soundOn: parsed.soundOn !== false,
-        tvPad: Boolean(parsed.tvPad)
+        tvPad: Boolean(parsed.tvPad),
+        cardFontSize: Number.isFinite(fontSize) ? Math.min(24, Math.max(13, Math.round(fontSize))) : 16
       };
     } catch (e) {
       return buildDefaultState();
@@ -134,9 +167,16 @@
     const hiddenCount = state.items.filter((it) => it.hidden).length;
     hiddenManageBtn.textContent = `숨긴 카드 (${hiddenCount})`;
 
+    document.documentElement.style.setProperty("--card-font-size", state.cardFontSize + "px");
+    const fontSizeValue = document.getElementById("fontSizeValue");
+    if (fontSizeValue) fontSizeValue.textContent = state.cardFontSize + "px";
+
     normalTopBar.style.display = isEditMode ? "none" : "flex";
-    editTopBar.style.display = isEditMode ? "flex" : "none";
+    editTopBar.style.display = isEditMode && !isSelecting ? "flex" : "none";
+    selectTopBar.style.display = isEditMode && isSelecting ? "flex" : "none";
+    selectCountLabel.textContent = `카드 선택 (${selectedIds.size}개)`;
     stage.classList.toggle("editing", isEditMode);
+    stage.classList.toggle("selecting", isSelecting);
   }
 
   function computeCardHeight(visibleCount) {
@@ -163,7 +203,7 @@
     launcherGrid.innerHTML = "";
     visibleItems.forEach((item) => {
       const card = document.createElement("div");
-      card.className = "app-card";
+      card.className = "app-card" + (item.type === "folder" ? " is-folder" : "") + (selectedIds.has(item.id) ? " selected" : "");
       card.dataset.id = item.id;
       card.style.setProperty("--card-color", item.color);
 
@@ -175,6 +215,13 @@
       titleEl.className = "card-title";
       titleEl.textContent = item.title;
       card.appendChild(titleEl);
+
+      if (item.type === "folder") {
+        const badge = document.createElement("div");
+        badge.className = "folder-count-badge";
+        badge.textContent = (item.children ? item.children.length : 0) + "개";
+        card.appendChild(badge);
+      }
 
       const actions = document.createElement("div");
       actions.className = "edit-badge-row";
@@ -205,16 +252,31 @@
       card.appendChild(actions);
 
       card.addEventListener("pointerdown", (e) => {
-        if (!isEditMode) return;
+        if (!isEditMode || isSelecting) return;
         if (e.button !== 0 && e.pointerType === "mouse") return;
         startDrag(e, item, card);
       });
 
       card.addEventListener("click", () => {
-        if (isEditMode) return;
         if (dragSession && dragSession.moved) return;
-        playClickTone();
-        showToast(`"${item.title}" 선택됨`);
+        if (isSelecting) {
+          if (item.type === "folder") {
+            showToast("폴더는 선택할 수 없습니다");
+            return;
+          }
+          if (selectedIds.has(item.id)) selectedIds.delete(item.id);
+          else selectedIds.add(item.id);
+          playClickTone();
+          renderGrid();
+          return;
+        }
+        if (item.type === "folder") {
+          playClickTone();
+          openFolderModal(item.id);
+          return;
+        }
+        if (isEditMode) return;
+        launchCard(item);
       });
 
       launcherGrid.appendChild(card);
@@ -418,6 +480,185 @@
     }
   });
 
+
+  // 카드 실행 / 폴더 묶기
+  function launchCard(item) {
+    playClickTone();
+    if (item.id === "card_default_1" || item.title === "수업 타이머") {
+      window.location.href = "./apps/class-timer/index.html";
+      return;
+    }
+    if (item.id === "card_default_2" || item.title === "스톱워치") {
+      window.location.href = "./apps/stopwatch/index.html";
+      return;
+    }
+    showToast(`"${item.title}" 선택됨`);
+  }
+
+  const folderCreateModal = document.getElementById("folderCreateModal");
+  const folderNameInput = document.getElementById("folderNameInput");
+  const folderPalette = document.getElementById("folderPalette");
+  const folderOpenModal = document.getElementById("folderOpenModal");
+  const folderOpenTitle = document.getElementById("folderOpenTitle");
+  const folderGrid = document.getElementById("folderGrid");
+  const folderDissolveBtn = document.getElementById("folderDissolveBtn");
+
+  function buildFolderPaletteUI() {
+    folderPalette.innerHTML = "";
+    PALETTE.forEach((hex) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "color-swatch" + (hex === selectedFolderColor ? " selected" : "");
+      btn.style.background = hex;
+      btn.addEventListener("click", () => {
+        selectedFolderColor = hex;
+        buildFolderPaletteUI();
+      });
+      folderPalette.appendChild(btn);
+    });
+  }
+
+  function exitSelecting() {
+    isSelecting = false;
+    selectedIds.clear();
+  }
+
+  document.getElementById("folderSelectBtn").addEventListener("click", () => {
+    isSelecting = true;
+    selectedIds.clear();
+    renderGrid();
+    showToast("묶을 카드를 2개 이상 선택해 주세요");
+  });
+
+  document.getElementById("folderSelectCancelBtn").addEventListener("click", () => {
+    exitSelecting();
+    renderGrid();
+  });
+
+  document.getElementById("folderCreateOpenBtn").addEventListener("click", () => {
+    if (selectedIds.size < 2) {
+      showToast("카드를 2개 이상 선택해 주세요");
+      return;
+    }
+    folderNameInput.value = "";
+    selectedFolderColor = PALETTE[0];
+    buildFolderPaletteUI();
+    folderCreateModal.classList.add("open");
+    setTimeout(() => folderNameInput.focus(), 40);
+  });
+
+  document.getElementById("cancelFolderCreateBtn").addEventListener("click", () => {
+    folderCreateModal.classList.remove("open");
+  });
+
+  document.getElementById("confirmFolderCreateBtn").addEventListener("click", () => {
+    const title = folderNameInput.value.trim();
+    if (!title) {
+      showToast("폴더명을 입력해 주세요");
+      return;
+    }
+    const selected = state.items.filter((it) => selectedIds.has(it.id) && it.type !== "folder");
+    if (selected.length < 2) {
+      showToast("카드를 2개 이상 선택해 주세요");
+      return;
+    }
+    const firstIdx = state.items.findIndex((it) => it.id === selected[0].id);
+    const folder = {
+      id: "folder_" + Date.now(),
+      title,
+      color: selectedFolderColor,
+      hidden: false,
+      custom: false,
+      type: "folder",
+      children: selected.map((it) => ({ ...it, hidden: false, type: "card" }))
+    };
+    state.items = state.items.filter((it) => !selectedIds.has(it.id));
+    state.items.splice(Math.min(firstIdx, state.items.length), 0, folder);
+    exitSelecting();
+    saveState();
+    renderGrid();
+    folderCreateModal.classList.remove("open");
+    showToast(`"${title}" 폴더를 만들었습니다`);
+  });
+
+  function openFolderModal(id) {
+    const folder = state.items.find((it) => it.id === id && it.type === "folder");
+    if (!folder) return;
+    openFolderId = id;
+    folderOpenTitle.textContent = folder.title;
+    folderGrid.innerHTML = "";
+    (folder.children || []).forEach((child) => {
+      const cell = document.createElement("div");
+      cell.className = "folder-inner-card";
+      cell.style.setProperty("--card-color", child.color);
+      const t = document.createElement("div");
+      t.className = "card-title";
+      t.textContent = child.title;
+      cell.appendChild(t);
+      if (isEditMode) {
+        const outBtn = document.createElement("button");
+        outBtn.type = "button";
+        outBtn.className = "ctrl-btn";
+        outBtn.style.height = "34px";
+        outBtn.textContent = "꺼내기";
+        outBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          takeOutOfFolder(folder.id, child.id);
+        });
+        cell.appendChild(outBtn);
+      } else {
+        cell.addEventListener("click", () => {
+          folderOpenModal.classList.remove("open");
+          launchCard(child);
+        });
+      }
+      folderGrid.appendChild(cell);
+    });
+    folderDissolveBtn.style.display = isEditMode ? "" : "none";
+    folderOpenModal.classList.add("open");
+  }
+
+  function takeOutOfFolder(folderId, childId) {
+    const fIdx = state.items.findIndex((it) => it.id === folderId && it.type === "folder");
+    if (fIdx === -1) return;
+    const folder = state.items[fIdx];
+    const cIdx = folder.children.findIndex((c) => c.id === childId);
+    if (cIdx === -1) return;
+    const [child] = folder.children.splice(cIdx, 1);
+    child.hidden = false;
+    child.type = "card";
+    state.items.splice(fIdx + 1, 0, child);
+    const folderGone = folder.children.length === 0;
+    if (folderGone) state.items.splice(fIdx, 1);
+    saveState();
+    renderGrid();
+    showToast(`"${child.title}" 카드를 꺼냈습니다`);
+    if (folderGone) {
+      folderOpenModal.classList.remove("open");
+      openFolderId = null;
+    } else {
+      openFolderModal(folderId);
+    }
+  }
+
+  document.getElementById("closeFolderBtn").addEventListener("click", () => {
+    folderOpenModal.classList.remove("open");
+    openFolderId = null;
+  });
+
+  folderDissolveBtn.addEventListener("click", () => {
+    const fIdx = state.items.findIndex((it) => it.id === openFolderId && it.type === "folder");
+    if (fIdx === -1) return;
+    const folder = state.items[fIdx];
+    const children = (folder.children || []).map((c) => ({ ...c, hidden: false, type: "card" }));
+    state.items.splice(fIdx, 1, ...children);
+    saveState();
+    renderGrid();
+    folderOpenModal.classList.remove("open");
+    openFolderId = null;
+    showToast("폴더를 풀었습니다");
+  });
+
   // 이름 수정 / 추가 / 숨김 / 복원
   const renameModal = document.getElementById("renameModal");
   const renameInput = document.getElementById("renameInput");
@@ -521,7 +762,8 @@
       title,
       color: selectedNewColor,
       hidden: false,
-      custom: true
+      custom: true,
+      type: "card"
     });
     saveState();
     renderGrid();
@@ -615,6 +857,9 @@
     state = buildDefaultState();
     state.soundOn = keepSound;
     state.tvPad = keepTv;
+    exitSelecting();
+    folderOpenModal.classList.remove("open");
+    openFolderId = null;
     saveState();
     renderGrid();
     resetModal.classList.remove("open");
@@ -671,10 +916,51 @@
 
   document.getElementById("doneEditBtn").addEventListener("click", () => {
     isEditMode = false;
+    exitSelecting();
     saveState();
     renderGrid();
     showToast("편집이 완료되었습니다");
   });
+
+
+  // 카드명 글자크기 / 웹앱 설치
+  function setCardFontSize(next) {
+    state.cardFontSize = Math.min(24, Math.max(13, Math.round(next)));
+    saveState();
+    syncTopControls();
+  }
+  document.getElementById("fontMinusBtn").addEventListener("click", () => setCardFontSize(state.cardFontSize - 1));
+  document.getElementById("fontPlusBtn").addEventListener("click", () => setCardFontSize(state.cardFontSize + 1));
+  document.getElementById("fontResetBtn").addEventListener("click", () => setCardFontSize(16));
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    showToast("웹앱이 설치되었습니다");
+  });
+  document.getElementById("installAppBtn").addEventListener("click", async () => {
+    const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    if (standalone) {
+      showToast("이미 앱으로 실행 중입니다");
+      return;
+    }
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      try { await deferredInstallPrompt.userChoice; } catch (e) {}
+      deferredInstallPrompt = null;
+      return;
+    }
+    showToast("브라우저 메뉴에서 홈 화면에 추가를 눌러주세요");
+  });
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
 
   // 초기 렌더
   fitStage();

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>스톱워치 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+
+      <!-- 1. 설정 및 기록 화면 -->
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">스톱워치</div>
+          <div class="top-spacer"></div>
+        </header>
+
+        <div class="panel">
+          <div class="panel-title">표시 형식 및 음성 안내</div>
+          <div class="btn-row">
+            <button type="button" class="ctrl-btn big" id="formatMinSecBtn">분:초 (00:00)</button>
+            <button type="button" class="ctrl-btn big" id="formatDecimalBtn">소수점 (00:00.00)</button>
+            <button type="button" class="ctrl-btn big" id="voiceEvery10Btn">10초마다 음성 꺼짐</button>
+            <button type="button" class="ctrl-btn big" id="voiceReadyBtn">준비·시작 음성 꺼짐</button>
+          </div>
+        </div>
+
+        <div class="panel records-panel">
+          <div class="records-head">
+            <div class="panel-title" id="recordsTitle">저장된 도착 기록 (0건 · 1등과의 차이 포함)</div>
+            <button type="button" class="ctrl-btn danger" id="clearRecordsBtn">기록 전체 비우기</button>
+          </div>
+          <div class="records-grid" id="recordsGrid"></div>
+        </div>
+
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+      </section>
+
+      <!-- 2. 전체화면 스톱워치 -->
+      <section class="view run-view" id="runView" style="display: none;">
+        <div class="run-top">
+          <div class="run-badge">스톱워치</div>
+          <button type="button" class="ctrl-btn exit-btn" id="runExitBtn">나가기</button>
+        </div>
+        <div class="huge-time" id="hugeTime">00:00.00</div>
+        <div class="badge-bar" id="badgeBar"></div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn primary" id="startPauseBtn">시작</button>
+          <button type="button" class="ctrl-btn huge-btn" id="recordBtn">기록</button>
+          <button type="button" class="ctrl-btn huge-btn" id="finishBtn">종료</button>
+          <button type="button" class="ctrl-btn huge-btn" id="decimalToggleBtn">소수점 ON</button>
+          <button type="button" class="ctrl-btn huge-btn" id="resetBtn">리셋</button>
+        </div>
+      </section>
+
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

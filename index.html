@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>아이퍼스트 플레이룸</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
 </head>
 <body>
   <div class="viewport-wrap" id="viewportWrap">
@@ -26,9 +30,19 @@
         <div class="brand-title" style="color: var(--accent-gold);">편집 모드 (드래그로 순서 변경)</div>
         <div class="top-controls">
           <button type="button" class="ctrl-btn primary" id="addCardBtn">+ 카드 추가</button>
+          <button type="button" class="ctrl-btn" id="folderSelectBtn">폴더 묶기</button>
           <button type="button" class="ctrl-btn" id="hiddenManageBtn">숨긴 카드 (0)</button>
           <button type="button" class="ctrl-btn danger" id="resetDefaultBtn">기본값 복원</button>
           <button type="button" class="ctrl-btn edit-on" id="doneEditBtn">편집 완료</button>
+        </div>
+      </header>
+
+      <!-- 선택 묶기 진행 중 상단 바 -->
+      <header class="top-bar" id="selectTopBar" style="display: none;">
+        <div class="brand-title" style="color: var(--accent-gold);" id="selectCountLabel">카드 선택 (0개)</div>
+        <div class="top-controls">
+          <button type="button" class="ctrl-btn primary" id="folderCreateOpenBtn">묶기 실행</button>
+          <button type="button" class="ctrl-btn" id="folderSelectCancelBtn">선택 취소</button>
         </div>
       </header>
 
@@ -55,6 +69,16 @@
           기본값 복원
         </button>
       </div>
+      <div>
+        <span class="field-label">카드명 글자크기</span>
+        <div class="font-size-row">
+          <button type="button" class="ctrl-btn" id="fontMinusBtn" aria-label="글자 작게">-</button>
+          <span class="font-size-value" id="fontSizeValue">16px</span>
+          <button type="button" class="ctrl-btn" id="fontPlusBtn" aria-label="글자 크게">+</button>
+          <button type="button" class="ctrl-btn" id="fontResetBtn">기본값 16px</button>
+        </div>
+      </div>
+      <button type="button" class="ctrl-btn" id="installAppBtn" style="height: 42px;">웹앱 설치하기</button>
       <div class="modal-actions">
         <button type="button" class="ctrl-btn" id="closeSettingsBtn">닫기</button>
       </div>
@@ -115,6 +139,37 @@
       <div class="modal-actions">
         <button type="button" class="ctrl-btn" id="cancelResetBtn">취소</button>
         <button type="button" class="ctrl-btn danger" id="confirmResetBtn">복원 실행</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 폴더 생성 모달 -->
+  <div class="modal-backdrop" id="folderCreateModal">
+    <div class="modal-box">
+      <div class="modal-title">폴더 만들기</div>
+      <div>
+        <label class="field-label" for="folderNameInput">폴더명</label>
+        <input type="text" class="text-input" id="folderNameInput" maxlength="24" placeholder="예: 월요일 수업" />
+      </div>
+      <div>
+        <span class="field-label">상단 포인트 색상</span>
+        <div class="color-palette" id="folderPalette"></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="ctrl-btn" id="cancelFolderCreateBtn">취소</button>
+        <button type="button" class="ctrl-btn primary" id="confirmFolderCreateBtn">만들기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 폴더 열기 모달 -->
+  <div class="modal-backdrop" id="folderOpenModal">
+    <div class="modal-box folder-modal-box">
+      <div class="modal-title" id="folderOpenTitle">폴더</div>
+      <div class="folder-grid" id="folderGrid"></div>
+      <div class="modal-actions">
+        <button type="button" class="ctrl-btn danger" id="folderDissolveBtn" style="display: none;">폴더 풀기</button>
+        <button type="button" class="ctrl-btn primary" id="closeFolderBtn">닫기</button>
       </div>
     </div>
   </div>
