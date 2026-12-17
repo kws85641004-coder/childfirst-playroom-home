@@ -118,8 +118,8 @@
   }
 
   function syncSetup() {
-    minInput.value = minSec;
-    maxInput.value = maxSec;
+    if (document.activeElement !== minInput) minInput.value = minSec;
+    if (document.activeElement !== maxInput) maxInput.value = maxSec;
     volumeSlider.value = volume;
     volumeValue.textContent = volume === 100
       ? "100% (기본 · 이전 500%)"
@@ -203,6 +203,14 @@
   $("homeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
   minInput.addEventListener("change", () => readTimes("min"));
   maxInput.addEventListener("change", () => readTimes("max"));
+  minInput.addEventListener("input", () => {
+    const v = Math.round(Number(minInput.value));
+    if (v >= 1) { minSec = Math.min(600, v); if (maxSec < minSec) maxSec = minSec; syncSetup(); }
+  });
+  maxInput.addEventListener("input", () => {
+    const v = Math.round(Number(maxInput.value));
+    if (v >= 1) { maxSec = Math.min(600, v); if (minSec > maxSec) minSec = maxSec; syncSetup(); }
+  });
   volumeSlider.addEventListener("input", () => {
     volume = Number(volumeSlider.value);
     syncSetup();
