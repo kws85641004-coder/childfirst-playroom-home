@@ -271,6 +271,7 @@
           return;
         }
         if (item.type === "folder") {
+          if (openFolderId === item.id && document.getElementById("folderOpenModal").classList.contains("open")) return;
           playClickTone();
           openFolderModal(item.id);
           return;
@@ -335,12 +336,15 @@
     cardEl.classList.add("dragging-source");
     lastPointerClient = { x: e.clientX, y: e.clientY };
 
+    ghost.style.opacity = "0";
     dragSession = {
       draggedId: item.id,
       offsetX,
       offsetY,
       ghost,
-      moved: false
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY
     };
 
     startAutoScrollLoop();
@@ -440,10 +444,17 @@
       dragSession.ghost.parentNode.removeChild(dragSession.ghost);
     }
     const wasMoved = dragSession.moved;
+    const draggedId = dragSession.draggedId;
     dragSession = null;
     renderGrid();
     if (wasMoved) {
       showToast("순서가 저장되었습니다");
+    } else {
+      const item = state.items.find((it) => it.id === draggedId);
+      if (item && item.type === "folder") {
+        playClickTone();
+        openFolderModal(item.id);
+      }
     }
     setTimeout(() => {
       // 클릭 판정 방지용 짧은 딜레이 종료
@@ -453,7 +464,9 @@
   window.addEventListener("pointermove", (e) => {
     if (!dragSession) return;
     lastPointerClient = { x: e.clientX, y: e.clientY };
+    if (!dragSession.moved && Math.hypot(e.clientX - dragSession.startX, e.clientY - dragSession.startY) < 8) return;
     dragSession.moved = true;
+    dragSession.ghost.style.opacity = "";
     updateGhostPosition(e.clientX, e.clientY);
     reorderByPointer(e.clientX, e.clientY);
   });

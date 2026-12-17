@@ -194,7 +194,7 @@
     if (running) endAt = Date.now() + remainingSec * 1000;
     lastBeepSec = null;
     syncRun();
-    if (remainingSec <= 0 && running) finish();
+    if (remainingSec <= 0) finish();
   });
   document.getElementById("runPlus30Btn").addEventListener("click", () => {
     remainingSec = remainingSec + 30;
