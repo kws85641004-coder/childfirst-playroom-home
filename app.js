@@ -20,7 +20,8 @@
     "발차기 챌린지", "타격 챌린지", "심판 전광판", "품새 배우기", "유급자 필수동작", "품새 퀴즈", "듣고 맞추기",
     "보고 맞추기", "발차기 콤보", "발차기 카운트", "능력피구", "몸으로 말해요", "제비뽑기", "팀 나누기",
     "주사위", "순서 정하기", "미션 뽑기", "스펙쌓기", "출석 체크", "오늘의 목표", "칭찬 스티커",
-    "도장 규칙", "준비 운동", "마무리 스트레칭", "호신술 안내", "겨루기 안내", "공지 보드", "자유 활동"
+    "도장 규칙", "준비 운동", "마무리 스트레칭", "호신술 안내", "겨루기 안내", "공지 보드", "자유 활동",
+    "차량 추적", "와이파이 QR", "서킷"
   ];
 
   function buildDefaultState() {
@@ -94,6 +95,18 @@
           };
         }
         return normalizeCard(it || {});
+      });
+      // 새로 추가된 기본 카드(차량 추적·와이파이 QR·서킷)를 기존 저장 상태에도 붙인다
+      const existingIds = new Set();
+      items.forEach((it) => {
+        existingIds.add(it.id);
+        if (it.type === "folder") it.children.forEach((child) => existingIds.add(child.id));
+      });
+      DEFAULT_TITLES.forEach((title, idx) => {
+        const id = "card_default_" + (idx + 1);
+        if (idx >= 35 && !existingIds.has(id)) {
+          items.push({ id, title, color: PALETTE[idx % PALETTE.length], hidden: false, custom: false, type: "card" });
+        }
       });
       const fontSize = Number(parsed.cardFontSize);
       return {
@@ -520,6 +533,26 @@
     }
     if (item.id === "card_default_4" || item.title === "폭탄 게임") {
       window.location.href = "./apps/bomb/index.html";
+      return;
+    }
+    if (item.id === "card_default_3" || item.title === "인터벌 타이머" || item.title === "인터벌") {
+      window.location.href = "./apps/interval/index.html";
+      return;
+    }
+    if (item.id === "card_default_6" || item.title === "셔틀런") {
+      window.location.href = "./apps/shuttle-run/index.html";
+      return;
+    }
+    if (item.id === "card_default_36" || item.title === "차량 추적") {
+      window.location.href = "./apps/vehicle-tracker/index.html";
+      return;
+    }
+    if (item.id === "card_default_37" || item.title === "와이파이 QR") {
+      window.location.href = "./apps/wifi-qr/index.html";
+      return;
+    }
+    if (item.id === "card_default_38" || item.title === "서킷") {
+      window.location.href = "./apps/circuit/index.html";
       return;
     }
     showToast(`"${item.title}" 선택됨`);

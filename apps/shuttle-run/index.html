@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>셔틀런 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">셔틀런</div>
+          <div class="top-spacer"></div>
+        </header>
+
+        <div class="panel">
+          <div class="panel-title">셔틀런 거리 · 배속 · 시작 단계 · 목표 설정</div>
+          <div class="row-label-block">거리</div>
+          <div class="option-row" id="distanceRow">
+            <button type="button" class="option-btn" data-distance="5">5m</button>
+            <button type="button" class="option-btn" data-distance="8">8m</button>
+            <button type="button" class="option-btn" data-distance="10">10m</button>
+            <button type="button" class="option-btn" data-distance="15">15m</button>
+            <button type="button" class="option-btn" data-distance="20">20m</button>
+          </div>
+          <div class="setting-row">
+            <button type="button" class="ctrl-btn big" id="speedMinusBtn">-</button>
+            <span class="row-label">배속</span>
+            <span class="value-box" id="speedValue">1.00</span>
+            <span class="unit">×</span>
+            <button type="button" class="ctrl-btn big" id="speedPlusBtn">+</button>
+            <button type="button" class="ctrl-btn big" id="levelMinusBtn">-</button>
+            <span class="row-label">시작 단계</span>
+            <span class="value-box" id="levelValue">1</span>
+            <span class="unit">단계</span>
+            <button type="button" class="ctrl-btn big" id="levelPlusBtn">+</button>
+            <button type="button" class="ctrl-btn big primary" id="speedResetBtn">배속 1.00 초기화</button>
+          </div>
+          <div class="row-label-block">목표</div>
+          <div class="option-row" id="goalRow">
+            <button type="button" class="option-btn" data-goal="0">목표 없음</button>
+            <button type="button" class="option-btn" data-goal="20">20회</button>
+            <button type="button" class="option-btn" data-goal="30">30회</button>
+            <button type="button" class="option-btn" data-goal="50">50회</button>
+            <button type="button" class="option-btn" data-goal="100">100회</button>
+          </div>
+          <div class="row-label-block">카운트 방식</div>
+          <div class="option-row" id="countRow">
+            <button type="button" class="option-btn" data-count="oneway">편도 카운트</button>
+            <button type="button" class="option-btn" data-count="roundtrip">왕복 카운트</button>
+          </div>
+          <div class="guide">배속 0.50~1.50 (0.05 단위) · 시작 단계 1~21단계부터 시작해요. 큰화면에서 준비 후 출발 신호가 울리고, 일시정지하면 남은 구간 시간부터 이어져요.</div>
+        </div>
+
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+      </section>
+
+      <section class="view" id="runView" style="display: none;">
+        <div class="run-top">
+          <div class="run-title">셔틀런</div>
+          <div class="status-bar" id="statusBar">1단계 · 다음 1 / 7구간 · 진행 00:00</div>
+          <button type="button" class="ctrl-btn exit-btn" id="exitBtn">설정으로</button>
+        </div>
+        <div class="state-row">
+          <div class="level-badge" id="levelBadge"><span class="badge-dot"></span><span id="levelBadgeText">워밍업 스타트 · Lv.1</span></div>
+          <div class="segment-text" id="segmentText">1단계 · 다음 1 / 7구간</div>
+        </div>
+        <div class="count-area">
+          <div class="count-wrap">
+            <span class="huge-count" id="hugeCount">0</span>
+            <span class="count-unit" id="countUnit">편도</span>
+          </div>
+          <div class="progress-box" id="progressBox">00:00</div>
+        </div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn green" id="startBtn">시작</button>
+          <button type="button" class="ctrl-btn huge-btn" id="resetBtn">처음부터</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>차량 추적 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="listView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">차량 추적</div>
+          <div class="top-spacer"></div>
+        </header>
+        <div class="tool-bar">
+          <div class="conn-status" id="connStatus">실시간 수신 서버 연결 대기 · 로컬 저장 · 수신 0/1대</div>
+          <div class="tool-btns">
+            <button type="button" class="ctrl-btn big green" id="allMapBtn">전체 차량 지도</button>
+            <button type="button" class="ctrl-btn big" id="dojangSettingBtn">도장 위치 설정</button>
+            <button type="button" class="ctrl-btn big primary" id="addVehicleBtn">+ 차량 추가</button>
+          </div>
+        </div>
+        <div class="vehicle-grid" id="vehicleGrid"></div>
+        <div class="dojang-line" id="dojangLine">기준 도장: 아이퍼스트 태권도 (설정됨)</div>
+      </section>
+
+      <section class="view map-view" id="mapView" style="display: none;">
+        <div class="map-area" id="mapArea">
+          <div class="tile-layer" id="tileLayer"></div>
+          <svg class="path-layer" id="pathLayer"></svg>
+          <div class="marker-layer" id="markerLayer"></div>
+          <div class="map-top-bar">
+            <button type="button" class="ctrl-btn overlay-btn" id="backToListBtn">← 차량 선택</button>
+            <div class="filter-group" id="filterGroup"></div>
+            <div class="map-top-right">
+              <div class="recv-badge" id="recvBadge">운행·대기 수신 0 / 1대</div>
+              <button type="button" class="ctrl-btn overlay-btn orange" id="mapAddVehicleBtn">+ 차량 추가</button>
+            </div>
+          </div>
+          <div class="zoom-controls">
+            <button type="button" class="zoom-btn" id="zoomInBtn">+</button>
+            <div class="zoom-level" id="zoomLevel">16x</div>
+            <button type="button" class="zoom-btn" id="zoomOutBtn">-</button>
+          </div>
+          <div class="map-bottom-bar">
+            <button type="button" class="ctrl-btn overlay-btn" id="myVehicleBtn">내 차량 보기</button>
+            <button type="button" class="ctrl-btn overlay-btn" id="dojangViewBtn">도장 보기</button>
+            <button type="button" class="ctrl-btn overlay-btn selected" id="koreanMapBtn">한글 지도</button>
+            <button type="button" class="ctrl-btn overlay-btn" id="pickDojangBtn">도장 위치 찍기</button>
+            <button type="button" class="ctrl-btn overlay-btn" id="clearPathBtn">경로 지우기</button>
+            <button type="button" class="ctrl-btn overlay-btn" id="virtualBtn">가상 주행 테스트</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="vehicleModal">
+    <div class="modal-box">
+      <div class="modal-title" id="vehicleModalTitle">차량 추가</div>
+      <div>
+        <label class="field-label" for="vehicleNameInput">차량명</label>
+        <input type="text" class="text-input" id="vehicleNameInput" maxlength="20" placeholder="예: 2호차" />
+      </div>
+      <div>
+        <label class="field-label" for="vehicleTypeInput">차종</label>
+        <input type="text" class="text-input" id="vehicleTypeInput" maxlength="20" placeholder="예: 스타렉스" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="ctrl-btn" id="cancelVehicleBtn">취소</button>
+        <button type="button" class="ctrl-btn primary" id="saveVehicleBtn">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="qrModal">
+    <div class="modal-box qr-box">
+      <div class="modal-title" id="qrTitle">공기계 QR</div>
+      <div class="qr-image-wrap"><img id="qrImage" alt="공기계 연결 QR" /></div>
+      <div class="qr-link" id="qrLink"></div>
+      <div class="modal-desc">차량 공기계로 QR을 스캔해 연결 페이지에 접속하세요. 실제 GPS 수신 서버 연결 후 이 링크로 위치가 전송됩니다.</div>
+      <div class="modal-actions">
+        <button type="button" class="ctrl-btn primary" id="closeQrBtn">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

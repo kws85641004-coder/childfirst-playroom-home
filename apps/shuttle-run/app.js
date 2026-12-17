@@ -1,0 +1,281 @@
+(function () {
+  const HOME_KEY = "ifirst_playroom_home_v1";
+  const KEY = "ifirst_shuttle_run_v1";
+  // 표준 20m 셔틀런: 단계별 구간 수 (속도 8.5km/h에서 시작해 단계마다 +0.5km/h)
+  const SHUTTLES_PER_LEVEL = [7, 8, 8, 9, 9, 10, 10, 11, 11, 11, 12, 12, 13, 13, 13, 14, 14, 15, 15, 16, 16];
+  const LEVEL_NAMES = [
+    [1, "워밍업 스타트"], [3, "워밍업"], [6, "가볍게 달리기"], [9, "본격 달리기"],
+    [12, "빠른 달리기"], [15, "전력 질주 준비"], [18, "전력 질주"], [21, "최고 속도"]
+  ];
+
+  let soundOn = true, tvPad = false;
+  try {
+    const home = JSON.parse(localStorage.getItem(HOME_KEY) || "{}");
+    soundOn = home.soundOn !== false;
+    tvPad = Boolean(home.tvPad);
+  } catch (e) {}
+  document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
+
+  let distance = 10, speedFactor = 1, startLevel = 1, goal = 0, countMode = "oneway";
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || "{}");
+    if ([5, 8, 10, 15, 20].includes(s.distance)) distance = s.distance;
+    if (s.speedFactor >= 0.5 && s.speedFactor <= 1.5) speedFactor = s.speedFactor;
+    if (s.startLevel >= 1 && s.startLevel <= 21) startLevel = s.startLevel;
+    if ([0, 20, 30, 50, 100].includes(s.goal)) goal = s.goal;
+    if (s.countMode === "roundtrip") countMode = "roundtrip";
+  } catch (e) {}
+
+  const $ = (id) => document.getElementById(id);
+  const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  const setupView = $("setupView"), runView = $("runView");
+  const statusBar = $("statusBar"), segmentText = $("segmentText");
+  const levelBadge = $("levelBadge"), levelBadgeText = $("levelBadgeText");
+  const hugeCount = $("hugeCount"), countUnit = $("countUnit"), progressBox = $("progressBox");
+  const startBtn = $("startBtn");
+
+  let phase = "idle"; // idle | prepare | running | paused | done
+  let level = startLevel;
+  let segmentInLevel = 0;      // 현재 단계에서 완료한 구간 수
+  let totalSegments = 0;       // 전체 완료 구간 수
+  let segmentRemain = 0;       // 현재 구간 남은 초
+  let elapsed = 0;             // 진행 시간 초
+  let endAt = 0, elapsedBase = 0, runStartedAt = 0;
+  let tickTimer = null, lastPrepareSec = null, pausedPhase = "running";
+
+  function fitStage() {
+    const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
+    stage.style.transform = `scale(${s > 0 ? s : 1})`;
+  }
+  new ResizeObserver(fitStage).observe(viewportWrap);
+  addEventListener("resize", fitStage);
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.remove("show"), 1600);
+  }
+
+  function beep(freq, durMs, delayMs, vol) {
+    if (!soundOn) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = beep._ctx || (beep._ctx = new AC());
+      if (ctx.state === "suspended") ctx.resume();
+      const t0 = ctx.currentTime + (delayMs || 0) / 1000;
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(vol || 0.06, t0);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durMs / 1000);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t0); osc.stop(t0 + durMs / 1000 + 0.02);
+    } catch (e) {}
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ distance, speedFactor, startLevel, goal, countMode })); } catch (e) {}
+  }
+
+  function fmt(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
+  }
+
+  function segmentDuration(lv) {
+    const speedKmh = 8.5 + (lv - 1) * 0.5;
+    const metersPerSec = speedKmh * 1000 / 3600;
+    return distance / metersPerSec / speedFactor;
+  }
+
+  function levelName(lv) {
+    for (const [max, name] of LEVEL_NAMES) if (lv <= max) return name;
+    return "최고 속도";
+  }
+
+  function currentCount() {
+    return countMode === "roundtrip" ? Math.floor(totalSegments / 2) : totalSegments;
+  }
+
+  function syncSetup() {
+    document.querySelectorAll("#distanceRow .option-btn").forEach((btn) => {
+      btn.classList.toggle("selected", Number(btn.dataset.distance) === distance);
+    });
+    document.querySelectorAll("#goalRow .option-btn").forEach((btn) => {
+      btn.classList.toggle("selected", Number(btn.dataset.goal) === goal);
+    });
+    document.querySelectorAll("#countRow .option-btn").forEach((btn) => {
+      btn.classList.toggle("selected", btn.dataset.count === countMode);
+    });
+    $("speedValue").textContent = speedFactor.toFixed(2);
+    $("levelValue").textContent = startLevel;
+    save();
+  }
+
+  function syncRun() {
+    const total = SHUTTLES_PER_LEVEL[level - 1];
+    const next = Math.min(segmentInLevel + 1, total);
+    statusBar.textContent = `${level}단계 · 다음 ${next} / ${total}구간 · 진행 ${fmt(elapsed)}`;
+    segmentText.textContent = `${level}단계 · 다음 ${next} / ${total}구간`;
+    levelBadgeText.textContent = `${levelName(level)} · Lv.${level}`;
+    levelBadge.classList.toggle("hot", level >= 13);
+    const count = currentCount();
+    hugeCount.textContent = phase === "done" ? count : count;
+    hugeCount.style.fontSize = (String(count).length >= 3 ? 320 : 400) + "px";
+    countUnit.textContent = countMode === "roundtrip" ? "왕복" : "편도";
+    progressBox.textContent = fmt(elapsed);
+    startBtn.textContent =
+      phase === "running" || phase === "prepare" ? "일시정지" :
+      phase === "paused" ? "계속" : "시작";
+  }
+
+  function resetRun() {
+    phase = "idle";
+    level = startLevel;
+    segmentInLevel = 0;
+    totalSegments = 0;
+    segmentRemain = segmentDuration(level);
+    elapsed = 0;
+    elapsedBase = 0;
+    lastPrepareSec = null;
+    if (tickTimer) clearInterval(tickTimer);
+    tickTimer = null;
+    syncRun();
+  }
+
+  function finishRun(reason) {
+    phase = "done";
+    if (tickTimer) clearInterval(tickTimer);
+    tickTimer = null;
+    syncRun();
+    beep(880, 280, 0, 0.09);
+    beep(880, 280, 340, 0.09);
+    beep(1174, 560, 680, 0.09);
+    showToast(reason === "goal" ? `목표 ${goal}회 달성!` : "셔틀런 완료!");
+  }
+
+  function completeSegment() {
+    totalSegments++;
+    segmentInLevel++;
+    if (goal > 0 && currentCount() >= goal) {
+      finishRun("goal");
+      return;
+    }
+    const total = SHUTTLES_PER_LEVEL[level - 1];
+    if (segmentInLevel >= total) {
+      if (level >= 21) {
+        finishRun("end");
+        return;
+      }
+      level++;
+      segmentInLevel = 0;
+      beep(1046, 170, 0, 0.09);
+      beep(1046, 170, 230, 0.09);
+      showToast(`${level}단계로 올라갑니다`);
+    } else {
+      beep(1046, 170, 0, 0.09);
+    }
+    segmentRemain = segmentDuration(level);
+    endAt = Date.now() + segmentRemain * 1000;
+    syncRun();
+  }
+
+  function tick() {
+    elapsed = elapsedBase + (Date.now() - runStartedAt) / 1000;
+    segmentRemain = Math.max(0, (endAt - Date.now()) / 1000);
+    if (phase === "prepare") {
+      const whole = Math.ceil(segmentRemain);
+      if (whole !== lastPrepareSec && whole >= 1) {
+        lastPrepareSec = whole;
+        beep(660, 140, 0, 0.07);
+      }
+      if (segmentRemain <= 0) {
+        phase = "running";
+        beep(1318, 320, 0, 0.1);
+        segmentRemain = segmentDuration(level);
+        endAt = Date.now() + segmentRemain * 1000;
+      }
+      syncRun();
+      return;
+    }
+    syncRun();
+    if (segmentRemain <= 0) completeSegment();
+  }
+
+  function beginRun() {
+    if (phase === "done") resetRun();
+    const isFresh = phase === "idle";
+    phase = isFresh ? "prepare" : pausedPhase;
+    if (isFresh) {
+      segmentRemain = 3;
+      lastPrepareSec = null;
+      showToast("준비하세요");
+    }
+    runStartedAt = Date.now();
+    endAt = Date.now() + segmentRemain * 1000;
+    if (tickTimer) clearInterval(tickTimer);
+    tickTimer = setInterval(tick, 80);
+    syncRun();
+  }
+
+  function pauseRun() {
+    if (phase !== "running" && phase !== "prepare") return;
+    segmentRemain = Math.max(0, (endAt - Date.now()) / 1000);
+    elapsed = elapsedBase + (Date.now() - runStartedAt) / 1000;
+    elapsedBase = elapsed;
+    pausedPhase = phase;
+    phase = "paused";
+    if (tickTimer) clearInterval(tickTimer);
+    tickTimer = null;
+    syncRun();
+  }
+
+  document.querySelectorAll("#distanceRow .option-btn").forEach((btn) => {
+    btn.addEventListener("click", () => { distance = Number(btn.dataset.distance); syncSetup(); });
+  });
+  document.querySelectorAll("#goalRow .option-btn").forEach((btn) => {
+    btn.addEventListener("click", () => { goal = Number(btn.dataset.goal); syncSetup(); });
+  });
+  document.querySelectorAll("#countRow .option-btn").forEach((btn) => {
+    btn.addEventListener("click", () => { countMode = btn.dataset.count; syncSetup(); });
+  });
+  $("speedMinusBtn").addEventListener("click", () => {
+    speedFactor = Math.max(0.5, Math.round((speedFactor - 0.05) * 100) / 100);
+    syncSetup();
+  });
+  $("speedPlusBtn").addEventListener("click", () => {
+    speedFactor = Math.min(1.5, Math.round((speedFactor + 0.05) * 100) / 100);
+    syncSetup();
+  });
+  $("speedResetBtn").addEventListener("click", () => { speedFactor = 1; syncSetup(); });
+  $("levelMinusBtn").addEventListener("click", () => { startLevel = Math.max(1, startLevel - 1); syncSetup(); });
+  $("levelPlusBtn").addEventListener("click", () => { startLevel = Math.min(21, startLevel + 1); syncSetup(); });
+
+  $("homeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
+  $("switchBtn").addEventListener("click", () => {
+    resetRun();
+    setupView.style.display = "none";
+    runView.style.display = "flex";
+    syncRun();
+  });
+  $("exitBtn").addEventListener("click", () => {
+    pauseRun();
+    runView.style.display = "none";
+    setupView.style.display = "flex";
+    syncSetup();
+  });
+  startBtn.addEventListener("click", () => {
+    if (phase === "running" || phase === "prepare") pauseRun();
+    else beginRun();
+  });
+  $("resetBtn").addEventListener("click", resetRun);
+
+  if ("serviceWorker" in navigator) {
+    addEventListener("load", () => navigator.serviceWorker.register("../../sw.js").catch(() => {}));
+  }
+  fitStage();
+  syncSetup();
+  resetRun();
+})();

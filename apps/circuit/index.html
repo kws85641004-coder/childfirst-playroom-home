@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>서킷 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">서킷</div>
+          <div class="top-spacer"></div>
+        </header>
+
+        <div class="panel">
+          <div class="panel-title">서킷 설정 · 운동과 휴식(자리 이동) 번갈아 진행</div>
+          <div class="setting-row">
+            <button type="button" class="ctrl-btn big" id="roundMinusBtn">-</button>
+            <span class="row-label">라운드</span>
+            <input type="number" class="num-input" id="roundInput" min="1" max="20" value="3" />
+            <span class="unit">바퀴</span>
+            <button type="button" class="ctrl-btn big" id="roundPlusBtn">+</button>
+            <button type="button" class="ctrl-btn big" id="restMinusBtn">- 5초</button>
+            <span class="row-label">휴식·이동</span>
+            <input type="number" class="num-input" id="restInput" min="0" max="120" value="15" />
+            <span class="unit">초</span>
+            <button type="button" class="ctrl-btn big" id="restPlusBtn">+ 5초</button>
+            <button type="button" class="ctrl-btn big" id="voiceBtn">숫자 음성 꺼짐</button>
+          </div>
+          <div class="setting-row">
+            <button type="button" class="ctrl-btn big" id="presetBasicBtn">기초 체력 서킷</button>
+            <button type="button" class="ctrl-btn big" id="presetTaekwondoBtn">태권도 발차기 서킷</button>
+            <input type="text" class="text-input" id="presetNameInput" maxlength="24" placeholder="프리셋 이름 (예: 초등 고학년)" />
+            <button type="button" class="ctrl-btn big primary" id="savePresetBtn">현재 설정 저장</button>
+          </div>
+          <div class="setting-row">
+            <div class="preset-chips" id="presetChips"></div>
+            <div class="summary" id="summaryText"></div>
+          </div>
+        </div>
+
+        <div class="panel stations-panel">
+          <div class="panel-title">종목(스테이션) 순서 · 이름과 시간</div>
+          <div class="station-list" id="stationList"></div>
+          <button type="button" class="ctrl-btn big primary add-btn" id="addStationBtn">+ 종목 추가</button>
+        </div>
+
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+      </section>
+
+      <section class="view" id="runView" style="display: none;">
+        <div class="run-top">
+          <div class="run-head">
+            <span class="state-badge work" id="stateBadge">운동</span>
+            <span class="status-bar" id="statusBar">1/4번 · 1/3라운드 · 전체 남은 08:45</span>
+          </div>
+          <button type="button" class="ctrl-btn exit-btn" id="exitBtn">나가기</button>
+        </div>
+        <div class="station-name" id="stationName">준비</div>
+        <div class="next-banner" id="nextBanner" style="display: none;"></div>
+        <div class="huge-time" id="hugeTime">00:30</div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn primary" id="startBtn">시작</button>
+          <button type="button" class="ctrl-btn huge-btn" id="resetBtn">처음부터</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

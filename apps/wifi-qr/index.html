@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>와이파이 QR · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">초등관 와이파이 QR</div>
+          <div class="top-spacer"></div>
+        </header>
+
+        <div class="status-panel">
+          <div class="status-icon">📶</div>
+          <div class="status-text">
+            <div class="status-title" id="statusTitle">초등관 와이파이를 먼저 등록해 주세요</div>
+            <div class="status-desc" id="statusDesc">아래 설정 칸에 와이파이 이름과 비밀번호를 한 번만 저장하면 바로 QR 코드가 나타나요.</div>
+          </div>
+          <div class="badge-group">
+            <span class="badge blue">자동 연결 QR</span>
+            <span class="badge" id="registeredBadge">미등록</span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">⚙ 와이파이 설정</div>
+          <div class="form-grid">
+            <div>
+              <label class="field-label" for="ssidInput">와이파이 이름 (SSID)</label>
+              <input type="text" class="text-input" id="ssidInput" maxlength="64" placeholder="예: 아이퍼스트_초등관" />
+            </div>
+            <div>
+              <label class="field-label" for="passwordInput">와이파이 비밀번호</label>
+              <div class="password-row">
+                <input type="password" class="text-input" id="passwordInput" maxlength="128" placeholder="비밀번호 입력" />
+                <button type="button" class="ctrl-btn" id="togglePasswordBtn">보기</button>
+              </div>
+            </div>
+            <div>
+              <label class="field-label" for="securitySelect">보안 방식</label>
+              <select class="text-input" id="securitySelect">
+                <option value="WPA" selected>WPA / WPA2 / WPA3 (일반)</option>
+                <option value="WEP">WEP</option>
+                <option value="nopass">비밀번호 없음 (개방)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="switch-btn" id="saveShowBtn">저장하고 QR 보기</button>
+        <div class="guide">저장된 와이파이 정보는 이 기기 브라우저에만 보관돼요.</div>
+      </section>
+
+      <section class="view" id="qrView" style="display: none;">
+        <div class="qr-top">
+          <div class="top-spacer"></div>
+          <button type="button" class="ctrl-btn exit-btn" id="exitBtn">나가기</button>
+        </div>
+        <div class="qr-card">
+          <canvas id="qrCanvas" width="440" height="440"></canvas>
+        </div>
+        <div class="ssid-line">📶 <span id="ssidDisplay">SSID</span></div>
+        <div class="qr-guide">카메라로 QR을 스캔해 바로 접속하세요</div>
+        <div class="password-display" id="passwordDisplay" style="display: none;"></div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn primary" id="toggleShowPasswordBtn">비밀번호 보이기</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

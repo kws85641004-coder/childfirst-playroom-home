@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>인터벌 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">인터벌</div>
+          <div class="top-spacer"></div>
+        </header>
+
+        <div class="panel">
+          <div class="panel-title">인터벌 설정 · 휴식 없이 바로 다음 운동</div>
+          <div class="setting-row">
+            <button type="button" class="ctrl-btn big" id="repeatMinusBtn">-</button>
+            <span class="row-label">반복</span>
+            <input type="number" class="num-input" id="repeatInput" min="1" max="99" value="4" />
+            <span class="unit">회</span>
+            <button type="button" class="ctrl-btn big" id="repeatPlusBtn">+</button>
+            <button type="button" class="ctrl-btn big" id="voiceBtn">숫자 음성 꺼짐</button>
+            <button type="button" class="ctrl-btn big preset-btn" id="presetRunBtn">달리기 인터벌</button>
+            <button type="button" class="ctrl-btn big preset-btn" id="presetFitnessBtn">체력 인터벌</button>
+          </div>
+          <div class="setting-row">
+            <input type="text" class="text-input" id="presetNameInput" maxlength="24" placeholder="프리셋 이름 (예: 월요 5시부)" />
+            <button type="button" class="ctrl-btn big primary" id="savePresetBtn">현재 설정 저장</button>
+            <div class="summary" id="summaryText"></div>
+          </div>
+          <div class="preset-chips" id="presetChips"></div>
+        </div>
+
+        <div class="panel exercises-panel">
+          <div class="panel-title">운동 순서 · 이름과 시간</div>
+          <div class="exercise-list" id="exerciseList"></div>
+          <button type="button" class="ctrl-btn big primary add-btn" id="addExerciseBtn">+ 운동 추가</button>
+        </div>
+
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+      </section>
+
+      <section class="view" id="runView" style="display: none;">
+        <div class="run-top">
+          <div class="run-head">
+            <span class="work-badge">운동</span>
+            <span class="status-bar" id="statusBar">1/2번째 · 1/4반복 · 전체 남은 03:20</span>
+          </div>
+          <button type="button" class="ctrl-btn exit-btn" id="exitBtn">나가기</button>
+        </div>
+        <div class="exercise-name" id="exerciseName">준비</div>
+        <div class="huge-time" id="hugeTime">00:30</div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn primary" id="startBtn">시작</button>
+          <button type="button" class="ctrl-btn huge-btn" id="resetBtn">처음부터</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
