@@ -505,6 +505,23 @@
       window.location.href = "./apps/stopwatch/index.html";
       return;
     }
+    if (item.id === "card_default_22" || item.title === "주사위") {
+      window.location.href = "./apps/dice/index.html";
+      return;
+    }
+    if (item.id === "card_default_20" || item.id === "card_default_21" ||
+        item.title === "추첨·조편성" || item.title === "제비뽑기" || item.title === "팀 나누기") {
+      window.location.href = "./apps/draw-team/index.html";
+      return;
+    }
+    if (item.id === "card_default_5" || item.title === "반응 도전") {
+      window.location.href = "./apps/reaction/index.html";
+      return;
+    }
+    if (item.id === "card_default_4" || item.title === "폭탄 게임") {
+      window.location.href = "./apps/bomb/index.html";
+      return;
+    }
     showToast(`"${item.title}" 선택됨`);
   }
 

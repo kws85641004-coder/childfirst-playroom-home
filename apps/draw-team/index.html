@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>추첨·조편성 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">추첨·조편성</div>
+          <div class="mode-tabs">
+            <button type="button" class="ctrl-btn tab selected" id="modeDrawBtn">랜덤 추첨</button>
+            <button type="button" class="ctrl-btn tab" id="modeTeamBtn">조편성</button>
+          </div>
+        </header>
+
+        <div class="panel roster-panel">
+          <div class="panel-head">
+            <div class="panel-title">명단 입력 <span class="count-note" id="rosterCount"></span></div>
+            <div class="roster-tools">
+              <input type="number" class="num-input" id="fillCountInput" min="1" max="200" value="20" />
+              <span class="unit">명</span>
+              <button type="button" class="ctrl-btn" id="fillNumbersBtn">번호로 빠르게 채우기</button>
+              <button type="button" class="ctrl-btn danger" id="clearRosterBtn">명단 비우기</button>
+            </div>
+          </div>
+          <textarea class="roster-input" id="rosterInput" placeholder="이름 입력 (줄바꿈, 쉼표, 공백으로 구분)"></textarea>
+        </div>
+
+        <div class="panel" id="drawOptions">
+          <div class="panel-title">뽑을 인원수</div>
+          <div class="btn-row">
+            <button type="button" class="ctrl-btn big pick-btn selected" data-pick="1">1명</button>
+            <button type="button" class="ctrl-btn big pick-btn" data-pick="2">2명</button>
+            <button type="button" class="ctrl-btn big pick-btn" data-pick="3">3명</button>
+            <button type="button" class="ctrl-btn big pick-btn" data-pick="5">5명</button>
+            <button type="button" class="ctrl-btn big" id="excludeBtn">이미 뽑힌 사람 제외 켜짐</button>
+          </div>
+        </div>
+
+        <div class="panel" id="teamOptions" style="display: none;">
+          <div class="panel-title">팀 수</div>
+          <div class="btn-row">
+            <button type="button" class="ctrl-btn big team-btn selected" data-teams="2">2팀</button>
+            <button type="button" class="ctrl-btn big team-btn" data-teams="3">3팀</button>
+            <button type="button" class="ctrl-btn big team-btn" data-teams="4">4팀</button>
+            <button type="button" class="ctrl-btn big team-btn" data-teams="5">5팀</button>
+            <button type="button" class="ctrl-btn big team-btn" data-teams="6">6팀</button>
+          </div>
+        </div>
+
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+      </section>
+
+      <section class="view" id="runView" style="display: none;">
+        <div class="run-top">
+          <div class="run-label" id="runLabel">랜덤 추첨</div>
+          <button type="button" class="ctrl-btn exit-btn" id="runSettingBtn">설정으로</button>
+        </div>
+
+        <div class="draw-area" id="drawArea">
+          <div class="slot-card" id="slotCard">추첨 시작을 눌러 주세요</div>
+          <div class="history-bar" id="historyBar"></div>
+        </div>
+
+        <div class="team-grid" id="teamGrid" style="display: none;"></div>
+
+        <div class="control-bar" id="drawControls">
+          <button type="button" class="ctrl-btn huge-btn primary" id="drawStartBtn">추첨 시작</button>
+          <button type="button" class="ctrl-btn huge-btn" id="historyResetBtn">이력 초기화</button>
+          <button type="button" class="ctrl-btn huge-btn" id="drawSettingBtn">설정으로</button>
+        </div>
+        <div class="control-bar" id="teamControls" style="display: none;">
+          <button type="button" class="ctrl-btn huge-btn primary" id="teamStartBtn">조 편성 시작</button>
+          <button type="button" class="ctrl-btn huge-btn" id="teamSettingBtn">설정으로</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

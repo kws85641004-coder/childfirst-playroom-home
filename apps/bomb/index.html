@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>폭탄 게임 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">폭탄 게임</div>
+          <div class="top-spacer"></div>
+        </header>
+
+        <div class="time-grid">
+          <div class="panel">
+            <label class="panel-title" for="minInput">최소 시간 · 초</label>
+            <input type="number" class="big-input" id="minInput" min="1" max="600" value="8" />
+          </div>
+          <div class="panel">
+            <label class="panel-title" for="maxInput">최대 시간 · 초</label>
+            <input type="number" class="big-input" id="maxInput" min="1" max="600" value="35" />
+          </div>
+        </div>
+
+        <div class="panel volume-panel">
+          <div class="panel-head">
+            <div class="panel-title">폭탄 폭발음 크기</div>
+            <div class="volume-value" id="volumeValue">100% (기본 · 이전 500%)</div>
+          </div>
+          <div class="volume-row">
+            <input type="range" class="volume-slider" id="volumeSlider" min="0" max="200" step="5" value="100" />
+            <button type="button" class="ctrl-btn big" id="previewBtn">🔊 폭탄 소리 들어보기</button>
+          </div>
+          <div class="guide">100%가 이전 500% 음량(기본)이며, 0%~200% 사이로 조절할 수 있어요.</div>
+        </div>
+
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+      </section>
+
+      <section class="view" id="runView" style="display: none;">
+        <div class="run-top">
+          <div class="run-label" id="runLabel">폭탄 게임 · 8~35초 랜덤</div>
+          <button type="button" class="ctrl-btn exit-btn" id="runSettingBtn">설정으로</button>
+        </div>
+        <div class="bomb-text" id="bombText">폭탄 게임</div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn pink" id="startBtn">시작</button>
+          <button type="button" class="ctrl-btn huge-btn" id="stopBtn">정지</button>
+          <button type="button" class="ctrl-btn huge-btn" id="resetBtn">리셋</button>
+        </div>
+      </section>
+
+      <section class="view" id="boomView" style="display: none;">
+        <div class="run-top">
+          <div class="run-label">폭탄 게임</div>
+          <div class="top-spacer"></div>
+        </div>
+        <div class="boom-text" id="boomText">펑!!</div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn primary" id="againBtn">다시</button>
+          <button type="button" class="ctrl-btn huge-btn" id="boomExitBtn">나가기</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

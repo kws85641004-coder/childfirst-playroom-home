@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>반응 도전 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">반응 도전</div>
+          <div class="top-spacer"></div>
+        </header>
+
+        <div class="panel">
+          <div class="panel-title">제한 시간 (10~600초 · 직접 입력 가능)</div>
+          <div class="time-row">
+            <button type="button" class="ctrl-btn big" id="minus10Btn">- 10초</button>
+            <div class="time-value" id="timeValue">01:00</div>
+            <button type="button" class="ctrl-btn big" id="plus10Btn">+ 10초</button>
+            <span class="direct-label">직접</span>
+            <input type="number" class="num-input" id="directInput" min="10" max="600" value="60" />
+            <span class="unit">초</span>
+            <button type="button" class="ctrl-btn big voice-btn" id="voiceBtn">준비·시작 음성 꺼짐</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">동작 변경 속도 (무작위 순발력 / 고정 간격)</div>
+          <div class="btn-row">
+            <button type="button" class="ctrl-btn big speed-btn" data-speed="fast">⚡ 빠르게 (0.3~1초)</button>
+            <button type="button" class="ctrl-btn big speed-btn selected" data-speed="normal">🎯 보통 (1~3초)</button>
+            <button type="button" class="ctrl-btn big speed-btn" data-speed="slow">🐢 느리게 (3~5초)</button>
+            <button type="button" class="ctrl-btn big speed-btn" data-speed="fixed2">고정 2초</button>
+            <button type="button" class="ctrl-btn big speed-btn" data-speed="fixed3">고정 3초</button>
+            <button type="button" class="ctrl-btn big speed-btn" data-speed="fixed4">고정 4초</button>
+          </div>
+        </div>
+
+        <div class="panel actions-panel">
+          <div class="panel-title" id="actionsTitle">반응 동작 목록 (8개 · 이름을 누르면 바로 수정)</div>
+          <div class="chip-area" id="chipArea"></div>
+          <div class="add-row">
+            <input type="text" class="text-input" id="newActionInput" maxlength="20" placeholder="새 동작 입력 (예: 뒤차기)" />
+            <button type="button" class="ctrl-btn big primary" id="addActionBtn">추가</button>
+            <button type="button" class="ctrl-btn big" id="resetActionsBtn">기본값 복원</button>
+          </div>
+        </div>
+
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+      </section>
+
+      <section class="view" id="runView" style="display: none;">
+        <div class="run-top">
+          <div class="run-label">반응 도전 · 남은 시간 <span id="remainTop">1:00</span></div>
+          <button type="button" class="ctrl-btn exit-btn" id="runSettingBtn">설정으로</button>
+        </div>
+        <div class="action-display" id="actionDisplay">준비</div>
+        <div class="remain-bottom" id="remainBottom">남은 시간 1:00</div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn orange" id="startBtn">시작</button>
+          <button type="button" class="ctrl-btn huge-btn" id="stopBtn">정지</button>
+          <button type="button" class="ctrl-btn huge-btn" id="resetBtn">리셋</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-const CACHE_NAME = "ifirst-playroom-home-v1";
+const CACHE_NAME = "ifirst-playroom-home-v2";
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -11,7 +11,19 @@ const CORE_FILES = [
   "./apps/class-timer/app.js",
   "./apps/stopwatch/index.html",
   "./apps/stopwatch/styles.css",
-  "./apps/stopwatch/app.js"
+  "./apps/stopwatch/app.js",
+  "./apps/dice/index.html",
+  "./apps/dice/styles.css",
+  "./apps/dice/app.js",
+  "./apps/draw-team/index.html",
+  "./apps/draw-team/styles.css",
+  "./apps/draw-team/app.js",
+  "./apps/reaction/index.html",
+  "./apps/reaction/styles.css",
+  "./apps/reaction/app.js",
+  "./apps/bomb/index.html",
+  "./apps/bomb/styles.css",
+  "./apps/bomb/app.js"
 ];
 
 self.addEventListener("install", (event) => {

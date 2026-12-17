@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>주사위 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">주사위</div>
+          <div class="top-spacer"></div>
+        </header>
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+        <div class="control-row">
+          <button type="button" class="ctrl-btn big green" id="saveBtn">저장</button>
+          <div class="count-group">
+            <span class="count-label">개수</span>
+            <button type="button" class="ctrl-btn big count-btn" id="count1Btn">1개</button>
+            <button type="button" class="ctrl-btn big count-btn selected" id="count2Btn">2개</button>
+          </div>
+        </div>
+        <div class="mission-grid" id="missionGrid"></div>
+      </section>
+
+      <section class="view" id="runView" style="display: none;">
+        <div class="run-top">
+          <div class="run-label" id="runLabel">운동 주사위 · 2개 굴리기</div>
+          <button type="button" class="ctrl-btn exit-btn" id="runSettingBtn">설정으로</button>
+        </div>
+        <div class="dice-area" id="diceArea"></div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn green" id="rollBtn">시작</button>
+        </div>
+      </section>
+
+      <section class="view" id="resultView" style="display: none;">
+        <div class="run-top">
+          <div class="run-label">운동 주사위</div>
+          <div class="top-spacer"></div>
+        </div>
+        <div class="result-mission" id="resultMission">미션</div>
+        <div class="result-formula" id="resultFormula">6 + 6 = 12</div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn primary" id="againBtn">한 번 더</button>
+          <button type="button" class="ctrl-btn huge-btn" id="resultSettingBtn">설정으로</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
