@@ -50,26 +50,16 @@
     speakReadyVoice(done);
   }
   function speakReadyVoice(done) {
-    if (window.FxSound && window.ReadyVoiceDataUri) {
-      var called = false;
-      var once = function () { if (!called) { called = true; done(); } };
-      FxSound.playDataUri(window.ReadyVoiceDataUri, once);
-      setTimeout(once, 3000);
-      return;
-    }
     if (!("speechSynthesis" in window)) { done(); return; }
     try {
       window.speechSynthesis.cancel();
       var u = new SpeechSynthesisUtterance("준비");
-      u.lang = "ko-KR";
-      u.rate = 1.0;
+      u.lang = "ko-KR"; u.rate = 1.0; u.volume = 1.0;
       var finished = false;
       var startedAt = Date.now();
       var finish = function () {
         if (finished) return;
         finished = true;
-        // 일부 기기는 음성이 끝나기 전에 onend가 먼저 와서 대기가 짧아짐.
-        // '준비' 음성 최소 0.8초는 지난 뒤에 대기 단계로 넘어간다.
         var remain = 800 - (Date.now() - startedAt);
         if (remain > 0) setTimeout(done, remain);
         else done();
@@ -77,8 +67,16 @@
       u.onend = finish;
       u.onerror = finish;
       window.speechSynthesis.speak(u);
-      setTimeout(finish, 2500); // 음성 엔진 멈춤 대비
+      setTimeout(finish, 2500);
     } catch (e) { done(); }
+  }
+  function speakStart() {
+    if (!("speechSynthesis" in window)) return;
+    try {
+      var u = new SpeechSynthesisUtterance("시작");
+      u.lang = "ko-KR"; u.rate = 1.0; u.volume = 1.0;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
   }
   function create(opts) {
     opts = opts || {};
@@ -97,7 +95,7 @@
       if (running) return false;
       running = true;
       var gen = ++generation;
-      var delay = Math.min(2.5, Math.max(1.0, Number(runOpts.delay) || 1.5));
+      var delay = 1.0;
       var onStart = typeof runOpts.onStart === "function" ? runOpts.onStart : function () {};
       var onPhase = typeof runOpts.onPhase === "function" ? runOpts.onPhase : function () {};
       var alive = function () { return running && gen === generation; };
@@ -109,7 +107,7 @@
           timer = null;
           if (!alive()) return;
           running = false;
-          if (soundOn()) whistle();
+          if (soundOn()) speakStart();
           onPhase("start");
           onStart();
         }, delay * 1000);

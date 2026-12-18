@@ -241,6 +241,11 @@
     if (settings.voiceReady && soundOn && accumulatedMs === 0) {
       startingWithVoice = true;
       startPauseBtn.textContent = "준비 중";
+      if (window.StartSequence) {
+        if (!window.__swSeq) window.__swSeq = StartSequence.create({ soundOn: function () { return soundOn; } });
+        window.__swSeq.run({ onStart: function () { startingWithVoice = false; beginRun(); } });
+        return;
+      }
       speak("준비, 시작", () => {
         startingWithVoice = false;
         beginRun();
