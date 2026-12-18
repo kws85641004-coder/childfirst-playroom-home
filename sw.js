@@ -1,4 +1,4 @@
-const CACHE_NAME = "ifirst-playroom-home-v4";
+const CACHE_NAME = "ifirst-playroom-home-v5";
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -44,7 +44,11 @@ const CORE_FILES = [
   "./apps/king-of-kings/app.js",
   "./apps/roulette/index.html",
   "./apps/roulette/styles.css",
-  "./apps/roulette/app.js"
+  "./apps/roulette/app.js",
+  "./assets/poomsae/poomsae-data.js",
+  "./apps/basic-motions/index.html",
+  "./apps/basic-motions/styles.css",
+  "./apps/basic-motions/app.js"
 ];
 
 self.addEventListener("install", (event) => {

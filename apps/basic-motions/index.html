@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>기본동작 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">기본동작</div>
+          <div class="top-spacer"></div>
+        </header>
+        <div class="panel">
+          <div class="panel-title">기본동작 분류 선택</div>
+          <div class="category-grid" id="categoryGrid">
+            <button type="button" class="category-btn" data-category="all">전체</button>
+            <button type="button" class="category-btn" data-category="basic-stance">서기</button>
+            <button type="button" class="category-btn" data-category="basic-block">막기 1</button>
+            <button type="button" class="category-btn" data-category="basic-hand">막기 2</button>
+            <button type="button" class="category-btn" data-category="basic-kick">차기</button>
+            <button type="button" class="category-btn" data-category="basic-other">치기·지르기</button>
+          </div>
+          <div class="guide" id="categoryGuide"></div>
+        </div>
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+      </section>
+
+      <section class="view" id="runView" style="display: none;">
+        <div class="run-top">
+          <div class="run-status" id="runStatus">기본동작 · 1/129</div>
+          <div class="run-actions">
+            <button type="button" class="ctrl-btn speak-btn" id="speakBtn">구령 읽기</button>
+            <button type="button" class="ctrl-btn exit-btn" id="exitBtn">나가기</button>
+          </div>
+        </div>
+        <div class="motion-area">
+          <div class="motion-name" id="motionName">동작</div>
+          <img class="motion-image" id="motionImage" alt="기본동작 이미지" />
+        </div>
+        <div class="nav-bar">
+          <button type="button" class="ctrl-btn nav-btn" id="prevBtn">◀ 이전</button>
+          <div class="thumb-bar" id="thumbBar"></div>
+          <button type="button" class="ctrl-btn nav-btn" id="nextBtn">다음 ▶</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="../../assets/poomsae/poomsae-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
