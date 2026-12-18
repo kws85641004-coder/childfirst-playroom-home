@@ -406,7 +406,6 @@
         `<div class="court-dot" id="courtDot${i}">⚪</div></div>` +
         `<div class="court-score">` +
         `<div class="score-num blue" data-court="${i}" data-side="blue">${scores[i].blue}</div>` +
-        `<div class="score-colon">:</div>` +
         `<div class="score-num red" data-court="${i}" data-side="red">${scores[i].red}</div>` +
         `</div>` +
         `<div class="court-names"><span class="blue-text"></span><span class="red-text"></span></div>`;
@@ -501,9 +500,8 @@
       stopTick();
       phase = "finished";
       remainSec = 0;
-      tone(220, 650, 0, 0.16, "square");
-      tone(220, 650, 750, 0.16, "square");
-      if (settings.voiceCount) speak("종료");
+      if ("speechSynthesis" in window) speechSynthesis.cancel();
+      try { if (window.FxSound && soundOn) FxSound.longAlarm(); else { tone(220, 650, 0, 0.16, "square"); tone(220, 650, 750, 0.16, "square"); } } catch (e) {}
       pushState();
     }
     renderTimer();
