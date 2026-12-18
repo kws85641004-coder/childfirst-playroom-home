@@ -3,6 +3,7 @@
   function wanted(){ try{return localStorage.getItem(KEY)==="1";}catch(e){return false;} }
   function tryEnter(){
     if(window.top!==window.self) return;
+    if(window.matchMedia&&(window.matchMedia("(display-mode: fullscreen)").matches||window.matchMedia("(display-mode: standalone)").matches)){ try{localStorage.setItem(KEY,"0");}catch(e){} return; }
     if(!wanted()||document.fullscreenElement) return;
     var el=document.documentElement;
     if(el.requestFullscreen){ var p=el.requestFullscreen(); if(p&&p.catch)p.catch(function(){}); }
