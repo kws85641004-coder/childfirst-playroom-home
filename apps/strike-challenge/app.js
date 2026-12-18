@@ -169,7 +169,7 @@
     showToast._t = setTimeout(() => toastEl.classList.remove("show"), 1600);
   }
 
-  let duration = 60, teamCount = 4, mode = "count", startDelay = 1.0;
+  let duration = 60, teamCount = 4, mode = "count", startDelay = 1.5;
   let calibrations = {};
   for (let i = 1; i <= 10; i++) calibrations[i] = { ...DEFAULT_CALIB };
   try {
@@ -177,7 +177,7 @@
     if (Number.isFinite(s.duration)) duration = Math.min(600, Math.max(5, s.duration));
     if (Number.isFinite(s.teamCount)) teamCount = Math.min(10, Math.max(1, s.teamCount));
     if (s.mode === "power" || s.mode === "count") mode = s.mode;
-    if ([0.5, 1.0, 1.5, 2.0].includes(Number(s.startDelay))) startDelay = Number(s.startDelay);
+    if ([1.0, 1.5, 2.0, 2.5].includes(Number(s.startDelay))) startDelay = Number(s.startDelay);
     if (s.calibrations) for (let i = 1; i <= 10; i++) {
       if (s.calibrations[i]) calibrations[i] = { ...DEFAULT_CALIB, ...s.calibrations[i] };
     }
@@ -382,10 +382,12 @@
         <div class="team-sub">${r.count}회 · 최고 ${r.best}점</div>`;
       podium.appendChild(card);
     });
+    const maxScore = Math.max(1, ...rows.map((r) => r.score));
     rows.filter((r) => r.rank > 3).forEach((r) => {
-      const span = document.createElement("span");
-      span.textContent = `${r.rank}위 ${r.team}팀 · ${r.score}${unit}`;
-      list.appendChild(span);
+      const row = document.createElement("div");
+      row.className = "rank-row";
+      row.innerHTML = `<span class="rank-badge">${r.rank}위</span><span class="rank-team">${r.team}팀</span><span class="rank-gauge"><i style="width:${Math.round(r.score / maxScore * 100)}%"></i></span><span class="rank-score">${r.score}${unit}</span>`;
+      list.appendChild(row);
     });
     let king = null;
     for (let i = 1; i <= teamCount; i++) if (!king || teams[i].best > king.best) king = { team: i, best: teams[i].best };
