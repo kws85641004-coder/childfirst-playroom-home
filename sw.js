@@ -1,4 +1,4 @@
-const CACHE_NAME = "ifirst-playroom-home-v5";
+const CACHE_NAME = "ifirst-playroom-home-v6";
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -48,7 +48,28 @@ const CORE_FILES = [
   "./assets/poomsae/poomsae-data.js",
   "./apps/basic-motions/index.html",
   "./apps/basic-motions/styles.css",
-  "./apps/basic-motions/app.js"
+  "./apps/basic-motions/app.js",
+  "./apps/poomsae-learn/index.html",
+  "./apps/poomsae-learn/styles.css",
+  "./apps/poomsae-learn/app.js",
+  "./apps/poomsae-quiz/index.html",
+  "./apps/poomsae-quiz/styles.css",
+  "./apps/poomsae-quiz/app.js",
+  "./apps/poomsae-listen/index.html",
+  "./apps/poomsae-listen/styles.css",
+  "./apps/poomsae-listen/app.js",
+  "./apps/poomsae-look/index.html",
+  "./apps/poomsae-look/styles.css",
+  "./apps/poomsae-look/app.js",
+  "./apps/required-motions/index.html",
+  "./apps/required-motions/styles.css",
+  "./apps/required-motions/app.js",
+  "./apps/tie-belt/index.html",
+  "./apps/tie-belt/styles.css",
+  "./apps/tie-belt/app.js",
+  "./apps/fold-dobok/index.html",
+  "./apps/fold-dobok/styles.css",
+  "./apps/fold-dobok/app.js"
 ];
 
 self.addEventListener("install", (event) => {

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>품새 배우기 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">품새 배우기</div>
+          <div class="top-spacer"></div>
+        </header>
+        <div class="panel">
+          <div class="panel-title">배울 품새 선택</div>
+          <div class="chapter-grid" id="chapterGrid"></div>
+          <div class="guide" id="chapterGuide"></div>
+        </div>
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+      </section>
+
+      <section class="view" id="runView" style="display: none;">
+        <div class="run-top">
+          <div class="chapter-bar" id="chapterBar"></div>
+          <div class="run-actions">
+            <div class="run-status" id="runStatus">태극 1장 · 1/24</div>
+            <button type="button" class="ctrl-btn speak-btn" id="speakBtn">구령 읽기</button>
+            <button type="button" class="ctrl-btn exit-btn" id="exitBtn">나가기</button>
+          </div>
+        </div>
+        <div class="motion-area">
+          <div class="motion-name" id="motionName">동작</div>
+          <img class="motion-image" id="motionImage" alt="품새 동작 이미지" />
+        </div>
+        <div class="nav-bar">
+          <button type="button" class="ctrl-btn nav-btn" id="prevBtn">◀ 이전</button>
+          <div class="thumb-bar" id="thumbBar"></div>
+          <button type="button" class="ctrl-btn nav-btn" id="nextBtn">다음 ▶</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="../../assets/poomsae/poomsae-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

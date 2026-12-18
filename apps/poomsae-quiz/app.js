@@ -1,0 +1,143 @@
+(function () {
+  const HOME_KEY = "ifirst_playroom_home_v1";
+  const assets = window.PoomsaeAssets || { base: "", sets: {} };
+  let soundOn = true, tvPad = false;
+  try {
+    const home = JSON.parse(localStorage.getItem(HOME_KEY) || "{}");
+    soundOn = home.soundOn !== false;
+    tvPad = Boolean(home.tvPad);
+  } catch (e) {}
+  document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
+  const $ = (id) => document.getElementById(id);
+  const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  function fitStage() {
+    const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
+    stage.style.transform = `scale(${s > 0 ? s : 1})`;
+  }
+  new ResizeObserver(fitStage).observe(viewportWrap);
+  addEventListener("resize", fitStage);
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.remove("show"), 1600);
+  }
+  function tone(freq, durMs, delayMs, vol) {
+    if (!soundOn) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = tone._ctx || (tone._ctx = new AC());
+      if (ctx.state === "suspended") ctx.resume();
+      const t0 = ctx.currentTime + (delayMs || 0) / 1000;
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(vol || 0.1, t0);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durMs / 1000);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t0); osc.stop(t0 + durMs / 1000 + 0.02);
+    } catch (e) {}
+  }
+  function speak(text, onend) {
+    if (!soundOn || !("speechSynthesis" in window)) { if (onend) onend(); return; }
+    try {
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "ko-KR";
+      utter.rate = 0.95;
+      if (onend) { utter.onend = onend; utter.onerror = onend; }
+      speechSynthesis.speak(utter);
+    } catch (e) { if (onend) onend(); }
+  }
+  const KEY = "ifirst_poomsae_quiz_v1";
+  let selected = new Set([1,2,3,4,5,6,7,8]);
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || "{}");
+    if (Array.isArray(s.selected) && s.selected.length) selected = new Set(s.selected);
+  } catch (e) {}
+  const setupView = $("setupView"), questionView = $("questionView"), answerView = $("answerView");
+  let questionNo = 0;
+  let current = null; // {chapter, idx, card}
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ selected: [...selected] })); } catch (e) {}
+  }
+  function buildRange() {
+    const grid = $("rangeGrid");
+    grid.innerHTML = "";
+    const allBtn = document.createElement("button");
+    allBtn.type = "button";
+    allBtn.className = "range-btn" + (selected.size === 8 ? " selected" : "");
+    allBtn.textContent = "전체";
+    allBtn.addEventListener("click", () => {
+      selected = new Set([1,2,3,4,5,6,7,8]);
+      save(); buildRange();
+    });
+    grid.appendChild(allBtn);
+    for (let n = 1; n <= 8; n++) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "range-btn" + (selected.has(n) ? " selected" : "");
+      btn.textContent = `태극 ${n}장`;
+      btn.addEventListener("click", () => {
+        if (selected.has(n)) {
+          if (selected.size <= 1) { showToast("최소 1장은 선택해야 해요"); return; }
+          selected.delete(n);
+        } else selected.add(n);
+        save(); buildRange();
+      });
+      grid.appendChild(btn);
+    }
+    $("rangeGuide").textContent = `선택한 범위: ${[...selected].sort().map((n) => n + "장").join(", ")}`;
+  }
+
+  function newQuestion() {
+    const chapters = [...selected];
+    const chapter = chapters[Math.floor(Math.random() * chapters.length)];
+    const cards = (assets.sets["taegeuk-" + chapter] || {}).cards || [];
+    const idx = Math.floor(Math.random() * cards.length);
+    current = { chapter, idx, card: cards[idx] };
+    questionNo++;
+    $("questionCount").textContent = `${questionNo}번째 문제`;
+    $("questionText").textContent = `태극 ${chapter}장 ${idx + 1}번 동작은?`;
+    setupView.style.display = "none";
+    answerView.style.display = "none";
+    questionView.style.display = "flex";
+  }
+
+  function showAnswer() {
+    if (!current) return;
+    const stance = current.card.stance ? ` · ${current.card.stance}` : "";
+    $("answerTop").textContent = `태극 ${current.chapter}장 ${current.idx + 1}번 동작 정답${stance}`;
+    const name = $("answerName");
+    name.textContent = current.card.label;
+    name.style.fontSize =
+      (current.card.label.length <= 8 ? 92 : current.card.label.length <= 13 ? 76 : 62) + "px";
+    $("answerImage").src = assets.base + current.card.image;
+    $("answerImage").alt = current.card.label;
+    questionView.style.display = "none";
+    answerView.style.display = "flex";
+    tone(880, 220, 0, 0.1);
+    tone(1174, 380, 240, 0.1);
+  }
+
+  function backToSetup() {
+    questionView.style.display = "none";
+    answerView.style.display = "none";
+    setupView.style.display = "flex";
+    buildRange();
+  }
+
+  $("homeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
+  $("switchBtn").addEventListener("click", () => { questionNo = 0; newQuestion(); });
+  $("showAnswerBtn").addEventListener("click", showAnswer);
+  $("againBtn").addEventListener("click", newQuestion);
+  $("exitBtn").addEventListener("click", backToSetup);
+  $("answerExitBtn").addEventListener("click", backToSetup);
+
+  if ("serviceWorker" in navigator) {
+    addEventListener("load", () => navigator.serviceWorker.register("../../sw.js").catch(() => {}));
+  }
+  fitStage();
+  buildRange();
+})();

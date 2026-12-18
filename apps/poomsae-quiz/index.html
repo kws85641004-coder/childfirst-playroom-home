@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>품새 퀴즈 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">품새 퀴즈</div>
+          <div class="top-spacer"></div>
+        </header>
+        <div class="panel">
+          <div class="panel-title">품새 퀴즈 출제 범위 선택 (복수 선택 가능 · 최소 1장)</div>
+          <div class="range-grid" id="rangeGrid"></div>
+          <div class="guide" id="rangeGuide"></div>
+        </div>
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+      </section>
+
+      <section class="view" id="questionView" style="display: none;">
+        <div class="run-top">
+          <div class="run-status">품새 퀴즈</div>
+          <div class="run-actions">
+            <button type="button" class="ctrl-btn exit-btn" id="exitBtn">나가기</button>
+          </div>
+        </div>
+        <div class="question-area">
+          <div class="question-count" id="questionCount">1번째 문제</div>
+          <div class="question-text" id="questionText">태극 1장 1번 동작은?</div>
+          <button type="button" class="big-btn" id="showAnswerBtn">정답 보기</button>
+        </div>
+      </section>
+
+      <section class="view" id="answerView" style="display: none;">
+        <div class="answer-top" id="answerTop">태극 1장 1번 동작 정답</div>
+        <div class="motion-area">
+          <div class="motion-name" id="answerName">동작</div>
+          <img class="motion-image" id="answerImage" alt="정답 동작 이미지" />
+        </div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn" id="againBtn" style="background:#2563eb;border-color:#3b82f6;color:#fff;">다시</button>
+          <button type="button" class="ctrl-btn huge-btn" id="answerExitBtn">나가기</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="../../assets/poomsae/poomsae-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

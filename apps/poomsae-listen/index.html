@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>듣고 맞추기 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">듣고 맞추기</div>
+          <div class="top-spacer"></div>
+        </header>
+        <div class="panel">
+          <div class="setting-block">
+            <div class="setting-label">출제 범위 선택 (복수 선택, 최소 1장)</div>
+            <div class="option-row" id="rangeRow"></div>
+          </div>
+          <div class="setting-block">
+            <div class="setting-label">출제 품새</div>
+            <div class="option-row" id="directRow"></div>
+          </div>
+          <div class="setting-block">
+            <div class="setting-label">읽어줄 동작 수</div>
+            <div class="option-row" id="countRow"></div>
+          </div>
+          <div class="setting-block" style="margin-bottom:0;">
+            <div class="setting-label">동작 사이 간격</div>
+            <div class="option-row" id="gapRow"></div>
+          </div>
+        </div>
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+      </section>
+
+      <section class="view" id="runView" style="display: none;">
+        <div class="run-top">
+          <div class="status-badge" id="statusBadge">▶ 시작을 누르면 동작을 읽어줘요</div>
+          <div class="run-actions">
+            <button type="button" class="ctrl-btn exit-btn" id="exitBtn">나가기</button>
+          </div>
+        </div>
+        <div class="choice-grid" id="choiceGrid"></div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn primary" id="startBtn">▶ 시작</button>
+          <button type="button" class="ctrl-btn huge-btn" id="pauseBtn">일시정지</button>
+          <button type="button" class="ctrl-btn huge-btn" id="resetBtn">초기화</button>
+          <button type="button" class="ctrl-btn huge-btn" id="nextBtn">다음 문제 ▶</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="../../assets/poomsae/poomsae-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

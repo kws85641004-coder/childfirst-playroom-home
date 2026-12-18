@@ -21,7 +21,7 @@
     "보고 맞추기", "발차기 콤보", "발차기 카운트", "능력피구", "몸으로 말해요", "제비뽑기", "팀 나누기",
     "주사위", "순서 정하기", "미션 뽑기", "스펙쌓기", "출석 체크", "오늘의 목표", "칭찬 스티커",
     "도장 규칙", "준비 운동", "마무리 스트레칭", "호신술 안내", "겨루기 안내", "공지 보드", "자유 활동",
-    "차량 추적", "와이파이 QR", "서킷", "운동 룰렛", "기본동작"
+    "차량 추적", "와이파이 QR", "서킷", "운동 룰렛", "기본동작", "띠 묶기", "도복 정리"
   ];
 
   function buildDefaultState() {
@@ -565,6 +565,34 @@
     }
     if (item.id === "card_default_40" || item.title === "기본동작") {
       window.location.href = "./apps/basic-motions/index.html";
+      return;
+    }
+    if (item.id === "card_default_11" || item.title === "품새 배우기") {
+      window.location.href = "./apps/poomsae-learn/index.html";
+      return;
+    }
+    if (item.id === "card_default_13" || item.title === "품새 퀴즈") {
+      window.location.href = "./apps/poomsae-quiz/index.html";
+      return;
+    }
+    if (item.id === "card_default_14" || item.title === "듣고 맞추기") {
+      window.location.href = "./apps/poomsae-listen/index.html";
+      return;
+    }
+    if (item.id === "card_default_15" || item.title === "보고 맞추기") {
+      window.location.href = "./apps/poomsae-look/index.html";
+      return;
+    }
+    if (item.id === "card_default_12" || item.title === "유급자 필수동작" || item.title === "유급자 필수") {
+      window.location.href = "./apps/required-motions/index.html";
+      return;
+    }
+    if (item.id === "card_default_41" || item.title === "띠 묶기") {
+      window.location.href = "./apps/tie-belt/index.html";
+      return;
+    }
+    if (item.id === "card_default_42" || item.title === "도복 정리") {
+      window.location.href = "./apps/fold-dobok/index.html";
       return;
     }
     showToast(`"${item.title}" 선택됨`);

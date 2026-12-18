@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>띠 묶기 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="runView">
+        <div class="run-top">
+          <div class="run-status" id="runStatus">띠 묶는 법 · 1단계 · 1/8</div>
+          <div class="run-actions">
+            <button type="button" class="ctrl-btn speak-btn" id="speakBtn">구령 읽기</button>
+            <button type="button" class="ctrl-btn exit-btn" id="exitBtn">나가기</button>
+          </div>
+        </div>
+        <div class="motion-area">
+          <div class="motion-name" id="motionName">동작</div>
+          <img class="motion-image" id="motionImage" alt="띠 묶기 이미지" />
+          <div class="motion-desc" id="motionDesc" style="display: none;"></div>
+        </div>
+        <div class="nav-bar">
+          <button type="button" class="ctrl-btn nav-btn" id="prevBtn">◀ 이전</button>
+          <div class="thumb-bar" id="thumbBar"></div>
+          <button type="button" class="ctrl-btn nav-btn" id="nextBtn">다음 ▶</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="../../assets/poomsae/poomsae-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
