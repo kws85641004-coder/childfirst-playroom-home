@@ -10,6 +10,8 @@
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
+  stage.appendChild(toastEl);
   function fitStage() {
     const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
     stage.style.transform = `scale(${s > 0 ? s : 1})`;

@@ -28,6 +28,8 @@
 
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
+  stage.appendChild(toastEl);
   const setupView = $("setupView"), runView = $("runView");
   const statusBar = $("statusBar"), segmentText = $("segmentText");
   const levelBadge = $("levelBadge"), levelBadgeText = $("levelBadgeText");
@@ -125,7 +127,7 @@
     hugeCount.textContent = phase === "done" ? count : count;
     hugeCount.style.fontSize = (String(count).length >= 3 ? 320 : 400) + "px";
     countUnit.textContent = countMode === "roundtrip" ? "왕복" : "편도";
-    progressBox.textContent = fmt(elapsed);
+    progressBox.textContent = fmt(elapsed) + (goal > 0 ? ` · 목표 ${goal}회` : "");
     startBtn.textContent =
       phase === "running" || phase === "prepare" ? "일시정지" :
       phase === "paused" ? "계속" : "시작";

@@ -67,6 +67,8 @@
   const selectTopBar = document.getElementById("selectTopBar");
   const selectCountLabel = document.getElementById("selectCountLabel");
   const toastEl = document.getElementById("toast");
+  document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
+  stage.appendChild(toastEl);
 
   function loadState() {
     try {
@@ -738,9 +740,9 @@
     const [child] = folder.children.splice(cIdx, 1);
     child.hidden = false;
     child.type = "card";
-    state.items.splice(fIdx + 1, 0, child);
+    state.items.splice(fIdx, 0, child);
     const folderGone = folder.children.length === 0;
-    if (folderGone) state.items.splice(fIdx, 1);
+    if (folderGone) state.items.splice(fIdx + 1, 1);
     saveState();
     renderGrid();
     showToast(`"${child.title}" 카드를 꺼냈습니다`);

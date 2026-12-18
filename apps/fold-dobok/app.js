@@ -12,6 +12,8 @@
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
+  stage.appendChild(toastEl);
   const runStatus = $("runStatus"), motionName = $("motionName"), motionImage = $("motionImage");
   const motionDesc = $("motionDesc"), thumbBar = $("thumbBar");
   let currentIdx = 0;

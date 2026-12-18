@@ -35,6 +35,8 @@
 
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
+  stage.appendChild(toastEl);
   const listView = $("listView"), mapView = $("mapView");
   const vehicleGrid = $("vehicleGrid"), connStatus = $("connStatus"), dojangLine = $("dojangLine");
   const mapArea = $("mapArea"), tileLayer = $("tileLayer"), pathLayer = $("pathLayer"), markerLayer = $("markerLayer");
@@ -48,6 +50,7 @@
   let selectedId = vehicles[0] ? vehicles[0].id : null;
   let editingId = null;
   let virtualTimer = null;
+  let virtualPrev = null;
   let virtualAngle = Math.random() * Math.PI * 2;
 
   function fitStage() {
@@ -133,6 +136,7 @@
           else if (btn.dataset.act === "edit") openVehicleModal(v);
           else if (btn.dataset.act === "delete") {
             if (vehicles.length <= 1) { showToast("차량은 최소 1대 이상 있어야 합니다"); return; }
+            if (!confirm(`"${v.name}" 차량을 삭제할까요?`)) return;
             vehicles = vehicles.filter((x) => x.id !== v.id);
             if (selectedId === v.id) selectedId = vehicles[0].id;
             save(); renderList();
@@ -312,10 +316,17 @@
     $("virtualBtn").classList.remove("selected");
     $("virtualBtn").textContent = "가상 주행 테스트";
     const v = vehicles.find((x) => x.id === selectedId);
-    if (v && v.status === "driving" && v.virtual) {
-      v.status = "waiting";
-      v.speedKmh = null;
+    if (v && v.virtual) {
+      if (virtualPrev && virtualPrev.id === v.id) {
+        v.lat = virtualPrev.lat; v.lng = virtualPrev.lng;
+        v.status = virtualPrev.status; v.speedKmh = virtualPrev.speedKmh;
+        v.battery = virtualPrev.battery; v.lastSeen = virtualPrev.lastSeen;
+        v.path = virtualPrev.path;
+      } else {
+        v.status = "waiting"; v.speedKmh = null;
+      }
       v.virtual = false;
+      virtualPrev = null;
       save();
     }
   }
@@ -324,6 +335,7 @@
     const v = vehicles.find((x) => x.id === selectedId) || vehicles[0];
     if (!v) return;
     selectedId = v.id;
+    virtualPrev = { id: v.id, lat: v.lat, lng: v.lng, status: v.status, speedKmh: v.speedKmh, battery: v.battery, lastSeen: v.lastSeen, path: (v.path || []).slice() };
     v.virtual = true;
     $("virtualBtn").classList.add("selected");
     $("virtualBtn").textContent = "가상 주행 중지";
@@ -331,6 +343,7 @@
       virtualAngle += 0.09;
       const lat = dojang.lat + Math.sin(virtualAngle) * 0.0055;
       const lng = dojang.lng + Math.cos(virtualAngle) * 0.0075;
+      center = { lat, lng };
       applyIncomingTelemetry(v.id, {
         lat, lng,
         speedKmh: 24 + Math.sin(virtualAngle * 3) * 7,

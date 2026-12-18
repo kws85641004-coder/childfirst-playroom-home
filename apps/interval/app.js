@@ -31,6 +31,8 @@
 
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
+  stage.appendChild(toastEl);
   const setupView = $("setupView"), runView = $("runView");
   const repeatInput = $("repeatInput"), voiceBtn = $("voiceBtn"), summaryText = $("summaryText");
   const exerciseList = $("exerciseList"), presetChips = $("presetChips");
@@ -299,6 +301,7 @@
   $("addExerciseBtn").addEventListener("click", () => {
     exercises.push({ name: "새 운동", sec: 20 });
     buildExercises();
+    exerciseList.scrollTop = exerciseList.scrollHeight;
     syncSetup();
   });
   $("switchBtn").addEventListener("click", () => {

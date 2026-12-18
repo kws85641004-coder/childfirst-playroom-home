@@ -31,6 +31,8 @@
   const viewportWrap = document.getElementById("viewportWrap");
   const stage = document.getElementById("stage");
   const toastEl = document.getElementById("toast");
+  document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
+  stage.appendChild(toastEl);
   const setupView = document.getElementById("setupView");
   const runView = document.getElementById("runView");
   const formatMinSecBtn = document.getElementById("formatMinSecBtn");

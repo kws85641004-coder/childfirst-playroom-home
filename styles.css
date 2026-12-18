@@ -41,7 +41,7 @@ html, body {
   background: radial-gradient(circle at 50% 0%, #151c2c 0%, #090c12 72%);
 }
 
-.stage {
+.stage {position:relative;
   position: relative;
   width: 1280px;
   height: 800px;
@@ -297,7 +297,7 @@ html, body {
 
 /* 100% 불투명 모달 */
 .modal-backdrop {
-  position: fixed;
+  position: absolute;
   inset: 0;
   background: rgba(4, 6, 10, 0.84);
   display: none;
@@ -408,7 +408,10 @@ html, body {
 }
 
 .toast {
-  position: fixed;
+  position: absolute;
+  word-break: keep-all;
+  max-width: 1150px;
+  text-align: center;
   bottom: 22px;
   left: 50%;
   transform: translateX(-50%) translateY(16px);
@@ -537,3 +540,5 @@ html, body {
   background: var(--bg-card-hover);
   border-color: var(--border-strong);
 }
+
+.modal-box{max-height:720px;overflow-y:auto}

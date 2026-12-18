@@ -38,6 +38,8 @@
 
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
+  stage.appendChild(toastEl);
   const setupView = $("setupView"), runView = $("runView");
   const presetBar = $("presetBar"), itemGrid = $("itemGrid");
   const runPresetBar = $("runPresetBar"), itemList = $("itemList"), runTitle = $("runTitle");

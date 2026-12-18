@@ -10,6 +10,8 @@
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
+  stage.appendChild(toastEl);
   function fitStage() {
     const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
     stage.style.transform = `scale(${s > 0 ? s : 1})`;
@@ -178,6 +180,8 @@
     $("remainInfo").textContent = "남은 시간 " + fmt(Math.max(0, remainSec));
     $("scoreInfo").textContent = `정답 ${correctCount} · 패스 ${passCount}`;
     $("pauseBtn").textContent = paused ? "계속" : "일시정지";
+    $("correctBtn").disabled = paused;
+    $("passBtn").disabled = paused;
   }
   function startRound() {
     shuffleDeck();

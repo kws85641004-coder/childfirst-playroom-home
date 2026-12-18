@@ -34,6 +34,8 @@
 
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
+  stage.appendChild(toastEl);
   const setupView = $("setupView"), runView = $("runView");
   const roundInput = $("roundInput"), restInput = $("restInput"), voiceBtn = $("voiceBtn");
   const summaryText = $("summaryText"), stationList = $("stationList"), presetChips = $("presetChips");
@@ -345,6 +347,7 @@
   $("addStationBtn").addEventListener("click", () => {
     stations.push({ name: "새 종목", sec: 30 });
     buildStations();
+    stationList.scrollTop = stationList.scrollHeight;
     syncSetup();
   });
   $("switchBtn").addEventListener("click", () => {

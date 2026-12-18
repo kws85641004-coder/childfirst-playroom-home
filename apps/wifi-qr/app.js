@@ -2315,6 +2315,8 @@ var qrcode = function() {
 
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
+  stage.appendChild(toastEl);
   const setupView = $("setupView"), qrView = $("qrView");
   const ssidInput = $("ssidInput"), passwordInput = $("passwordInput"), securitySelect = $("securitySelect");
   const statusTitle = $("statusTitle"), statusDesc = $("statusDesc"), registeredBadge = $("registeredBadge");

@@ -10,6 +10,8 @@
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
+  stage.appendChild(toastEl);
   function fitStage() {
     const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
     stage.style.transform = `scale(${s > 0 ? s : 1})`;
@@ -178,6 +180,7 @@
     if (playIndex >= playQueue.length) {
       playing = false;
       statusBadge.textContent = "다 읽었어요. 몇 장인지 맞춰 보세요!";
+      $("pauseBtn").disabled = true;
       startBtn.textContent = "다시 듣기";
       return;
     }
@@ -198,6 +201,8 @@
     paused = false;
     started = true;
     startBtn.textContent = "다시 듣기";
+    $("pauseBtn").disabled = false;
+    $("pauseBtn").textContent = "일시정지";
     playNext();
   }
 
