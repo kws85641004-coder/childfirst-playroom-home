@@ -43,7 +43,16 @@
       u.lang = "ko-KR";
       u.rate = 1.0;
       var finished = false;
-      var finish = function () { if (!finished) { finished = true; done(); } };
+      var startedAt = Date.now();
+      var finish = function () {
+        if (finished) return;
+        finished = true;
+        // 일부 기기는 음성이 끝나기 전에 onend가 먼저 와서 대기가 짧아짐.
+        // '준비' 음성 최소 0.8초는 지난 뒤에 대기 단계로 넘어간다.
+        var remain = 800 - (Date.now() - startedAt);
+        if (remain > 0) setTimeout(done, remain);
+        else done();
+      };
       u.onend = finish;
       u.onerror = finish;
       window.speechSynthesis.speak(u);
