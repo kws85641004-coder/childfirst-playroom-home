@@ -86,7 +86,7 @@
       speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = "ko-KR";
-      utter.rate = 1.1;
+      utter.rate = 1.2;
       speechSynthesis.speak(utter);
     } catch (e) {}
   }
@@ -289,9 +289,9 @@
   function tick() {
     segmentRemain = Math.max(0, (endAt - Date.now()) / 1000);
     const whole = Math.ceil(segmentRemain);
-    if (voiceNumbers && whole <= 3 && whole >= 1 && whole !== lastSpokenSec) {
+    if (voiceNumbers && whole <= 8 && whole >= 1 && whole !== lastSpokenSec) {
       lastSpokenSec = whole;
-      speak(String(whole));
+      speak(["","일","이","삼","사","오","육","칠","팔"][whole] || String(whole));
     }
     syncRun();
     if (segmentRemain <= 0) advance();

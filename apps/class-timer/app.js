@@ -138,9 +138,14 @@
   function tick() {
     remainingSec = Math.max(0, (endAt - Date.now()) / 1000);
     const whole = Math.ceil(remainingSec);
-    if (whole <= 3 && whole >= 1 && whole !== lastBeepSec) {
+    if (soundOn && whole <= 8 && whole >= 1 && whole !== lastBeepSec) {
       lastBeepSec = whole;
-      beep(1046, 140, 0);
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(["","일","이","삼","사","오","육","칠","팔"][whole]);
+        u.lang = "ko-KR"; u.rate = 1.2; u.volume = 1.0;
+        speechSynthesis.speak(u);
+      } catch (e) {}
     }
     syncRun();
     if (remainingSec <= 0) finish();
