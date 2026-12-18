@@ -38,7 +38,8 @@
       soundOn: true,
       tvPad: false,
       cardFontSize: 16,
-      fxVolume: 2.0
+      fxVolume: 2.0,
+      wakeLockOn: true
     };
   }
 
@@ -117,7 +118,8 @@
         soundOn: parsed.soundOn !== false,
         tvPad: Boolean(parsed.tvPad),
         cardFontSize: Number.isFinite(fontSize) ? Math.min(24, Math.max(13, Math.round(fontSize))) : 16,
-        fxVolume: Number.isFinite(Number(parsed.fxVolume)) ? Math.min(2, Math.max(1, Number(parsed.fxVolume))) : 2.0
+        fxVolume: Number.isFinite(Number(parsed.fxVolume)) ? Math.min(2, Math.max(1, Number(parsed.fxVolume))) : 2.0,
+        wakeLockOn: parsed.wakeLockOn !== false
       };
     } catch (e) {
       return buildDefaultState();
@@ -180,6 +182,11 @@
     soundBtn.classList.toggle("active", state.soundOn);
     tvPadBtn.textContent = state.tvPad ? "TV 여백 켬" : "TV 여백 끔";
     tvPadBtn.classList.toggle("active", state.tvPad);
+    const wakeLockBtn = document.getElementById("wakeLockBtn");
+    if (wakeLockBtn) {
+      wakeLockBtn.textContent = state.wakeLockOn ? "화면 유지 켬" : "화면 유지 끔";
+      wakeLockBtn.classList.toggle("active", state.wakeLockOn);
+    }
 
     const hiddenCount = state.items.filter((it) => it.hidden).length;
     hiddenManageBtn.textContent = `숨긴 카드 (${hiddenCount})`;
@@ -1065,6 +1072,36 @@
     renderGrid();
     fitStage();
     showToast(state.tvPad ? "TV 여백 켬" : "TV 여백 끔");
+  });
+
+  // 화면 꺼짐 방지 (Wake Lock)
+  let wakeLockSentinel = null;
+  async function requestWakeLock() {
+    if (!state.wakeLockOn || !("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+    if (wakeLockSentinel) return;
+    try {
+      wakeLockSentinel = await navigator.wakeLock.request("screen");
+      wakeLockSentinel.addEventListener("release", () => { wakeLockSentinel = null; });
+    } catch (e) { wakeLockSentinel = null; }
+  }
+  async function releaseWakeLock() {
+    if (wakeLockSentinel) {
+      try { await wakeLockSentinel.release(); } catch (e) {}
+      wakeLockSentinel = null;
+    }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") requestWakeLock();
+  });
+  document.addEventListener("pointerdown", () => { requestWakeLock(); }, { capture: true });
+  requestWakeLock();
+  const wakeLockBtnEl = document.getElementById("wakeLockBtn");
+  if (wakeLockBtnEl) wakeLockBtnEl.addEventListener("click", () => {
+    state.wakeLockOn = !state.wakeLockOn;
+    saveState();
+    syncTopControls();
+    if (state.wakeLockOn) requestWakeLock(); else releaseWakeLock();
+    showToast(state.wakeLockOn ? "화면 유지 켬" : "화면 유지 끔");
   });
 
     if (window.matchMedia && (window.matchMedia("(display-mode: fullscreen)").matches || window.matchMedia("(display-mode: standalone)").matches)) {
