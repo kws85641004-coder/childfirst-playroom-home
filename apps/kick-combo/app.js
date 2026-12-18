@@ -113,7 +113,7 @@
     gradeBadge.textContent = grade.name;
     nextPreview.textContent = started ? (mode === "auto" ? `자동 ${autoSec}초` : "수동 넘기기") : "다음: -";
     if (started && currentSet.length === 3) {
-      nameEls.forEach((el, i) => { el.textContent = currentSet[i]; });
+      nameEls.forEach((el, i) => { el.textContent = currentSet[i]; const n=el.parentElement.querySelector(".kick-num"); const num=(setCount-1)*3+i+1; n.textContent=num; n.style.fontSize=num>=100?"40px":num>=10?"48px":"54px"; });
       fitNames();
     }
     $("pauseBtn").disabled = !started;
