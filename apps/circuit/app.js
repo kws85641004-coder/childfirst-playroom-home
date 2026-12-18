@@ -261,10 +261,8 @@
     stationName.classList.remove("rest");
     nextBanner.style.display = "none";
     syncRun();
-    tone(880, 260, 0, 0.12);
-    tone(880, 260, 320, 0.12);
-    tone(1174, 520, 640, 0.12);
-    speak("완료");
+    if (window.FxSound && soundOn) FxSound.longAlarm();
+    else { tone(880, 260, 0, 0.12); tone(880, 260, 320, 0.12); tone(1174, 520, 640, 0.12); }
   }
 
   function advance() {
@@ -278,10 +276,10 @@
     lastSpokenSec = null;
     showSegment();
     if (seg.type === "rest") {
-      tone(660, 200, 0, 0.11);
+      if (window.FxSound && soundOn) FxSound.whistle(); else tone(660, 200, 0, 0.11);
       speak("다음 운동, " + seg.nextName);
     } else {
-      tone(1046, 180, 0, 0.12);
+      if (window.FxSound && soundOn) FxSound.whistle(); else tone(1046, 180, 0, 0.12);
       speak(seg.name);
     }
     endAt = Date.now() + segmentRemain * 1000;

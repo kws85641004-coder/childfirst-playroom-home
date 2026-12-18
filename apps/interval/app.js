@@ -241,10 +241,8 @@
     tickTimer = null;
     showName("완료!");
     syncRun();
-    tone(880, 260, 0, 0.12);
-    tone(880, 260, 320, 0.12);
-    tone(1174, 520, 640, 0.12);
-    speak("완료");
+    if (window.FxSound && soundOn) FxSound.longAlarm();
+    else { tone(880, 260, 0, 0.12); tone(880, 260, 320, 0.12); tone(1174, 520, 640, 0.12); }
   }
 
   function advance() {
@@ -257,7 +255,7 @@
     segmentRemain = currentExercise().sec;
     lastSpokenSec = null;
     showName(currentExercise().name);
-    tone(1046, 180, 0, 0.12);
+    if (window.FxSound && soundOn) FxSound.whistle(); else tone(1046, 180, 0, 0.12);
     speak(currentExercise().name);
     endAt = Date.now() + segmentRemain * 1000;
     syncRun();
