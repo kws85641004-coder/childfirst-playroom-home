@@ -86,6 +86,33 @@
     } catch (e) {}
   }
 
+
+  function showView(name) {
+    setupView.style.display = name === "setup" ? "" : "none";
+    runView.style.display = name === "run" ? "" : "none";
+    boomView.style.display = name === "boom" ? "" : "none";
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ minSec, maxSec, volume })); } catch (e) {}
+  }
+  function syncSetup() {
+    minInput.value = minSec;
+    maxInput.value = maxSec;
+    volumeSlider.value = volume;
+    volumeValue.textContent = volume + "%" + (volume === 100 ? " (기본 · 이전 500%)" : "");
+    runLabel.textContent = "폭탄 게임 · " + minSec + "~" + maxSec + "초 랜덤";
+    save();
+  }
+  function readTimes(which) {
+    let a = Math.round(Number(minInput.value));
+    let b = Math.round(Number(maxInput.value));
+    if (!(a >= 1)) a = minSec;
+    if (!(b >= 1)) b = maxSec;
+    minSec = Math.min(600, a);
+    maxSec = Math.min(600, b);
+    if (minSec > maxSec) { if (which === "min") maxSec = minSec; else minSec = maxSec; }
+    syncSetup();
+  }
   function clearTimers() {
     if (boomTimer) clearTimeout(boomTimer);
     if (tickTimer) clearInterval(tickTimer);
