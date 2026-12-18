@@ -78,6 +78,7 @@
           onHostState(state) { hostState = state; syncJoinPanel(); },
           onKicked() {
             mySlot = null;
+            lastSent = null;
             $("joinPanel").style.display = "none";
             $("joinSelect").style.display = "block";
             $("joinMsg").textContent = "연결이 해제되었습니다. 경기장을 다시 선택해 주세요.";
@@ -104,42 +105,151 @@
       });
     }
 
+    let lastSent = null; // 취소용 직전 내 입력
+    function fmtJoin(sec) {
+      sec = Math.max(0, Math.ceil(sec || 0));
+      return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
+    }
     function syncJoinPanel() {
       if (!mySlot) return;
       const st = hostState || {};
       const sc = (st.scores && st.scores[mySlot]) || { blue: 0, red: 0 };
+      const pen = (st.penalties && st.penalties[mySlot]) || { blue: 0, red: 0 };
       $("joinBlueScore").textContent = sc.blue;
       $("joinRedScore").textContent = sc.red;
-      $("bluePlusBtn").textContent = (st.blueName || "청") + " 득점 +1";
-      $("blueMinusBtn").textContent = (st.blueName || "청") + " 감점 −1";
-      $("redPlusBtn").textContent = (st.redName || "홍") + " 득점 +1";
-      $("redMinusBtn").textContent = (st.redName || "홍") + " 감점 −1";
+      $("joinBlueName").textContent = st.blueName || "청";
+      $("joinRedName").textContent = st.redName || "홍";
+      $("joinBluePenalty").textContent = "감점 " + (pen.blue || 0);
+      $("joinRedPenalty").textContent = "감점 " + (pen.red || 0);
+      $("joinTimer").textContent = fmtJoin(st.remainSec);
+      $("joinTimer").style.color = st.phase === "finished" ? "#ef4444" : st.phase === "running" && st.remainSec <= 10 ? "#ffd166" : "";
+      $("bluePenaltyBtn").firstChild.textContent = (st.blueName || "청") + " 감점";
+      $("redPenaltyBtn").firstChild.textContent = (st.redName || "홍") + " 감점";
       const rules = [];
       if (st.scoreRule) rules.push("득점 기준: " + st.scoreRule);
       if (st.penaltyRule) rules.push("감점 사유: " + st.penaltyRule);
-      $("joinRules").textContent = rules.join("\n");
-      $("joinRules").style.whiteSpace = "pre-line";
+      $("joinRules").textContent = rules.join(" · ");
+      $("joinRules").style.display = rules.length ? "" : "none";
+      // 타이머 조작은 호스트가 허용할 때만 노출
+      $("joinTimerControls").style.display = st.allowRefTimer ? "flex" : "none";
+      $("joinTimerToggleBtn").textContent = st.phase === "running" ? "⏸ 일시정지" : "▶ 개시";
+      $("joinUndoBtn").disabled = !lastSent;
     }
 
-    function sendScore(side, delta) {
+    function showPopup(text) {
+      const pop = $("joinPopup");
+      pop.textContent = text;
+      pop.classList.remove("show");
+      void pop.offsetWidth;
+      pop.classList.add("show");
+    }
+
+    function sendEvent(event, optimistic) {
       if (!dev || !mySlot) return;
-      if (navigator.vibrate) navigator.vibrate(delta > 0 ? 50 : [40, 40, 40]);
-      // 낙관적 표시: 호스트 상태가 곧 다시 동기화됨
-      if (hostState && hostState.scores && hostState.scores[mySlot]) {
+      if (optimistic && hostState && hostState.scores && hostState.scores[mySlot]) {
         const sc = hostState.scores[mySlot];
-        sc[side] = Math.max(0, (sc[side] || 0) + delta);
+        sc[event.side] = Math.max(0, (sc[event.side] || 0) + event.delta);
+        if (event.penaltyFor) {
+          hostState.penalties = hostState.penalties || {};
+          const pen = hostState.penalties[mySlot] || (hostState.penalties[mySlot] = { blue: 0, red: 0 });
+          pen[event.penaltyFor] = Math.max(0, (pen[event.penaltyFor] || 0) + (event.penaltyDelta || 0));
+        }
         syncJoinPanel();
       }
-      dev.send({ type: "score", side: side, delta: delta }).then(() => {
+      dev.send(event).then(() => {
         $("joinConn").textContent = "🟢 연결됨";
       }).catch(() => {
         $("joinConn").textContent = "🔴 연결 끊김 — 다시 눌러 보세요";
       });
     }
-    $("bluePlusBtn").addEventListener("click", () => sendScore("blue", 1));
-    $("blueMinusBtn").addEventListener("click", () => sendScore("blue", -1));
-    $("redPlusBtn").addEventListener("click", () => sendScore("red", 1));
-    $("redMinusBtn").addEventListener("click", () => sendScore("red", -1));
+
+    function score(side, delta, kind) {
+      const event = { type: "score", side: side, delta: delta, kind: kind };
+      lastSent = event;
+      if (kind === "spin-head" || kind === "spin-body") {
+        showPopup("+" + delta);
+        if (navigator.vibrate) navigator.vibrate([90, 50, 160]);
+      } else if (navigator.vibrate) navigator.vibrate(45);
+      sendEvent(event, true);
+      syncJoinPanel();
+    }
+    function penalty(side, points) {
+      // side 선수 감점 → 상대 +points, 감점 횟수 +1
+      const other = side === "blue" ? "red" : "blue";
+      const event = { type: "score", side: other, delta: points, kind: "penalty", penaltyFor: side, penaltyDelta: 1 };
+      lastSent = event;
+      showPopup("감점 +" + points);
+      if (navigator.vibrate) navigator.vibrate(points > 1 ? [80, 50, 80, 50, 140] : [70, 50, 70]);
+      sendEvent(event, true);
+      syncJoinPanel();
+    }
+    $("joinUndoBtn").addEventListener("click", () => {
+      if (!lastSent) return;
+      const undo = { type: "score", side: lastSent.side, delta: -lastSent.delta, kind: "undo" };
+      if (lastSent.penaltyFor) { undo.penaltyFor = lastSent.penaltyFor; undo.penaltyDelta = -(lastSent.penaltyDelta || 1); }
+      lastSent = null;
+      if (navigator.vibrate) navigator.vibrate(60);
+      sendEvent(undo, true);
+      syncJoinPanel();
+    });
+
+    // 탭 = 기본 점수, 가로 스와이프(40px+) = 회전 점수
+    function bindHit(id, side, tapDelta, tapKind, spinDelta, spinKind) {
+      const el = $(id);
+      let startX = null;
+      el.addEventListener("pointerdown", (e) => { startX = e.clientX; });
+      el.addEventListener("pointerup", (e) => {
+        if (startX === null) return;
+        const dx = e.clientX - startX;
+        startX = null;
+        if (spinDelta && Math.abs(dx) >= 40) score(side, spinDelta, spinKind);
+        else score(side, tapDelta, tapKind);
+      });
+      el.addEventListener("pointercancel", () => { startX = null; });
+      el.addEventListener("contextmenu", (e) => e.preventDefault());
+    }
+    bindHit("blueHeadBtn", "blue", 3, "head", 6, "spin-head");
+    bindHit("redHeadBtn", "red", 3, "head", 6, "spin-head");
+    bindHit("blueBodyBtn", "blue", 2, "body", 4, "spin-body");
+    bindHit("redBodyBtn", "red", 2, "body", 4, "spin-body");
+    bindHit("blueFistBtn", "blue", 1, "fist", 0, null);
+    bindHit("redFistBtn", "red", 1, "fist", 0, null);
+
+    // 감점: 탭 상대 +1, 길게 누르면(600ms) 상대 +2
+    function bindPenalty(id, side) {
+      const el = $(id);
+      let timer = null, fired = false;
+      el.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        fired = false;
+        timer = setTimeout(() => { fired = true; penalty(side, 2); }, 600);
+      });
+      const up = () => {
+        if (timer) clearTimeout(timer);
+        timer = null;
+        if (!fired) penalty(side, 1);
+        fired = false;
+      };
+      el.addEventListener("pointerup", up);
+      el.addEventListener("pointercancel", () => { if (timer) clearTimeout(timer); timer = null; fired = true; });
+      el.addEventListener("contextmenu", (e) => e.preventDefault());
+    }
+    bindPenalty("bluePenaltyBtn", "blue");
+    bindPenalty("redPenaltyBtn", "red");
+
+    // 심판 폰 타이머 조작 (호스트 허용 시에만 버튼 노출)
+    $("joinTimerToggleBtn").addEventListener("click", () => {
+      if (navigator.vibrate) navigator.vibrate(60);
+      dev.send({ type: "timer", action: "toggle" }).catch(() => {
+        $("joinConn").textContent = "🔴 연결 끊김 — 다시 눌러 보세요";
+      });
+    });
+    $("joinTimerResetBtn").addEventListener("click", () => {
+      if (navigator.vibrate) navigator.vibrate([50, 40, 50]);
+      dev.send({ type: "timer", action: "reset" }).catch(() => {
+        $("joinConn").textContent = "🔴 연결 끊김 — 다시 눌러 보세요";
+      });
+    });
     $("joinLeaveBtn").addEventListener("click", () => {
       if (dev) dev.leave();
       mySlot = null;
@@ -170,17 +280,19 @@
 
   // ---- 상태 ----
   const settings = {
-    roundSec: 90, voiceCount: false, courtCount: 10,
+    roundSec: 90, voiceCount: false, courtCount: 10, allowRefTimer: false,
     blueName: "청", redName: "홍", judgeCount: 1, rounds: 1,
     scoreRule: "", penaltyRule: ""
   };
   let scores = {};
-  for (let n = 1; n <= 10; n++) scores[n] = { blue: 0, red: 0 };
+  let penalties = {};
+  for (let n = 1; n <= 10; n++) { scores[n] = { blue: 0, red: 0 }; penalties[n] = { blue: 0, red: 0 }; }
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     Object.keys(settings).forEach((k) => { if (s[k] !== undefined) settings[k] = s[k]; });
     if (s.scores) for (let n = 1; n <= 10; n++) {
       if (s.scores[n]) scores[n] = { blue: Math.max(0, s.scores[n].blue | 0), red: Math.max(0, s.scores[n].red | 0) };
+      if (s.penalties && s.penalties[n]) penalties[n] = { blue: Math.max(0, s.penalties[n].blue | 0), red: Math.max(0, s.penalties[n].red | 0) };
     }
   } catch (e) {}
   settings.roundSec = Math.min(3600, Math.max(10, settings.roundSec | 0 || 90));
@@ -196,7 +308,7 @@
   let serverOnline = false;
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ ...settings, scores })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ ...settings, scores, penalties })); } catch (e) {}
   }
   function fmt(sec) {
     sec = Math.max(0, Math.ceil(sec));
@@ -209,7 +321,10 @@
     if (!host) return;
     host.setState({
       phase: phase,
+      remainSec: Math.ceil(remainSec),
       scores: scores,
+      penalties: penalties,
+      allowRefTimer: Boolean(settings.allowRefTimer),
       blueName: settings.blueName, redName: settings.redName,
       scoreRule: settings.scoreRule, penaltyRule: settings.penaltyRule,
       courtCount: settings.courtCount
@@ -218,9 +333,22 @@
   if (window.LiveSync) {
     host = LiveSync.createHost("referee", {
       onEvent(slot, event) {
-        if (!event || event.type !== "score") return;
+        if (!event) return;
+        if (event.type === "timer") {
+          if (!settings.allowRefTimer) return;
+          if (event.action === "toggle") toggleTimer();
+          else if (event.action === "reset") resetTimer();
+          return;
+        }
+        if (event.type !== "score") return;
         if (event.side !== "blue" && event.side !== "red") return;
-        applyScore(slot, event.side, event.delta === -1 ? -1 : 1, true);
+        const delta = Math.max(-6, Math.min(6, Math.round(Number(event.delta) || 0)));
+        if (!delta) return;
+        if ((event.penaltyFor === "blue" || event.penaltyFor === "red") && penalties[slot]) {
+          const pd = event.penaltyDelta === -1 ? -1 : 1;
+          penalties[slot][event.penaltyFor] = Math.max(0, penalties[slot][event.penaltyFor] + pd);
+        }
+        applyScore(slot, event.side, delta, true);
       },
       onSlots(list) {
         if (Array.isArray(list) && list.length) slots = list;
@@ -349,9 +477,11 @@
     timerToggleBtn.textContent = phase === "running" ? "⏸ 일시정지" : phase === "paused" ? "▶ 계속" : "▶ 시작";
   }
   function stopTick() { if (tickTimer) clearInterval(tickTimer); tickTimer = null; }
+  let lastPushedSec = null;
   function tick() {
     remainSec = Math.max(0, (endAt - Date.now()) / 1000);
     const whole = Math.ceil(remainSec);
+    if (whole !== lastPushedSec) { lastPushedSec = whole; pushState(); }
     if (settings.voiceCount && whole <= 10 && whole >= 1 && whole !== lastSpoken) {
       lastSpoken = whole;
       speak(String(whole));
@@ -367,7 +497,7 @@
     }
     renderTimer();
   }
-  timerToggleBtn.addEventListener("click", () => {
+  function toggleTimer() {
     if (phase === "running") {
       phase = "paused";
       remainSec = Math.max(0, (endAt - Date.now()) / 1000);
@@ -383,8 +513,9 @@
     }
     renderTimer();
     pushState();
-  });
-  $("timerResetBtn").addEventListener("click", () => {
+  }
+  timerToggleBtn.addEventListener("click", toggleTimer);
+  function resetTimer() {
     stopTick();
     phase = "idle";
     remainSec = settings.roundSec;
@@ -392,7 +523,8 @@
     if ("speechSynthesis" in window) speechSynthesis.cancel();
     renderTimer();
     pushState();
-  });
+  }
+  $("timerResetBtn").addEventListener("click", resetTimer);
   $("exitBtn").addEventListener("click", () => { location.href = "../../index.html"; });
 
   // ---- 세팅 모달 ----
@@ -445,8 +577,12 @@
     settings.voiceCount = !settings.voiceCount;
     save(); syncSettingsUI();
   });
+  $("allowRefTimerBtn").addEventListener("click", () => {
+    settings.allowRefTimer = !settings.allowRefTimer;
+    save(); syncSettingsUI(); pushState();
+  });
   $("scoreResetBtn").addEventListener("click", () => {
-    for (let n = 1; n <= 10; n++) scores[n] = { blue: 0, red: 0 };
+    for (let n = 1; n <= 10; n++) { scores[n] = { blue: 0, red: 0 }; penalties[n] = { blue: 0, red: 0 }; }
     renderScores(); save(); pushState();
     showToast("모든 경기장 점수를 초기화했습니다");
   });
@@ -479,6 +615,9 @@
     const vt = $("voiceToggleBtn");
     vt.textContent = settings.voiceCount ? "숫자 음성 켜짐" : "숫자 음성 꺼짐";
     vt.classList.toggle("selected", settings.voiceCount);
+    const at = $("allowRefTimerBtn");
+    at.textContent = settings.allowRefTimer ? "심판 폰 타이머 조작 허용" : "심판 폰 타이머 조작 금지";
+    at.classList.toggle("selected", Boolean(settings.allowRefTimer));
     $("blueNameInput").value = settings.blueName;
     $("redNameInput").value = settings.redName;
     $("judgeCountInput").value = settings.judgeCount;

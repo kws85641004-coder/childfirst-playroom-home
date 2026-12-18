@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>품새 대회 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+
+      <!-- 대회 설정 -->
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">🥋 품새 대회</div>
+          <div class="top-spacer"></div>
+        </header>
+        <div class="panel setup-panel">
+          <div class="setup-grid">
+            <div class="setup-col">
+              <div class="setting-block">
+                <div class="setting-label">대회명</div>
+                <input type="text" class="text-input" id="tournamentName" placeholder="예: 아이퍼스트 품새 대회" maxlength="30" />
+              </div>
+              <div class="setting-block">
+                <div class="setting-label">심판 수</div>
+                <div class="option-row" id="judgeCountRow"></div>
+              </div>
+              <div class="setting-block">
+                <div class="setting-label">경기당 지정 품새 수</div>
+                <div class="option-row" id="poomsaeCountRow"></div>
+              </div>
+              <div class="setting-block" style="margin-bottom:0;">
+                <div class="setting-label">추첨할 품새 선택 <small id="poolCount"></small></div>
+                <div class="pool-grid" id="poolGrid"></div>
+              </div>
+            </div>
+            <div class="setup-col">
+              <div class="setting-block" style="flex:1;display:flex;flex-direction:column;margin-bottom:0;">
+                <div class="setting-label">참가자 입력 <small id="participantCount"></small></div>
+                <textarea class="participants-input" id="participantsInput" placeholder="이름을 줄바꿈 또는 쉼표로 구분해 입력하세요 (2~32명)"></textarea>
+                <div class="setup-actions">
+                  <button type="button" class="ctrl-btn big" id="shuffleBtn">🔀 무작위 배정</button>
+                  <button type="button" class="ctrl-btn big" id="sampleBtn">예시 채우기</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="switch-btn" id="makeBracketBtn">🏆 대진표 만들기</button>
+      </section>
+
+      <!-- TV 대진표 -->
+      <section class="view" id="bracketView" style="display:none">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="bracketSetupBtn">⚙ 설정으로</button>
+          <div class="brand-title" id="bracketTitle">품새 대회</div>
+          <div class="top-actions">
+            <span class="conn-badge" id="connBadge">서버 연결 중…</span>
+            <button type="button" class="ctrl-btn" id="qrBtn">📱 심판 QR</button>
+            <button type="button" class="ctrl-btn" id="bracketHomeBtn">✕ 나가기</button>
+          </div>
+        </header>
+        <div class="bracket-area" id="bracketArea"></div>
+        <div class="match-bar">
+          <div class="match-info" id="matchInfo">경기를 선택하세요</div>
+          <button type="button" class="ctrl-btn big" id="drawPoomsaeBtn">🎲 품새 추첨</button>
+          <button type="button" class="ctrl-btn big primary" id="startMatchBtn">▶ 출전 시작</button>
+        </div>
+      </section>
+
+      <!-- 전광판 -->
+      <section class="view" id="boardView" style="display:none">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="boardBackBtn">← 대진표</button>
+          <div class="brand-title" id="boardTitle">경기</div>
+          <div class="top-actions">
+            <span class="conn-badge" id="boardConnBadge">서버 연결 중…</span>
+            <button type="button" class="ctrl-btn" id="pauseBtn">⏸ 일시정지</button>
+            <button type="button" class="ctrl-btn" id="boardQrBtn">📱 심판 QR</button>
+          </div>
+        </header>
+        <div class="board-poomsae" id="boardPoomsae">지정 품새</div>
+        <div class="board-main">
+          <div class="board-side blue">
+            <div class="board-name" id="boardBlueName">청</div>
+            <div class="board-final" id="boardBlueFinal">-.--</div>
+            <div class="board-final-label">평균 최종 점수</div>
+          </div>
+          <div class="board-vs">VS</div>
+          <div class="board-side red">
+            <div class="board-name" id="boardRedName">홍</div>
+            <div class="board-final" id="boardRedFinal">-.--</div>
+            <div class="board-final-label">평균 최종 점수</div>
+          </div>
+        </div>
+        <div class="judge-table" id="judgeTable"></div>
+        <div class="match-bar">
+          <div class="match-info" id="boardInfo">심판 점수를 기다리는 중…</div>
+          <button type="button" class="ctrl-btn big" id="resetScoresBtn">점수 초기화</button>
+          <button type="button" class="ctrl-btn big primary" id="finishMatchBtn">🏁 경기 종료 · 승자 확정</button>
+        </div>
+      </section>
+
+      <!-- QR 모달 -->
+      <div class="modal-backdrop" id="qrModal">
+        <div class="modal-box">
+          <div class="modal-title">📱 심판 QR</div>
+          <div class="qr-wrap"><canvas id="qrCanvas" width="300" height="300"></canvas></div>
+          <div class="qr-room" id="qrRoom">방 코드 ----</div>
+          <div class="slot-list" id="slotList"></div>
+          <div class="guide">심판 폰으로 QR을 찍고 심판 번호를 선택하세요. 첫 연결은 서버가 깨어나는 데 시간이 걸릴 수 있어요.</div>
+          <button type="button" class="ctrl-btn big modal-close" id="qrCloseBtn">닫기</button>
+        </div>
+      </div>
+
+      <!-- 우승 오버레이 -->
+      <div class="winner-overlay" id="winnerOverlay">
+        <div class="winner-box">
+          <div class="winner-trophy">🏆</div>
+          <div class="winner-label">우승</div>
+          <div class="winner-name" id="winnerName">-</div>
+          <button type="button" class="ctrl-btn big primary" id="winnerCloseBtn">확인</button>
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+
+  <!-- 모바일 심판 뷰 -->
+  <div class="join-view" id="joinView" style="display:none">
+    <div class="join-select" id="joinSelect">
+      <div class="join-title">🥋 품새 심판 입장</div>
+      <div class="join-sub">심판 번호를 선택하세요</div>
+      <div class="join-grid" id="joinGrid"></div>
+      <div class="join-msg" id="joinMsg"></div>
+    </div>
+
+    <div class="join-panel" id="joinPanel" style="display:none">
+      <header class="join-head">
+        <div class="join-judge" id="joinJudge">1번 심판</div>
+        <div class="join-conn" id="joinConn">🟢 연결됨</div>
+      </header>
+      <div class="join-match">
+        <span class="join-match-blue" id="joinBlueName">청 대기</span>
+        <span class="join-match-vs">VS</span>
+        <span class="join-match-red" id="joinRedName">홍 대기</span>
+      </div>
+      <div class="join-poomsae" id="joinPoomsae">지정 품새 대기 중</div>
+      <div class="join-tabs">
+        <button type="button" class="join-tab selected" id="tabAccuracy">정확성</button>
+        <button type="button" class="join-tab" id="tabExpression">표현성</button>
+      </div>
+
+      <div class="join-body" id="accuracyBody"></div>
+      <div class="join-body" id="expressionBody" style="display:none"></div>
+
+      <footer class="join-foot">
+        <button type="button" class="join-foot-btn" id="mainJudgeBtn">★ 메인심판<br /><small>길게 누르기</small></button>
+        <button type="button" class="join-foot-btn" id="joinPauseBtn">⏸ 일시정지</button>
+      </footer>
+      <div class="join-lock" id="joinLock" style="display:none">⏸ 일시정지 중</div>
+    </div>
+
+    <div class="join-confirm" id="joinConfirm" style="display:none">
+      <div class="join-confirm-box">
+        <div class="join-confirm-text" id="joinConfirmText">입장할까요?</div>
+        <div class="join-confirm-actions">
+          <button type="button" class="join-confirm-btn cancel" id="joinConfirmCancel">취소</button>
+          <button type="button" class="join-confirm-btn ok" id="joinConfirmOk">입장</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../assets/live/qrcode.js"></script>
+  <script src="../../assets/live/live-client.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>연간 타임라인 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="mainView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">📅 연간 타임라인</div>
+          <div class="top-actions">
+            <button type="button" class="ctrl-btn gold-btn" id="reviewBtn">✨ 한 해 돌아보기</button>
+            <button type="button" class="ctrl-btn" id="settingsBtn" style="display:none">⚙ 설정</button>
+            <button type="button" class="ctrl-btn" id="modeBtn">🔒 회의 모드</button>
+          </div>
+        </header>
+
+        <div class="summary-row">
+          <div class="year-nav">
+            <button type="button" class="ctrl-btn year-btn" id="prevYearBtn">◀</button>
+            <div class="year-label" id="yearLabel">2026년</div>
+            <button type="button" class="ctrl-btn year-btn" id="nextYearBtn">▶</button>
+          </div>
+          <div class="summary-chips" id="summaryChips"></div>
+          <div class="sync-status" id="syncStatus"></div>
+        </div>
+
+        <div class="filter-row">
+          <div class="filter-group" id="statusFilter"></div>
+          <div class="filter-group" id="categoryFilter"></div>
+        </div>
+
+        <div class="month-grid" id="monthGrid"></div>
+      </section>
+
+      <section class="view" id="reviewView" style="display:none">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="reviewBackBtn">← 타임라인으로</button>
+          <div class="brand-title" id="reviewTitle">✨ 한 해 돌아보기</div>
+          <div class="top-spacer"></div>
+        </header>
+        <div class="review-grid" id="reviewGrid"></div>
+      </section>
+
+      <!-- PIN 모달 -->
+      <div class="modal-backdrop" id="pinModal" style="display:none">
+        <div class="modal-box small-box">
+          <div class="modal-title">🔒 회의 모드 PIN</div>
+          <div class="modal-desc">사범님 회의·관리 모드로 들어가려면 PIN을 입력하세요.</div>
+          <input type="password" inputmode="numeric" class="field-input pin-input" id="pinInput" maxlength="8" placeholder="PIN" autocomplete="off" />
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn" id="pinCancelBtn">취소</button>
+            <button type="button" class="ctrl-btn save-btn" id="pinOkBtn">확인</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 행사 등록·수정 모달 -->
+      <div class="modal-backdrop" id="eventModal" style="display:none">
+        <div class="modal-box">
+          <div class="modal-title" id="eventModalTitle">행사 추가</div>
+          <div class="form-grid">
+            <label class="form-field wide"><span>제목</span>
+              <input type="text" class="field-input" id="evTitle" maxlength="40" placeholder="예: 키즈카페 체험학습" />
+            </label>
+            <label class="form-field"><span>날짜</span>
+              <input type="date" class="field-input" id="evDate" />
+            </label>
+            <label class="form-field"><span>분류</span>
+              <select class="field-input" id="evCategory"></select>
+            </label>
+            <label class="form-field"><span>상태</span>
+              <select class="field-input" id="evStatus">
+                <option value="planned">진행/예정</option>
+                <option value="done">완료</option>
+              </select>
+            </label>
+            <label class="form-field"><span>참여 인원 (명)</span>
+              <input type="number" class="field-input" id="evParticipants" min="0" max="9999" placeholder="미입력 가능" />
+            </label>
+          </div>
+          <div class="memo-title">📝 회의 메모</div>
+          <div class="form-grid">
+            <label class="form-field"><span>아이들 반응</span>
+              <select class="field-input" id="evReaction">
+                <option value="">미기록</option>
+                <option value="good">😄 좋음</option>
+                <option value="normal">🙂 보통</option>
+                <option value="bad">😕 아쉬움</option>
+              </select>
+            </label>
+            <label class="form-field"><span>한 줄 피드백</span>
+              <input type="text" class="field-input" id="evFeedback" maxlength="80" placeholder="예: 아이들 반응 최고, 시간 부족" />
+            </label>
+            <label class="form-field wide"><span>내년 개선점</span>
+              <input type="text" class="field-input" id="evImprovement" maxlength="80" placeholder="예: 30분 일찍 출발, 간식 추가" />
+            </label>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn danger-btn" id="evDeleteBtn">삭제</button>
+            <button type="button" class="ctrl-btn" id="evCancelBtn">취소</button>
+            <button type="button" class="ctrl-btn save-btn" id="evSaveBtn">저장</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 설정 모달 -->
+      <div class="modal-backdrop" id="settingsModal" style="display:none">
+        <div class="modal-box">
+          <div class="modal-title">⚙ 설정</div>
+          <div class="form-grid">
+            <label class="form-field"><span>정원 (평균 참여율 기준, 명)</span>
+              <input type="number" class="field-input" id="setCapacity" min="1" max="9999" />
+            </label>
+            <label class="form-field"><span>PIN 변경 (비우면 유지)</span>
+              <input type="password" inputmode="numeric" class="field-input" id="setPin" maxlength="8" placeholder="새 PIN" autocomplete="off" />
+            </label>
+            <label class="form-field wide"><span>구글 시트 Apps Script 웹앱 주소 (선택)</span>
+              <input type="text" class="field-input" id="setScriptUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+            </label>
+          </div>
+          <div class="sync-status big" id="settingsSyncStatus"></div>
+          <div class="modal-actions wrap-actions">
+            <button type="button" class="ctrl-btn" id="sheetLoadBtn">시트에서 불러오기</button>
+            <button type="button" class="ctrl-btn" id="exportBtn">JSON 내보내기</button>
+            <button type="button" class="ctrl-btn" id="importBtn">JSON 가져오기</button>
+            <input type="file" id="importFile" accept="application/json,.json" style="display:none" />
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn" id="settingsCancelBtn">닫기</button>
+            <button type="button" class="ctrl-btn save-btn" id="settingsSaveBtn">저장</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

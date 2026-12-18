@@ -1,0 +1,159 @@
+:root{--bg:#090c12;--bg-card:#141923;--border-subtle:rgba(255,255,255,.08);--border-strong:rgba(255,255,255,.22);--text-main:#f3f5f8;--text-sub:#9aa5b5;--accent-gold:#ffd166;--accent-orange:#f77f00;--blue:#3b82f6;--red:#ef4444;--tv-pad:0px}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--text-main);font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif}
+.viewport-wrap{width:100vw;height:100vh;height:100dvh;display:flex;align-items:center;justify-content:center;background:#000}
+.stage{position:relative;width:1280px;height:800px;flex:0 0 auto;transform-origin:center center;background:var(--bg);padding:calc(18px + var(--tv-pad)) calc(22px + var(--tv-pad)) calc(20px + var(--tv-pad))}
+.view{height:100%;display:flex;flex-direction:column;gap:14px}.view>*{min-height:0}
+.top-bar{height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto}
+.brand-title{font-size:26px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-spacer{width:118px}
+.top-actions{display:flex;align-items:center;gap:10px}
+.ctrl-btn{height:44px;padding:0 18px;border-radius:11px;border:1px solid var(--border-strong);background:#1a212f;color:var(--text-main);font-size:16px;font-weight:700;cursor:pointer;white-space:nowrap;font-family:inherit}
+.ctrl-btn:hover{background:#232d40}
+.ctrl-btn.big{height:60px;padding:0 26px;font-size:21px;font-weight:900;border-radius:14px}
+.ctrl-btn.primary{background:#2563eb;border-color:#3b82f6;color:#fff}
+.ctrl-btn:disabled{opacity:.4;cursor:default}
+.conn-badge{font-size:15px;font-weight:800;color:var(--text-sub);white-space:nowrap}
+.conn-badge.on{color:#4ade80}
+.panel{flex:1;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:18px;padding:22px;display:flex;flex-direction:column;justify-content:center}
+.setup-panel{justify-content:flex-start}
+.setup-grid{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:26px;min-height:0}
+.setup-col{display:flex;flex-direction:column;min-height:0}
+.setting-block{margin-bottom:16px}
+.setting-label{font-size:20px;font-weight:900;color:var(--text-sub);margin-bottom:9px}
+.setting-label small{color:var(--accent-gold);font-size:16px}
+.text-input{width:100%;height:56px;border-radius:13px;border:1px solid var(--border-strong);background:#0e1118;color:#fff;font-size:23px;font-weight:800;padding:0 17px;font-family:inherit}
+.option-row{display:flex;gap:10px}
+.option-btn{flex:1;height:54px;border-radius:13px;border:1px solid var(--border-strong);background:#0e1118;color:var(--text-main);font-size:21px;font-weight:900;cursor:pointer;font-family:inherit}
+.option-btn.selected{background:#2563eb;border-color:#3b82f6;color:#fff}
+.pool-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.pool-btn{height:46px;border-radius:11px;border:1px solid var(--border-strong);background:#0e1118;color:var(--text-sub);font-size:17px;font-weight:800;cursor:pointer;font-family:inherit}
+.pool-btn.selected{background:#3b2f63;border-color:var(--accent-gold);color:#fff}
+.participants-input{flex:1;min-height:0;width:100%;border-radius:13px;border:1px solid var(--border-strong);background:#0e1118;color:#fff;font-size:21px;font-weight:700;line-height:1.5;padding:14px 17px;font-family:inherit;resize:none}
+.setup-actions{display:flex;gap:10px;margin-top:12px}
+.setup-actions .ctrl-btn{flex:1}
+.switch-btn{height:78px;flex:0 0 auto;border:none;border-radius:18px;background:#2563eb;color:#fff;font-size:31px;font-weight:900;cursor:pointer;font-family:inherit}
+.guide{margin-top:14px;text-align:center;font-size:16px;font-weight:700;color:var(--text-sub);line-height:1.45}
+
+/* 대진표 */
+.bracket-area{flex:1;display:flex;gap:10px;min-height:0}
+.bracket-col{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:6px;min-width:0}
+.bracket-col.center{flex:1.15;justify-content:center;gap:16px}
+.round-label{text-align:center;font-size:15px;font-weight:900;color:var(--text-sub);flex:0 0 auto}
+.match-card{background:var(--bg-card);border:2px solid var(--border-subtle);border-radius:13px;padding:7px 10px;cursor:pointer;flex:0 1 auto}
+.match-card.selected{border-color:var(--accent-gold);box-shadow:0 0 0 2px rgba(255,209,102,.35)}
+.match-card.done{opacity:.85}
+.match-row{display:flex;align-items:center;gap:7px;font-size:18px;font-weight:800;line-height:1.35;white-space:nowrap;overflow:hidden}
+.match-row .dot{width:11px;height:11px;border-radius:50%;flex:0 0 auto}
+.match-row .dot.blue{background:var(--blue)}.match-row .dot.red{background:var(--red)}
+.match-row .mname{flex:1;overflow:hidden;text-overflow:ellipsis;color:var(--text-sub)}
+.match-row.winner .mname{color:var(--accent-gold)}
+.match-row .mscore{font-variant-numeric:tabular-nums;color:#fff}
+.match-poomsae{font-size:13px;font-weight:800;color:#a78bfa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.champion-box{background:linear-gradient(160deg,#3b2f0b,#141923);border:3px solid var(--accent-gold);border-radius:20px;padding:18px 10px;text-align:center}
+.champion-trophy{font-size:56px;line-height:1.1}
+.champion-label{font-size:17px;font-weight:900;color:var(--accent-gold)}
+.champion-name{font-size:34px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.match-bar{flex:0 0 auto;display:flex;align-items:center;gap:12px}
+.match-info{flex:1;font-size:21px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 전광판 */
+.board-poomsae{flex:0 0 auto;text-align:center;font-size:30px;font-weight:900;color:#a78bfa}
+.board-main{flex:0 0 auto;display:flex;align-items:stretch;gap:16px}
+.board-side{flex:1;border-radius:20px;padding:16px;text-align:center;border:3px solid var(--border-subtle);background:var(--bg-card)}
+.board-side.blue{border-color:var(--blue)}.board-side.red{border-color:var(--red)}
+.board-name{font-size:64px;font-weight:900;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.board-side.blue .board-name{color:#93c5fd}.board-side.red .board-name{color:#fca5a5}
+.board-final{font-size:92px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--accent-gold)}
+.board-final-label{font-size:17px;font-weight:800;color:var(--text-sub)}
+.board-vs{align-self:center;font-size:38px;font-weight:900;color:var(--text-sub)}
+.judge-table{flex:1;display:flex;flex-direction:column;gap:8px;min-height:0;justify-content:center}
+.judge-row{display:grid;grid-template-columns:150px 1fr 1fr;gap:12px;align-items:center;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:14px;padding:10px 16px}
+.judge-row.main{border-color:var(--accent-gold)}
+.judge-label{font-size:21px;font-weight:900}
+.judge-cell{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+.judge-cell.blue{color:#93c5fd}.judge-cell.red{color:#fca5a5}
+.judge-cell b{color:#fff;font-size:24px}
+
+/* 모달·토스트·우승 */
+.modal-backdrop{position:absolute;inset:0;z-index:40;background:rgba(0,0,0,.78);display:none;align-items:center;justify-content:center}
+.modal-backdrop.open{display:flex}
+.modal-box{width:520px;max-height:730px;overflow-y:auto;background:#141923;border:1px solid var(--border-strong);border-radius:22px;padding:26px;text-align:center}
+.modal-title{font-size:28px;font-weight:900;margin-bottom:16px}
+.qr-wrap{display:flex;justify-content:center}
+.qr-wrap canvas{border-radius:14px;background:#fff}
+.qr-room{margin-top:12px;font-size:24px;font-weight:900;color:var(--accent-gold)}
+.slot-list{margin-top:14px;display:flex;flex-direction:column;gap:7px}
+.slot-row{display:flex;align-items:center;gap:10px;background:#0e1118;border:1px solid var(--border-subtle);border-radius:11px;padding:7px 13px;font-size:17px;font-weight:800}
+.slot-row .slot-state{flex:1;text-align:left;color:var(--text-sub)}
+.slot-row .slot-state.on{color:#4ade80}
+.slot-row .kick-btn{height:36px;padding:0 14px;font-size:14px}
+.modal-close{width:100%;margin-top:16px}
+.winner-overlay{position:absolute;inset:0;z-index:45;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center}
+.winner-overlay.open{display:flex}
+.winner-box{text-align:center;background:linear-gradient(160deg,#3b2f0b,#141923);border:3px solid var(--accent-gold);border-radius:28px;padding:44px 80px}
+.winner-trophy{font-size:110px;line-height:1.1}
+.winner-label{font-size:26px;font-weight:900;color:var(--accent-gold);letter-spacing:8px}
+.winner-name{font-size:76px;font-weight:900;margin:8px 0 26px;white-space:nowrap}
+.toast{position:absolute;word-break:keep-all;max-width:1150px;text-align:center;left:50%;bottom:34px;transform:translate(-50%,16px);z-index:50;background:rgba(14,17,24,.96);border:1px solid var(--border-strong);color:#fff;padding:12px 20px;border-radius:12px;font-size:15px;font-weight:700;opacity:0;pointer-events:none;transition:opacity 160ms ease,transform 160ms ease}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* 모바일 심판 뷰 */
+.join-view{position:fixed;inset:0;background:var(--bg);color:var(--text-main);font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;display:flex;flex-direction:column;padding:18px;overflow-y:auto}
+.join-select{margin:auto;width:100%;max-width:440px;text-align:center}
+.join-title{font-size:34px;font-weight:900}
+.join-sub{margin:10px 0 22px;font-size:18px;font-weight:700;color:var(--text-sub)}
+.join-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.join-grid button{height:84px;border-radius:18px;border:2px solid var(--border-strong);background:#1a212f;color:#fff;font-size:26px;font-weight:900;cursor:pointer;font-family:inherit}
+.join-grid button:last-child{grid-column:1/-1}
+.join-msg{margin-top:18px;font-size:17px;font-weight:800;color:var(--accent-gold);min-height:24px}
+.join-panel{flex:1;display:flex;flex-direction:column;gap:12px;max-width:560px;width:100%;margin:0 auto;position:relative}
+.join-head{display:flex;justify-content:space-between;align-items:center}
+.join-judge{font-size:26px;font-weight:900}
+.join-judge.main{color:var(--accent-gold)}
+.join-conn{font-size:16px;font-weight:800}
+.join-match{display:flex;align-items:center;justify-content:center;gap:12px;font-size:30px;font-weight:900;text-align:center}
+.join-match-blue{color:#93c5fd;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.join-match-red{color:#fca5a5;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.join-match-vs{font-size:19px;color:var(--text-sub)}
+.join-poomsae{text-align:center;font-size:19px;font-weight:900;color:#a78bfa}
+.join-tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.join-tab{height:58px;border-radius:15px;border:2px solid var(--border-strong);background:#0e1118;color:var(--text-sub);font-size:23px;font-weight:900;cursor:pointer;font-family:inherit}
+.join-tab.selected{background:#2563eb;border-color:#3b82f6;color:#fff}
+.join-body{flex:1;display:flex;flex-direction:column;gap:12px}
+.acc-card{flex:1;border-radius:20px;padding:14px;border:3px solid var(--border-subtle);background:var(--bg-card);display:flex;flex-direction:column;gap:10px}
+.acc-card.blue{border-color:var(--blue)}.acc-card.red{border-color:var(--red)}
+.acc-head{display:flex;justify-content:space-between;align-items:center}
+.acc-name{font-size:24px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc-card.blue .acc-name{color:#93c5fd}.acc-card.red .acc-name{color:#fca5a5}
+.acc-score{font-size:44px;font-weight:900;font-variant-numeric:tabular-nums;color:var(--accent-gold)}
+.acc-btns{display:grid;grid-template-columns:1fr 1fr 84px;gap:10px;flex:1}
+.acc-btn{border:none;border-radius:16px;color:#fff;font-size:38px;font-weight:900;cursor:pointer;font-family:inherit;min-height:76px}
+.acc-card.blue .acc-btn{background:#1d4ed8}.acc-card.red .acc-btn{background:#b91c1c}
+.acc-btn.undo{background:#232d40;font-size:19px}
+.acc-btn:active{filter:brightness(1.35)}
+.expr-card{flex:1;border-radius:20px;padding:14px;border:3px solid var(--border-subtle);background:var(--bg-card);display:flex;flex-direction:column;gap:9px}
+.expr-card.blue{border-color:var(--blue)}.expr-card.red{border-color:var(--red)}
+.expr-head{display:flex;justify-content:space-between;align-items:center}
+.expr-name{font-size:24px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.expr-card.blue .expr-name{color:#93c5fd}.expr-card.red .expr-name{color:#fca5a5}
+.expr-total{font-size:32px;font-weight:900;color:var(--accent-gold);font-variant-numeric:tabular-nums}
+.expr-row{display:grid;grid-template-columns:1fr 62px 76px 62px;gap:9px;align-items:center}
+.expr-label{font-size:19px;font-weight:800}
+.expr-val{text-align:center;font-size:27px;font-weight:900;font-variant-numeric:tabular-nums}
+.expr-btn{height:54px;border:none;border-radius:13px;background:#232d40;color:#fff;font-size:29px;font-weight:900;cursor:pointer;font-family:inherit}
+.expr-btn:active{filter:brightness(1.5)}
+.submit-btn{height:66px;border:none;border-radius:16px;background:#16a34a;color:#fff;font-size:25px;font-weight:900;cursor:pointer;font-family:inherit}
+.submit-btn:disabled{background:#232d40;color:var(--text-sub)}
+.join-foot{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.join-foot-btn{height:70px;border-radius:16px;border:2px solid var(--border-strong);background:#1a212f;color:#fff;font-size:21px;font-weight:900;cursor:pointer;font-family:inherit;line-height:1.25}
+.join-foot-btn small{font-size:14px;color:var(--text-sub);font-weight:700}
+.join-foot-btn.main-on{border-color:var(--accent-gold);color:var(--accent-gold)}
+.join-lock{position:absolute;inset:0;background:rgba(4,6,10,.82);display:flex;align-items:center;justify-content:center;font-size:38px;font-weight:900;border-radius:20px;z-index:5}
+.join-confirm{position:fixed;inset:0;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;padding:22px;z-index:20}
+.join-confirm-box{width:100%;max-width:420px;background:#141923;border:1px solid var(--border-strong);border-radius:22px;padding:28px;text-align:center}
+.join-confirm-text{font-size:22px;font-weight:800;line-height:1.5;margin-bottom:22px}
+.join-confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.join-confirm-btn{height:62px;border:none;border-radius:15px;font-size:22px;font-weight:900;cursor:pointer;font-family:inherit}
+.join-confirm-btn.cancel{background:#232d40;color:#fff}
+.join-confirm-btn.ok{background:#2563eb;color:#fff}

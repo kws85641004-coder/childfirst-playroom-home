@@ -6,7 +6,7 @@ const http = require("http");
 const crypto = require("crypto");
 
 const PORT = process.env.PORT || 10000;
-const APPS = new Set(["referee", "strike", "boss"]);
+const APPS = new Set(["referee", "strike", "boss", "poomsae", "face"]);
 const HEARTBEAT_LIMIT_MS = 12000;
 
 // rooms: key `${app}/${room}` -> { app, room, hostToken, hostState, slots: Map<slot,{token,lastSeen}>, hostClients:Set<res>, deviceClients:Map<token,res> }
@@ -65,7 +65,7 @@ function json(res, code, obj) {
 function readBody(req) {
   return new Promise((resolve) => {
     let data = "";
-    req.on("data", (c) => { data += c; if (data.length > 65536) req.destroy(); });
+    req.on("data", (c) => { data += c; if (data.length > 1048576) req.destroy(); });
     req.on("end", () => { try { resolve(JSON.parse(data || "{}")); } catch (e) { resolve({}); } });
     req.on("error", () => resolve({}));
   });

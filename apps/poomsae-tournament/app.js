@@ -1,0 +1,705 @@
+(function () {
+  "use strict";
+  const HOME_KEY = "ifirst_playroom_home_v1";
+  const KEY = "ifirst_poomsae_tournament_v1";
+  let soundOn = true, tvPad = false;
+  try {
+    const home = JSON.parse(localStorage.getItem(HOME_KEY) || "{}");
+    soundOn = home.soundOn !== false;
+    tvPad = Boolean(home.tvPad);
+  } catch (e) {}
+  document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
+  const $ = (id) => document.getElementById(id);
+  const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  document.querySelectorAll(".modal-backdrop,.winner-overlay").forEach((el) => stage.appendChild(el));
+  stage.appendChild(toastEl);
+  function fitStage() {
+    const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
+    stage.style.transform = `scale(${s > 0 ? s : 1})`;
+  }
+  new ResizeObserver(fitStage).observe(viewportWrap);
+  addEventListener("resize", fitStage);
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("../../sw.js").catch(() => {});
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.remove("show"), 1800);
+  }
+  function tone(freq, durMs, delayMs, vol) {
+    if (!soundOn) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = tone._ctx || (tone._ctx = new AC());
+      if (ctx.state === "suspended") ctx.resume();
+      const t0 = ctx.currentTime + (delayMs || 0) / 1000;
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(vol || 0.1, t0);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durMs / 1000);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t0); osc.stop(t0 + durMs / 1000 + 0.02);
+    } catch (e) {}
+  }
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt2 = (n) => (Math.round(n * 100) / 100).toFixed(2);
+
+  const POOMSAE_POOL = ["태극 1장", "태극 2장", "태극 3장", "태극 4장", "태극 5장", "태극 6장", "태극 7장", "태극 8장",
+    "고려", "금강", "태백", "평원", "십진", "지태", "천권", "한수", "일여"];
+
+  // ===== 상태 =====
+  let settings = {
+    name: "아이퍼스트 품새 대회",
+    judgeCount: 3,
+    poomsaeCount: 1,
+    pool: POOMSAE_POOL.slice(0, 8),
+    participants: ""
+  };
+  let rounds = [];            // rounds[r] = [match,...]
+  let selected = null;        // {r, i}
+  let current = null;         // 전광판 경기 {r, i}
+  let judgeScores = {};       // slot -> {blue:{...}, red:{...}}
+  let mainJudges = {};        // slot -> bool
+  let slots = [];
+  let paused = false;
+  let phase = "setup";        // setup | bracket | board
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+    if (saved.settings) settings = Object.assign(settings, saved.settings);
+    if (Array.isArray(saved.rounds)) rounds = saved.rounds;
+  } catch (e) {}
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ settings, rounds })); } catch (e) {}
+  }
+
+  const params = new URLSearchParams(location.search);
+  const isJoin = params.get("join") === "1";
+
+  // ================= 호스트 =================
+  let host = null;
+  function matchAt(sel) { return sel && rounds[sel.r] ? rounds[sel.r][sel.i] : null; }
+  function roundName(r) {
+    const total = rounds.length;
+    const remain = total - r;
+    if (remain === 1) return "결승";
+    if (remain === 2) return "준결승";
+    return Math.pow(2, remain) + "강";
+  }
+  function hostState() {
+    const m = matchAt(current) || matchAt(selected);
+    return {
+      phase, paused, judgeCount: settings.judgeCount,
+      match: m ? { blue: m.blue, red: m.red, poomsae: m.poomsae || [] } : null
+    };
+  }
+  function pushState() { if (host) host.setState(hostState()); }
+
+  function startHost() {
+    if (!window.LiveSync) return;
+    host = LiveSync.createHost("poomsae", {
+      onEvent(slot, event) {
+        if (!event) return;
+        if (event.type === "poomsae-score") {
+          judgeScores[slot] = { blue: event.blue, red: event.red };
+          renderBoard();
+        } else if (event.type === "main-judge") {
+          mainJudges[slot] = Boolean(event.main);
+          renderBoard();
+          showToast(slot + "번 심판" + (event.main ? " ★ 메인심판" : " 메인심판 해제"));
+        } else if (event.type === "pause-request") {
+          paused = !paused;
+          syncPauseBtn(); pushState();
+          showToast(slot + "번 심판 일시정지 요청 → " + (paused ? "일시정지" : "재개"));
+        }
+      },
+      onSlots(s) { slots = s || []; renderConn(); renderSlotList(); },
+      onStatus(online) {
+        ["connBadge", "boardConnBadge"].forEach((id) => {
+          const el = $(id);
+          el.textContent = online ? "🟢 서버 연결됨" : "🔴 서버 연결 끊김";
+          el.classList.toggle("on", online);
+        });
+      }
+    });
+    host.ready.then(() => { drawQr(); renderSlotList(); pushState(); }).catch(() => {});
+  }
+  function renderConn() {
+    const connected = slots.filter((s) => s.connected && s.slot <= settings.judgeCount).length;
+    const text = `심판 ${connected}/${settings.judgeCount} 연결`;
+    $("connBadge").textContent = text;
+    $("boardConnBadge").textContent = text;
+  }
+  function drawQr() {
+    if (host && window.drawQrToCanvas) {
+      try { window.drawQrToCanvas($("qrCanvas"), host.joinUrl()); } catch (e) {}
+      $("qrRoom").textContent = "방 코드 " + (host.room() || "----");
+    }
+  }
+  function renderSlotList() {
+    const list = $("slotList");
+    list.innerHTML = "";
+    for (let i = 1; i <= settings.judgeCount; i++) {
+      const s = slots.find((x) => x.slot === i);
+      const row = document.createElement("div");
+      row.className = "slot-row";
+      row.innerHTML = `<span>${i}번 심판</span><span class="slot-state ${s && s.connected ? "on" : ""}">${s && s.connected ? "🟢 연결됨" : "⚪ 빈자리"}</span>`;
+      if (s && s.connected) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ctrl-btn kick-btn";
+        btn.textContent = "강제 해제";
+        btn.addEventListener("click", () => { if (host) host.kick(i); });
+        row.appendChild(btn);
+      }
+      list.appendChild(row);
+    }
+  }
+
+  // ===== 설정 화면 =====
+  function parseParticipants() {
+    return $("participantsInput").value.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean).slice(0, 32);
+  }
+  function buildSetup() {
+    $("tournamentName").value = settings.name;
+    $("participantsInput").value = settings.participants;
+    const jc = $("judgeCountRow"); jc.innerHTML = "";
+    for (let i = 1; i <= 5; i++) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "option-btn" + (settings.judgeCount === i ? " selected" : "");
+      b.textContent = i + "명";
+      b.addEventListener("click", () => { settings.judgeCount = i; save(); buildSetup(); renderConn(); renderSlotList(); pushState(); });
+      jc.appendChild(b);
+    }
+    const pc = $("poomsaeCountRow"); pc.innerHTML = "";
+    [1, 2].forEach((i) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "option-btn" + (settings.poomsaeCount === i ? " selected" : "");
+      b.textContent = i + "품새";
+      b.addEventListener("click", () => { settings.poomsaeCount = i; save(); buildSetup(); });
+      pc.appendChild(b);
+    });
+    const pool = $("poolGrid"); pool.innerHTML = "";
+    POOMSAE_POOL.forEach((name) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "pool-btn" + (settings.pool.includes(name) ? " selected" : "");
+      b.textContent = name;
+      b.addEventListener("click", () => {
+        if (settings.pool.includes(name)) {
+          if (settings.pool.length <= 1) { showToast("품새를 1개 이상 선택해 주세요"); return; }
+          settings.pool = settings.pool.filter((p) => p !== name);
+        } else settings.pool.push(name);
+        save(); buildSetup();
+      });
+      pool.appendChild(b);
+    });
+    $("poolCount").textContent = `(${settings.pool.length}개 선택)`;
+    syncParticipantCount();
+  }
+  function syncParticipantCount() {
+    $("participantCount").textContent = `(${parseParticipants().length}명)`;
+  }
+  function collectSettings() {
+    settings.name = $("tournamentName").value.trim() || "품새 대회";
+    settings.participants = $("participantsInput").value;
+    save();
+  }
+
+  // ===== 대진표 =====
+  function makeBracket(names) {
+    let size = 2;
+    while (size < names.length) size *= 2;
+    const totalRounds = Math.log2(size);
+    rounds = [];
+    const first = [];
+    for (let i = 0; i < size / 2; i++) {
+      first.push({
+        blue: names[i * 2] || null,
+        red: names[i * 2 + 1] || null,
+        blueScore: null, redScore: null, winner: null, poomsae: []
+      });
+    }
+    rounds.push(first);
+    for (let r = 1; r < totalRounds; r++) {
+      const arr = [];
+      for (let i = 0; i < size / Math.pow(2, r + 1); i++) {
+        arr.push({ blue: null, red: null, blueScore: null, redScore: null, winner: null, poomsae: [] });
+      }
+      rounds.push(arr);
+    }
+    // 부전승 처리
+    rounds[0].forEach((m, i) => {
+      if (m.blue && !m.red) advance(0, i, m.blue, true);
+      else if (!m.blue && m.red) advance(0, i, m.red, true);
+    });
+    selected = null; current = null; judgeScores = {}; mainJudges = {};
+    // 첫 경기 자동 선택
+    outer: for (let r = 0; r < rounds.length; r++) {
+      for (let i = 0; i < rounds[r].length; i++) {
+        const m = rounds[r][i];
+        if (m.blue && m.red && !m.winner) { selected = { r, i }; break outer; }
+      }
+    }
+    save();
+  }
+  function advance(r, i, winnerName, isBye) {
+    const m = rounds[r][i];
+    m.winner = winnerName;
+    if (isBye) m.bye = true;
+    if (r + 1 < rounds.length) {
+      const next = rounds[r + 1][Math.floor(i / 2)];
+      if (i % 2 === 0) next.blue = winnerName; else next.red = winnerName;
+    }
+  }
+  function champion() {
+    if (!rounds.length) return null;
+    return rounds[rounds.length - 1][0].winner;
+  }
+  function matchCard(r, i) {
+    const m = rounds[r][i];
+    const card = document.createElement("div");
+    card.className = "match-card" + (selected && selected.r === r && selected.i === i ? " selected" : "") + (m.winner ? " done" : "");
+    const row = (side) => {
+      const name = m[side];
+      const score = m[side + "Score"];
+      const isWinner = m.winner && name === m.winner;
+      return `<div class="match-row ${isWinner ? "winner" : ""}"><span class="dot ${side}"></span><span class="mname">${esc(name || "—")}${isWinner ? " 👑" : ""}</span><span class="mscore">${score == null ? "" : fmt2(score)}</span></div>`;
+    };
+    card.innerHTML = row("blue") + row("red") +
+      (m.poomsae && m.poomsae.length ? `<div class="match-poomsae">🥋 ${esc(m.poomsae.join(" · "))}</div>` : "");
+    card.addEventListener("click", () => {
+      selected = { r, i };
+      renderBracket(); pushState();
+    });
+    return card;
+  }
+  function renderBracket() {
+    $("bracketTitle").textContent = "🏆 " + settings.name;
+    const area = $("bracketArea");
+    area.innerHTML = "";
+    if (!rounds.length) return;
+    const R = rounds.length;
+    const col = (label, cards) => {
+      const c = document.createElement("div");
+      c.className = "bracket-col";
+      const l = document.createElement("div");
+      l.className = "round-label"; l.textContent = label;
+      c.appendChild(l);
+      cards.forEach((card) => c.appendChild(card));
+      return c;
+    };
+    // 좌측: 첫 라운드 ~ 준결승의 앞쪽 절반
+    for (let r = 0; r < R - 1; r++) {
+      const half = rounds[r].length / 2;
+      const cards = [];
+      for (let i = 0; i < half; i++) cards.push(matchCard(r, i));
+      area.appendChild(col(roundName(r), cards));
+    }
+    // 중앙: 결승 + 우승자
+    const center = document.createElement("div");
+    center.className = "bracket-col center";
+    const fl = document.createElement("div");
+    fl.className = "round-label"; fl.textContent = "결승";
+    center.appendChild(fl);
+    center.appendChild(matchCard(R - 1, 0));
+    const champ = document.createElement("div");
+    champ.className = "champion-box";
+    champ.innerHTML = `<div class="champion-trophy">🏆</div><div class="champion-label">우승</div><div class="champion-name">${esc(champion() || "?")}</div>`;
+    center.appendChild(champ);
+    area.appendChild(center);
+    // 우측: 준결승 ~ 첫 라운드의 뒤쪽 절반 (역순)
+    for (let r = R - 2; r >= 0; r--) {
+      const half = rounds[r].length / 2;
+      const cards = [];
+      for (let i = half; i < rounds[r].length; i++) cards.push(matchCard(r, i));
+      area.appendChild(col(roundName(r), cards));
+    }
+    syncMatchBar();
+  }
+  function syncMatchBar() {
+    const m = matchAt(selected);
+    const info = $("matchInfo");
+    if (!m) { info.textContent = "경기를 선택하세요"; return; }
+    const label = `${roundName(selected.r)} · ${m.blue || "?"} vs ${m.red || "?"}`;
+    info.textContent = label + (m.poomsae && m.poomsae.length ? ` · 🥋 ${m.poomsae.join(" · ")}` : " · 품새 미추첨") +
+      (m.winner ? ` · 승자 ${m.winner}` : "");
+    $("drawPoomsaeBtn").disabled = !m.blue || !m.red;
+    $("startMatchBtn").disabled = !m.blue || !m.red;
+  }
+
+  // ===== 전광판 =====
+  function sideTotal(sideData) {
+    if (!sideData) return null;
+    const ex = sideData.expression || {};
+    return (sideData.accuracy || 0) + (ex.speed || 0) + (ex.harmony || 0) + (ex.ki || 0);
+  }
+  function averages() {
+    const totals = { blue: [], red: [] };
+    Object.keys(judgeScores).forEach((slot) => {
+      if (Number(slot) > settings.judgeCount) return;
+      ["blue", "red"].forEach((side) => {
+        const t = sideTotal(judgeScores[slot][side]);
+        if (t != null) totals[side].push(t);
+      });
+    });
+    const avg = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+    return { blue: avg(totals.blue), red: avg(totals.red), count: Math.max(totals.blue.length, totals.red.length) };
+  }
+  function renderBoard() {
+    const m = matchAt(current);
+    if (!m) return;
+    $("boardTitle").textContent = `${roundName(current.r)} · ${settings.name}`;
+    $("boardPoomsae").textContent = m.poomsae && m.poomsae.length ? "🥋 지정 품새: " + m.poomsae.join(" · ") : "지정 품새 없음";
+    $("boardBlueName").textContent = m.blue || "청";
+    $("boardRedName").textContent = m.red || "홍";
+    const avg = averages();
+    $("boardBlueFinal").textContent = avg.blue == null ? "-.--" : fmt2(avg.blue);
+    $("boardRedFinal").textContent = avg.red == null ? "-.--" : fmt2(avg.red);
+    const table = $("judgeTable");
+    table.innerHTML = "";
+    for (let i = 1; i <= settings.judgeCount; i++) {
+      const s = slots.find((x) => x.slot === i);
+      const js = judgeScores[i];
+      const cell = (side) => {
+        if (!js || !js[side]) return "대기 중";
+        const d = js[side], ex = d.expression || {};
+        const exSum = (ex.speed || 0) + (ex.harmony || 0) + (ex.ki || 0);
+        return `정확성 ${fmt2(d.accuracy || 0)} · 표현성 ${fmt2(exSum)}${d.submitted ? " ✓" : ""} = <b>${fmt2(sideTotal(d))}</b>`;
+      };
+      const row = document.createElement("div");
+      row.className = "judge-row" + (mainJudges[i] ? " main" : "");
+      row.innerHTML = `<div class="judge-label">${mainJudges[i] ? "★ " : ""}${i}번 심판 ${s && s.connected ? "🟢" : "⚪"}</div>` +
+        `<div class="judge-cell blue">${cell("blue")}</div><div class="judge-cell red">${cell("red")}</div>`;
+      table.appendChild(row);
+    }
+    $("boardInfo").textContent = avg.count
+      ? `심판 ${avg.count}명 점수 수신 · 평균으로 승자 확정`
+      : "심판 점수를 기다리는 중…";
+  }
+  function syncPauseBtn() {
+    $("pauseBtn").textContent = paused ? "▶ 재개" : "⏸ 일시정지";
+  }
+  function showView(id) {
+    ["setupView", "bracketView", "boardView"].forEach((v) => { $(v).style.display = v === id ? "flex" : "none"; });
+    phase = id === "setupView" ? "setup" : id === "bracketView" ? "bracket" : "board";
+    pushState();
+  }
+
+  function initHost() {
+    buildSetup();
+    startHost();
+    if (rounds.length) { renderBracket(); }
+    $("homeBtn").addEventListener("click", () => { collectSettings(); location.href = "../../index.html"; });
+    $("bracketHomeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
+    $("participantsInput").addEventListener("input", syncParticipantCount);
+    $("tournamentName").addEventListener("input", collectSettings);
+    $("shuffleBtn").addEventListener("click", () => {
+      const names = parseParticipants();
+      for (let i = names.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [names[i], names[j]] = [names[j], names[i]];
+      }
+      $("participantsInput").value = names.join("\n");
+      collectSettings(); syncParticipantCount();
+      showToast("무작위 배정 완료");
+      tone(880, 140, 0, 0.1);
+    });
+    $("sampleBtn").addEventListener("click", () => {
+      $("participantsInput").value = ["김민준", "이서연", "박도윤", "최지아", "정하준", "강수아", "조은우", "윤채원"].join("\n");
+      collectSettings(); syncParticipantCount();
+    });
+    $("makeBracketBtn").addEventListener("click", () => {
+      collectSettings();
+      const names = parseParticipants();
+      if (names.length < 2) { showToast("참가자를 2명 이상 입력해 주세요"); return; }
+      makeBracket(names);
+      renderBracket();
+      showView("bracketView");
+      tone(660, 160, 0, 0.1); tone(880, 200, 140, 0.1);
+    });
+    $("bracketSetupBtn").addEventListener("click", () => { buildSetup(); showView("setupView"); });
+    $("drawPoomsaeBtn").addEventListener("click", () => {
+      const m = matchAt(selected);
+      if (!m) return;
+      const pool = settings.pool.slice();
+      const drawn = [];
+      for (let i = 0; i < Math.min(settings.poomsaeCount, pool.length); i++) {
+        drawn.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      }
+      m.poomsae = drawn;
+      save(); renderBracket(); pushState();
+      showToast("🥋 " + drawn.join(" · "));
+      tone(1174, 180, 0, 0.11);
+    });
+    $("startMatchBtn").addEventListener("click", () => {
+      const m = matchAt(selected);
+      if (!m || !m.blue || !m.red) { showToast("출전할 경기를 선택해 주세요"); return; }
+      current = { r: selected.r, i: selected.i };
+      judgeScores = {}; paused = false; syncPauseBtn();
+      renderBoard();
+      showView("boardView");
+      tone(880, 180, 0, 0.11);
+    });
+    $("boardBackBtn").addEventListener("click", () => { renderBracket(); showView("bracketView"); });
+    $("pauseBtn").addEventListener("click", () => { paused = !paused; syncPauseBtn(); pushState(); });
+    $("resetScoresBtn").addEventListener("click", () => { judgeScores = {}; renderBoard(); showToast("점수를 초기화했습니다"); });
+    $("finishMatchBtn").addEventListener("click", () => {
+      const m = matchAt(current);
+      if (!m) return;
+      const avg = averages();
+      if (avg.blue == null || avg.red == null) { showToast("심판 점수가 아직 없습니다"); return; }
+      if (Math.abs(avg.blue - avg.red) < 0.005) { showToast("동점입니다. 심판 점수를 확인해 주세요"); return; }
+      m.blueScore = Math.round(avg.blue * 100) / 100;
+      m.redScore = Math.round(avg.red * 100) / 100;
+      const winner = avg.blue > avg.red ? m.blue : m.red;
+      advance(current.r, current.i, winner, false);
+      save();
+      tone(880, 200, 0, 0.12); tone(1174, 260, 180, 0.12);
+      const champ = champion();
+      selected = null;
+      outer: for (let r = 0; r < rounds.length; r++) {
+        for (let i = 0; i < rounds[r].length; i++) {
+          const mm = rounds[r][i];
+          if (mm.blue && mm.red && !mm.winner) { selected = { r, i }; break outer; }
+        }
+      }
+      renderBracket();
+      showView("bracketView");
+      showToast(`승자: ${winner}`);
+      if (champ) {
+        $("winnerName").textContent = champ;
+        $("winnerOverlay").classList.add("open");
+        tone(880, 240, 0, 0.13); tone(1108, 240, 220, 0.13); tone(1318, 420, 440, 0.13);
+      }
+    });
+    const openQr = () => { drawQr(); renderSlotList(); $("qrModal").classList.add("open"); };
+    $("qrBtn").addEventListener("click", openQr);
+    $("boardQrBtn").addEventListener("click", openQr);
+    $("qrCloseBtn").addEventListener("click", () => $("qrModal").classList.remove("open"));
+    $("winnerCloseBtn").addEventListener("click", () => $("winnerOverlay").classList.remove("open"));
+  }
+
+  // ================= 모바일 심판 뷰 =================
+  function initJoin() {
+    $("viewportWrap").style.display = "none";
+    $("joinView").style.display = "flex";
+    const room = params.get("room") || "";
+    let dev = null;
+    let mySlot = null;
+    let isMain = false;
+    let hostMatch = null;
+    let submitLocked = false;
+    let matchKey = "";
+    const freshSide = () => ({ accuracy: 4.0, expression: { speed: 1.5, harmony: 1.5, ki: 1.5 }, submitted: false, undoStack: [] });
+    let score = { blue: freshSide(), red: freshSide() };
+
+    const grid = $("joinGrid");
+    for (let i = 1; i <= 5; i++) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = i + "번 심판";
+      b.addEventListener("click", () => {
+        $("joinConfirmText").textContent = `${i}번 심판으로 입장할까요?\n이미 다른 심판이 있으면 교체됩니다.`;
+        $("joinConfirm").style.display = "flex";
+        $("joinConfirmOk").onclick = () => { $("joinConfirm").style.display = "none"; join(i); };
+      });
+      grid.appendChild(b);
+    }
+    $("joinConfirmCancel").addEventListener("click", () => { $("joinConfirm").style.display = "none"; });
+
+    function join(slot) {
+      if (!room) { $("joinMsg").textContent = "방 코드가 없습니다. QR을 다시 찍어 주세요."; return; }
+      if (!window.LiveSync) { $("joinMsg").textContent = "연결 모듈을 불러오지 못했습니다."; return; }
+      dev = LiveSync.createDevice("poomsae", room, {
+        onHostState(state) {
+          if (!state) return;
+          hostMatch = state.match || null;
+          const key = hostMatch ? hostMatch.blue + "|" + hostMatch.red + "|" + (hostMatch.poomsae || []).join(",") : "";
+          if (key !== matchKey) {
+            matchKey = key;
+            score = { blue: freshSide(), red: freshSide() };
+            submitLocked = false;
+            renderJoin();
+          }
+          $("joinBlueName").textContent = hostMatch ? hostMatch.blue : "청 대기";
+          $("joinRedName").textContent = hostMatch ? hostMatch.red : "홍 대기";
+          $("joinPoomsae").textContent = hostMatch && hostMatch.poomsae && hostMatch.poomsae.length
+            ? "🥋 지정 품새: " + hostMatch.poomsae.join(" · ") : "지정 품새 대기 중";
+          $("joinLock").style.display = state.paused ? "flex" : "none";
+          renderJoinNames();
+        },
+        onKicked(reason) {
+          $("joinPanel").style.display = "none";
+          $("joinSelect").style.display = "block";
+          $("joinMsg").textContent = reason === "replaced"
+            ? "다른 기기가 같은 심판 번호로 입장해 연결이 종료됐습니다."
+            : "연결이 종료됐습니다. 다시 입장해 주세요.";
+          if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+        }
+      });
+      $("joinMsg").textContent = "연결 중…";
+      dev.join(slot).then(() => {
+        mySlot = slot;
+        $("joinSelect").style.display = "none";
+        $("joinPanel").style.display = "flex";
+        $("joinJudge").textContent = slot + "번 심판";
+        renderJoin();
+        sendScore();
+      }).catch(() => {
+        $("joinMsg").textContent = "연결에 실패했습니다. 잠시 후 다시 시도해 주세요.";
+      });
+    }
+
+    function sendScore() {
+      if (!dev) return;
+      const pack = (s) => ({ accuracy: Math.round(s.accuracy * 100) / 100, expression: { speed: s.expression.speed, harmony: s.expression.harmony, ki: s.expression.ki }, submitted: s.submitted });
+      dev.send({ type: "poomsae-score", blue: pack(score.blue), red: pack(score.red) }).catch(() => {
+        $("joinConn").textContent = "🔴 연결 끊김";
+      });
+    }
+    function renderJoinNames() {
+      document.querySelectorAll("[data-acc-name]").forEach((el) => {
+        el.textContent = hostMatch ? hostMatch[el.dataset.accName] : (el.dataset.accName === "blue" ? "청" : "홍");
+      });
+    }
+    function buildAccuracy() {
+      const body = $("accuracyBody");
+      body.innerHTML = "";
+      ["blue", "red"].forEach((side) => {
+        const card = document.createElement("div");
+        card.className = "acc-card " + side;
+        card.innerHTML = `<div class="acc-head"><span class="acc-name" data-acc-name="${side}">${side === "blue" ? "청" : "홍"}</span><span class="acc-score" id="accScore-${side}">4.00</span></div>`;
+        const btns = document.createElement("div");
+        btns.className = "acc-btns";
+        const mk = (label, cls, fn) => {
+          const b = document.createElement("button");
+          b.type = "button"; b.className = "acc-btn " + cls; b.textContent = label;
+          b.addEventListener("click", fn);
+          return b;
+        };
+        btns.appendChild(mk("-0.1", "", () => deduct(side, 0.1)));
+        btns.appendChild(mk("-0.3", "", () => deduct(side, 0.3)));
+        btns.appendChild(mk("취소", "undo", () => undo(side)));
+        card.appendChild(btns);
+        body.appendChild(card);
+      });
+    }
+    function deduct(side, amount) {
+      const s = score[side];
+      if (s.accuracy <= 0) return;
+      s.undoStack.push(s.accuracy);
+      s.accuracy = Math.max(0, Math.round((s.accuracy - amount) * 100) / 100);
+      if (navigator.vibrate) navigator.vibrate(amount < 0.2 ? 40 : [90, 50, 90]);
+      renderJoin(); sendScore();
+    }
+    function undo(side) {
+      const s = score[side];
+      if (!s.undoStack.length) return;
+      s.accuracy = s.undoStack.pop();
+      if (navigator.vibrate) navigator.vibrate(30);
+      renderJoin(); sendScore();
+    }
+    const EXPR_ITEMS = [["speed", "속도와 힘"], ["harmony", "조화"], ["ki", "기의 표현"]];
+    function buildExpression() {
+      const body = $("expressionBody");
+      body.innerHTML = "";
+      ["blue", "red"].forEach((side) => {
+        const card = document.createElement("div");
+        card.className = "expr-card " + side;
+        card.innerHTML = `<div class="expr-head"><span class="expr-name" data-acc-name="${side}">${side === "blue" ? "청" : "홍"}</span><span class="expr-total" id="exprTotal-${side}">4.50</span></div>`;
+        EXPR_ITEMS.forEach(([keyName, label]) => {
+          const row = document.createElement("div");
+          row.className = "expr-row";
+          row.innerHTML = `<span class="expr-label">${label}</span>`;
+          const minus = document.createElement("button");
+          minus.type = "button"; minus.className = "expr-btn"; minus.textContent = "−";
+          minus.addEventListener("click", () => adjustExpr(side, keyName, -0.1));
+          const val = document.createElement("span");
+          val.className = "expr-val"; val.id = `expr-${side}-${keyName}`; val.textContent = "1.5";
+          const plus = document.createElement("button");
+          plus.type = "button"; plus.className = "expr-btn"; plus.textContent = "+";
+          plus.addEventListener("click", () => adjustExpr(side, keyName, 0.1));
+          row.appendChild(minus); row.appendChild(val); row.appendChild(plus);
+          card.appendChild(row);
+        });
+        body.appendChild(card);
+      });
+      const submit = document.createElement("button");
+      submit.type = "button"; submit.className = "submit-btn"; submit.id = "exprSubmitBtn";
+      submit.textContent = "표현성 제출";
+      submit.addEventListener("click", () => {
+        score.blue.submitted = true; score.red.submitted = true;
+        submitLocked = true;
+        if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
+        renderJoin(); sendScore();
+      });
+      body.appendChild(submit);
+    }
+    function adjustExpr(side, keyName, delta) {
+      if (submitLocked) return;
+      const ex = score[side].expression;
+      ex[keyName] = Math.min(2.0, Math.max(0, Math.round((ex[keyName] + delta) * 10) / 10));
+      if (navigator.vibrate) navigator.vibrate(25);
+      renderJoin(); sendScore();
+    }
+    function renderJoin() {
+      ["blue", "red"].forEach((side) => {
+        const acc = $("accScore-" + side);
+        if (acc) acc.textContent = fmt2(score[side].accuracy);
+        const ex = score[side].expression;
+        EXPR_ITEMS.forEach(([keyName]) => {
+          const el = $(`expr-${side}-${keyName}`);
+          if (el) el.textContent = ex[keyName].toFixed(1);
+        });
+        const total = $("exprTotal-" + side);
+        if (total) total.textContent = fmt2(ex.speed + ex.harmony + ex.ki);
+      });
+      const submit = $("exprSubmitBtn");
+      if (submit) {
+        submit.disabled = submitLocked;
+        submit.textContent = submitLocked ? "✓ 제출 완료 (다음 경기까지 잠금)" : "표현성 제출";
+      }
+      renderJoinNames();
+    }
+    buildAccuracy();
+    buildExpression();
+
+    $("tabAccuracy").addEventListener("click", () => {
+      $("tabAccuracy").classList.add("selected"); $("tabExpression").classList.remove("selected");
+      $("accuracyBody").style.display = "flex"; $("expressionBody").style.display = "none";
+    });
+    $("tabExpression").addEventListener("click", () => {
+      $("tabExpression").classList.add("selected"); $("tabAccuracy").classList.remove("selected");
+      $("expressionBody").style.display = "flex"; $("accuracyBody").style.display = "none";
+    });
+
+    // 메인심판 길게 누르기
+    let pressTimer = null;
+    const mainBtn = $("mainJudgeBtn");
+    const pressStart = (e) => {
+      e.preventDefault();
+      pressTimer = setTimeout(() => {
+        isMain = !isMain;
+        mainBtn.classList.toggle("main-on", isMain);
+        $("joinJudge").textContent = (isMain ? "★ " : "") + mySlot + "번 심판" + (isMain ? " (메인)" : "");
+        $("joinJudge").classList.toggle("main", isMain);
+        if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
+        if (dev) dev.send({ type: "main-judge", main: isMain }).catch(() => {});
+      }, 700);
+    };
+    const pressEnd = () => { if (pressTimer) clearTimeout(pressTimer); pressTimer = null; };
+    mainBtn.addEventListener("pointerdown", pressStart);
+    mainBtn.addEventListener("pointerup", pressEnd);
+    mainBtn.addEventListener("pointerleave", pressEnd);
+    mainBtn.addEventListener("contextmenu", (e) => e.preventDefault());
+    $("joinPauseBtn").addEventListener("click", () => {
+      if (navigator.vibrate) navigator.vibrate(50);
+      if (dev) dev.send({ type: "pause-request" }).catch(() => {});
+    });
+  }
+
+  if (isJoin) initJoin();
+  else initHost();
+})();

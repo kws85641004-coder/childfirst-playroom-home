@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>얼굴 출석 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <!-- 사범님 태블릿 화면 (1280×800 스테이지) -->
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="hostView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">얼굴 출석</div>
+          <div class="top-actions">
+            <span class="conn-badge" id="connBadge">서버 연결 중…</span>
+            <button type="button" class="ctrl-btn" id="qrBtn">📱 입구 태블릿 QR</button>
+            <button type="button" class="ctrl-btn" id="pinChangeBtn">PIN 변경</button>
+          </div>
+        </header>
+
+        <div class="tab-bar">
+          <button type="button" class="tab-btn selected" id="tabQueueBtn">① 출석 대기 승인 <span class="tab-count" id="queueCount"></span></button>
+          <button type="button" class="tab-btn" id="tabEnrollBtn">② 얼굴 등록·사진 관리</button>
+        </div>
+
+        <!-- 탭 ① 대기 승인 -->
+        <div class="tab-panel" id="queuePanel">
+          <div class="queue-toolbar">
+            <div class="setting-label">기록할 타임</div>
+            <div class="option-row" id="slotRow"></div>
+            <button type="button" class="ctrl-btn approve-all-btn" id="approveAllBtn">전체 승인</button>
+          </div>
+          <div class="queue-area">
+            <div class="queue-list" id="queueList"></div>
+            <div class="records-box">
+              <div class="records-head">
+                <div class="setting-label">승인 기록</div>
+                <button type="button" class="ctrl-btn" id="csvBtn">CSV 내보내기</button>
+              </div>
+              <div class="records-list" id="recordsList"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 탭 ② 얼굴 등록 -->
+        <div class="tab-panel" id="enrollPanel" style="display:none">
+          <div class="enroll-layout">
+            <div class="enroll-left">
+              <div class="enroll-tools">
+                <input type="text" class="field-input search-input" id="searchInput" placeholder="이름 검색" />
+                <button type="button" class="ctrl-btn" id="unregFilterBtn">미등록만 보기</button>
+                <button type="button" class="ctrl-btn" id="rosterReloadBtn">명단 새로고침</button>
+              </div>
+              <div class="roster-status" id="rosterStatus">명단 불러오는 중…</div>
+              <div class="student-list" id="studentList"></div>
+              <div class="manual-add">
+                <input type="text" class="field-input" id="manualNameInput" placeholder="명단에 없으면 이름 직접 입력" />
+                <button type="button" class="ctrl-btn" id="manualAddBtn">학생 추가</button>
+              </div>
+            </div>
+            <div class="enroll-right">
+              <div class="enroll-target" id="enrollTarget">학생을 선택해 주세요</div>
+              <div class="camera-box">
+                <video id="enrollVideo" autoplay playsinline muted></video>
+                <div class="camera-placeholder" id="enrollPlaceholder">카메라가 꺼져 있어요</div>
+                <div class="face-guide"></div>
+              </div>
+              <div class="enroll-actions">
+                <button type="button" class="ctrl-btn" id="cameraToggleBtn">카메라 켜기</button>
+                <button type="button" class="ctrl-btn capture-btn" id="captureBtn">📸 촬영 등록 (5장)</button>
+                <label class="ctrl-btn file-label" for="photoFileInput">사진 불러오기</label>
+                <input type="file" id="photoFileInput" accept="image/*" style="display:none" />
+                <button type="button" class="ctrl-btn danger-btn" id="deleteTemplateBtn">등록 삭제</button>
+              </div>
+              <div class="enroll-status" id="enrollStatus">모델은 촬영할 때 처음 불러옵니다.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PIN 잠금 -->
+      <div class="modal-overlay" id="pinOverlay">
+        <div class="modal-box pin-box">
+          <div class="modal-title">사범님 PIN 입력</div>
+          <div class="pin-dots" id="pinDots">○ ○ ○ ○</div>
+          <div class="pin-pad" id="pinPad"></div>
+          <div class="pin-msg" id="pinMsg"></div>
+        </div>
+      </div>
+
+      <!-- 입구 태블릿 QR -->
+      <div class="modal-backdrop" id="qrModal" style="display:none">
+        <div class="modal-box qr-box">
+          <div class="modal-title">입구 태블릿 연결</div>
+          <canvas id="qrCanvas" width="420" height="420"></canvas>
+          <div class="qr-url" id="qrUrl">주소 준비 중…</div>
+          <div class="guide">입구 태블릿 카메라로 QR을 찍으면 얼굴 출석 화면이 열립니다.</div>
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn save-btn" id="qrCloseBtn">닫기</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 입구 태블릿 전용 (?kiosk=1) -->
+  <div class="kiosk-view" id="kioskView" style="display:none">
+    <div class="kiosk-camera-box" id="kioskCameraBox">
+      <video id="kioskVideo" autoplay playsinline muted></video>
+      <div class="kiosk-placeholder" id="kioskPlaceholder">카메라 준비 중…</div>
+      <div class="kiosk-guide-oval"></div>
+      <div class="kiosk-message" id="kioskMessage">얼굴을 타원 안에 맞춰 주세요</div>
+    </div>
+    <div class="kiosk-bottom">
+      <div class="kiosk-status" id="kioskStatus">연결 준비 중…</div>
+      <button type="button" class="kiosk-manual-btn" id="kioskManualBtn">이름 직접 선택</button>
+    </div>
+    <div class="kiosk-manual" id="kioskManual" style="display:none">
+      <div class="kiosk-manual-title">이름을 눌러 주세요</div>
+      <div class="kiosk-name-grid" id="kioskNameGrid"></div>
+      <button type="button" class="kiosk-manual-close" id="kioskManualCloseBtn">닫기</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
+  <script src="../../assets/live/qrcode.js"></script>
+  <script src="../../assets/live/live-client.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

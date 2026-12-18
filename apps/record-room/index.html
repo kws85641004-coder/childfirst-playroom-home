@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>기록실 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <header class="top-bar">
+        <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+        <div class="brand-title">🏆 기록실</div>
+        <div class="tab-row">
+          <button type="button" class="tab-btn selected" id="tabBoardBtn">📺 우리의 최고 기록</button>
+          <button type="button" class="tab-btn" id="tabManageBtn">🔒 기록 입력·관리</button>
+        </div>
+      </header>
+
+      <!-- TV 큰화면 -->
+      <section class="view" id="boardView">
+        <div class="summary-row">
+          <div class="summary-card"><div class="summary-label">기록 수</div><div class="summary-value" id="sumCount">0</div></div>
+          <div class="summary-card"><div class="summary-label">참여 인원</div><div class="summary-value" id="sumPeople">0명</div></div>
+          <div class="summary-card gold"><div class="summary-label">최고 기록</div><div class="summary-value" id="sumBest">-</div></div>
+          <div class="summary-card"><div class="summary-label">평균 기록</div><div class="summary-value" id="sumAvg">-</div></div>
+        </div>
+        <div class="filter-bar">
+          <div class="filter-group" id="eventFilter"></div>
+        </div>
+        <div class="filter-bar second">
+          <div class="filter-group" id="durationFilter"></div>
+          <div class="filter-group" id="periodFilter"></div>
+          <div class="filter-group" id="groupFilter"></div>
+          <input type="text" class="search-input" id="nameSearch" placeholder="이름 검색" />
+        </div>
+        <div class="rank-panel">
+          <div class="rank-head"><span class="col-rank">순위</span><span class="col-name">이름</span><span class="col-group">부</span><span class="col-value">최고 기록</span><span class="col-date">측정일</span></div>
+          <div class="rank-list" id="rankList"></div>
+        </div>
+        <div class="sync-line" id="boardSyncLine">연동 상태 확인 중…</div>
+      </section>
+
+      <!-- 기록 입력·관리 -->
+      <section class="view" id="manageView" style="display:none">
+        <div class="manage-layout">
+          <div class="manage-form panel-card">
+            <div class="panel-title" id="formTitle">기록 입력</div>
+            <div class="form-grid">
+              <label class="form-field"><span>부</span><select id="inGroup" class="field-input"></select></label>
+              <label class="form-field"><span>이름</span><select id="inName" class="field-input"></select></label>
+              <label class="form-field" id="customNameField" style="display:none"><span>이름 직접 입력</span><input type="text" id="inNameCustom" class="field-input" placeholder="이름" /></label>
+              <label class="form-field"><span>측정일</span><input type="date" id="inDate" class="field-input" /></label>
+              <label class="form-field"><span>종목</span><select id="inEvent" class="field-input"></select></label>
+              <label class="form-field" id="durationField"><span>시간</span><select id="inDuration" class="field-input"></select></label>
+              <label class="form-field" id="unitField" style="display:none"><span>단위</span><select id="inUnit" class="field-input"></select></label>
+              <label class="form-field"><span id="valueLabel">기록</span><input type="number" id="inValue" class="field-input" inputmode="decimal" placeholder="0" /></label>
+            </div>
+            <div class="form-actions">
+              <button type="button" class="ctrl-btn save-btn" id="saveRecordBtn">저장</button>
+              <button type="button" class="ctrl-btn" id="cancelEditBtn" style="display:none">수정 취소</button>
+            </div>
+            <div class="manage-tools">
+              <button type="button" class="ctrl-btn" id="syncBtn">🔄 명단·기록 새로고침</button>
+              <button type="button" class="ctrl-btn" id="csvBtn">CSV 내보내기</button>
+              <button type="button" class="ctrl-btn" id="addEventBtn">+ 새 종목</button>
+              <button type="button" class="ctrl-btn" id="deleteEventBtn">선택 종목 삭제</button>
+              <button type="button" class="ctrl-btn" id="changePinBtn">PIN 변경</button>
+            </div>
+            <div class="sync-line" id="manageSyncLine"></div>
+          </div>
+          <div class="manage-list panel-card">
+            <div class="panel-title">최근 기록</div>
+            <div class="record-list" id="recordList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PIN 모달 -->
+      <div class="modal-backdrop" id="pinModal" style="display:none">
+        <div class="modal-box pin-box">
+          <div class="modal-title" id="pinTitle">🔒 PIN 입력</div>
+          <div class="pin-dots" id="pinDots">○ ○ ○ ○</div>
+          <div class="pin-pad" id="pinPad"></div>
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn" id="pinCancelBtn">취소</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 새 종목 모달 -->
+      <div class="modal-backdrop" id="eventModal" style="display:none">
+        <div class="modal-box">
+          <div class="modal-title">새 종목 추가</div>
+          <label class="form-field"><span>종목 이름</span><input type="text" id="evName" class="field-input" placeholder="예: 팔굽혀펴기" /></label>
+          <label class="form-field"><span>단위</span><input type="text" id="evUnit" class="field-input" placeholder="예: 회, cm, 점, 초" /></label>
+          <label class="check-row"><input type="checkbox" id="evUseDuration" /> 시간 구분 사용 (예: 30초, 60초)</label>
+          <label class="form-field" id="evDurationsField" style="display:none"><span>시간 목록 (초, 쉼표 구분)</span><input type="text" id="evDurations" class="field-input" placeholder="30, 60" /></label>
+          <label class="check-row"><input type="checkbox" id="evLowerBetter" /> 낮을수록 상위 (예: 달리기 시간)</label>
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn" id="evCancelBtn">취소</button>
+            <button type="button" class="ctrl-btn save-btn" id="evSaveBtn">추가</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

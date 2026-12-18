@@ -57,6 +57,10 @@
               <div class="setting-label">숫자 음성 (종료 10초 전부터 카운트다운)</div>
               <button type="button" class="ctrl-btn toggle-btn" id="voiceToggleBtn">숫자 음성 꺼짐</button>
             </div>
+            <div class="setting-block">
+              <div class="setting-label">심판 폰 타이머 조작 (기본 숨김 — 허용 시에만 심판 폰 하단에 개시·리셋 노출)</div>
+              <button type="button" class="ctrl-btn toggle-btn" id="allowRefTimerBtn">심판 폰 타이머 조작 금지</button>
+            </div>
             <button type="button" class="ctrl-btn danger-btn" id="scoreResetBtn">점수 전체 초기화</button>
           </div>
 
@@ -135,19 +139,41 @@
         <div class="join-court" id="joinCourt">1경기장 심판</div>
         <div class="join-conn" id="joinConn">🟢 연결됨</div>
       </div>
-      <div class="join-score">
-        <span class="join-score-blue" id="joinBlueScore">0</span>
-        <span class="join-score-colon">:</span>
-        <span class="join-score-red" id="joinRedScore">0</span>
+      <div class="join-topbar">
+        <div class="join-side-score blue">
+          <div class="join-side-name" id="joinBlueName">청</div>
+          <div class="join-score-num" id="joinBlueScore">0</div>
+          <div class="join-penalty-count" id="joinBluePenalty">감점 0</div>
+        </div>
+        <div class="join-timer" id="joinTimer">01:30</div>
+        <div class="join-side-score red">
+          <div class="join-side-name" id="joinRedName">홍</div>
+          <div class="join-score-num" id="joinRedScore">0</div>
+          <div class="join-penalty-count" id="joinRedPenalty">감점 0</div>
+        </div>
       </div>
       <div class="join-rules" id="joinRules"></div>
-      <div class="join-buttons">
-        <button type="button" class="join-btn blue plus" id="bluePlusBtn">청 득점 +1</button>
-        <button type="button" class="join-btn red plus" id="redPlusBtn">홍 득점 +1</button>
-        <button type="button" class="join-btn blue minus" id="blueMinusBtn">청 감점 −1</button>
-        <button type="button" class="join-btn red minus" id="redMinusBtn">홍 감점 −1</button>
+      <div class="join-split">
+        <div class="join-side blue">
+          <button type="button" class="join-hit head" id="blueHeadBtn">머리 <b>3점</b><small>옆으로 밀면 회전 6점</small></button>
+          <button type="button" class="join-hit fist" id="blueFistBtn">주먹<b>1점</b></button>
+          <button type="button" class="join-hit body" id="blueBodyBtn">몸통 <b>2점</b><small>옆으로 밀면 회전 4점</small></button>
+          <button type="button" class="join-hit penalty" id="bluePenaltyBtn">청 감점<small>상대 +1 · 길게 누르면 +2</small></button>
+        </div>
+        <div class="join-side red">
+          <button type="button" class="join-hit head" id="redHeadBtn">머리 <b>3점</b><small>옆으로 밀면 회전 6점</small></button>
+          <button type="button" class="join-hit fist" id="redFistBtn">주먹<b>1점</b></button>
+          <button type="button" class="join-hit body" id="redBodyBtn">몸통 <b>2점</b><small>옆으로 밀면 회전 4점</small></button>
+          <button type="button" class="join-hit penalty" id="redPenaltyBtn">홍 감점<small>상대 +1 · 길게 누르면 +2</small></button>
+        </div>
+      </div>
+      <button type="button" class="join-undo" id="joinUndoBtn" disabled>↩ 취소 (직전 내 입력)</button>
+      <div class="join-timer-controls" id="joinTimerControls" style="display:none">
+        <button type="button" class="join-timer-btn start" id="joinTimerToggleBtn">▶ 개시</button>
+        <button type="button" class="join-timer-btn" id="joinTimerResetBtn">리셋</button>
       </div>
       <button type="button" class="join-leave" id="joinLeaveBtn">경기장 다시 선택</button>
+      <div class="join-popup" id="joinPopup"></div>
     </div>
     <div class="join-confirm" id="joinConfirm" style="display:none">
       <div class="join-confirm-box">
