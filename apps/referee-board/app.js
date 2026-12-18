@@ -394,7 +394,7 @@
 
   function renderBoard() {
     const n = settings.courtCount;
-    courtGrid.style.gridTemplateColumns = `repeat(${COLS[n]}, 1fr)`;
+    courtGrid.style.gridTemplateColumns = `repeat(${COLS[n]}, minmax(0, 1fr))`;
     courtGrid.style.setProperty("--score-size", SCORE_SIZE[n] + "px");
     courtGrid.innerHTML = "";
     for (let i = 1; i <= n; i++) {

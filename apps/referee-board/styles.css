@@ -22,15 +22,15 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .timer-btn:disabled{background:#475569;border-color:#64748b;color:#e2e8f0;cursor:default;opacity:.85}
 .top-actions{width:240px;display:flex;justify-content:flex-end;gap:10px}
 .top-btn{height:56px;padding:0 22px;font-size:22px;font-weight:900;border-radius:13px}
-.court-grid{flex:1;min-height:0;display:grid;gap:14px}
-.court-card{background:var(--bg-card);border:2px solid var(--border-subtle);border-radius:20px;display:flex;flex-direction:column;padding:14px 18px;min-height:0;transition:border-color .15s,background .15s}
+.court-grid{flex:1;min-height:0;display:grid;gap:14px;width:100%;max-width:100%;overflow:hidden}
+.court-card{min-width:0;box-sizing:border-box;overflow:hidden;background:var(--bg-card);border:2px solid var(--border-subtle);border-radius:20px;display:flex;flex-direction:column;padding:14px 18px;min-height:0;transition:border-color .15s,background .15s}
 .court-card.flash-blue{border-color:var(--blue);background:#12233f}
 .court-card.flash-red{border-color:var(--red);background:#3a1414}
 .court-head{display:flex;align-items:center;justify-content:space-between;flex:0 0 auto}
 .court-name{font-size:26px;font-weight:900;color:var(--text-sub)}
 .court-dot{font-size:22px}
-.court-score{flex:1;display:flex;align-items:center;justify-content:center;gap:18px;min-height:0}
-.score-num{font-size:var(--score-size,110px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.court-score{flex:1;min-width:0;width:100%;display:flex;align-items:center;justify-content:center;gap:18px;min-height:0}
+.score-num{white-space:nowrap;min-width:0;font-size:var(--score-size,110px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .score-num.blue{color:var(--blue)}
 .score-num.red{color:var(--red)}
 .score-colon{font-size:calc(var(--score-size,110px)*.7);font-weight:900;color:var(--text-sub)}
