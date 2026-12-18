@@ -45,6 +45,7 @@
   let segments = [];   // {type:'work'|'rest', name, sec, stationIdx, roundIdx, nextName}
   let segIndex = 0, segmentRemain = 0;
   let running = false, finished = false, started = false;
+  const startSeq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
   let endAt = 0, tickTimer = null, lastSpokenSec = null;
 
   function fitStage() {
@@ -358,16 +359,19 @@
     runView.style.display = "flex";
   });
   $("exitBtn").addEventListener("click", () => {
+    if (startSeq) startSeq.cancel();
     pauseRun();
     runView.style.display = "none";
     setupView.style.display = "flex";
     syncSetup();
   });
   startBtn.addEventListener("click", () => {
-    if (running) pauseRun();
-    else beginRun();
+    if (running) { pauseRun(); return; }
+    if ((!started || finished) && startSeq) {
+      startSeq.run({ delay: 1.5, onStart: () => beginRun() });
+    } else beginRun();
   });
-  $("resetBtn").addEventListener("click", resetRun);
+  $("resetBtn").addEventListener("click", () => { if (startSeq) startSeq.cancel(); resetRun(); });
 
   if ("serviceWorker" in navigator) {
     addEventListener("load", () => navigator.serviceWorker.register("../../sw.js").catch(() => {}));
