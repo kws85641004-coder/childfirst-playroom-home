@@ -202,6 +202,46 @@
     syncEditorForm();
     showToast("기본 목록으로 되돌렸어요. 저장을 눌러야 적용돼요");
   });
+  $("exportBtn").addEventListener("click", async () => {
+    const text = JSON.stringify(draft);
+    const box = $("dataBox");
+    box.style.display = "block";
+    box.value = text;
+    box.select();
+    try { await navigator.clipboard.writeText(text); showToast("능력 데이터를 복사했습니다"); }
+    catch (e) { showToast("아래 칸 내용을 길게 눌러 복사하세요"); }
+  });
+  $("importBtn").addEventListener("click", async () => {
+    const box = $("dataBox");
+    if (box.style.display === "none" || !box.value.trim()) {
+      box.style.display = "block";
+      try {
+        const clip = await navigator.clipboard.readText();
+        if (clip && clip.trim()) box.value = clip;
+      } catch (e) {}
+      if (!box.value.trim()) { showToast("칸에 데이터를 붙여넣고 다시 눌러 주세요"); box.focus(); return; }
+    }
+    try {
+      const parsed = JSON.parse(box.value);
+      const list = Array.isArray(parsed) ? parsed : parsed.powers;
+      if (!Array.isArray(list) || list.length < 3) throw new Error("bad");
+      draft = list.map((p, i) => ({
+        id: p.id || ("imported-" + i),
+        name: String(p.name || "능력 " + (i + 1)),
+        desc: String(p.desc || p.description || ""),
+        tier: ["fun", "strategy", "flip"].includes(p.tier) ? p.tier : "fun",
+        scope: SCOPE_LABEL[p.scope] ? p.scope : "both",
+        duration: String(p.duration || "즉발"),
+        enabled: p.enabled !== false,
+        winCondition: String(p.winCondition || p.win || "")
+      }));
+      editingIdx = 0;
+      buildPowerList();
+      syncEditorForm();
+      box.style.display = "none";
+      showToast("능력 " + draft.length + "개를 불러왔습니다. 저장을 눌러 적용하세요");
+    } catch (e) { showToast("데이터 형식이 맞지 않습니다"); }
+  });
   $("saveBtn").addEventListener("click", () => {
     const enabled = draft.filter((p) => p.enabled);
     if (enabled.length < 3) { showToast("능력은 최소 3개 이상 켜 주세요"); return; }

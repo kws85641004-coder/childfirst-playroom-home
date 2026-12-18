@@ -73,9 +73,12 @@
               <input type="text" class="field-input" id="powerWin" placeholder="예: 공을 잡으면 즉시 승리" />
             </div>
             <div class="editor-actions">
+              <button type="button" class="ctrl-btn" id="exportBtn">데이터 복사</button>
+              <button type="button" class="ctrl-btn" id="importBtn">데이터 붙여넣기</button>
               <button type="button" class="ctrl-btn" id="restoreBtn">기본 목록 복원</button>
               <button type="button" class="ctrl-btn save-btn" id="saveBtn">저장</button>
             </div>
+            <textarea id="dataBox" rows="3" style="display:none;width:100%;margin-top:8px;background:#10141d;color:#e8edf5;border:1px solid #2a3348;border-radius:10px;padding:8px;font-size:13px" placeholder="옛 능력피구 데이터를 여기에 붙여넣고 '데이터 붙여넣기'를 다시 누르세요"></textarea>
           </div>
         </div>
       </section>
