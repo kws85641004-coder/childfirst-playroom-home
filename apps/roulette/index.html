@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>운동 룰렛 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">운동 룰렛</div>
+          <div class="top-spacer"></div>
+        </header>
+
+        <div class="panel">
+          <div class="panel-title">운동 룰렛 프리셋 및 항목 편집</div>
+          <div class="preset-bar" id="presetBar"></div>
+          <div class="item-grid" id="itemGrid"></div>
+          <div class="item-tools">
+            <button type="button" class="ctrl-btn big primary" id="addItemBtn">+ 항목 추가</button>
+            <button type="button" class="ctrl-btn big" id="restorePresetBtn">프리셋 원래대로</button>
+            <div class="guide">항목은 2~12칸까지예요. 수정한 기본 프리셋은 이름 옆에 '편집됨'이 표시돼요.</div>
+          </div>
+        </div>
+
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+      </section>
+
+      <section class="view" id="runView" style="display: none;">
+        <div class="run-top">
+          <div class="run-title" id="runTitle">운동 룰렛</div>
+          <button type="button" class="ctrl-btn exit-btn" id="exitBtn">나가기</button>
+        </div>
+        <div class="roulette-area">
+          <div class="wheel-wrap">
+            <div class="pointer"></div>
+            <canvas id="wheelCanvas" width="640" height="640"></canvas>
+            <button type="button" class="spin-btn" id="spinBtn">돌리기</button>
+          </div>
+          <div class="item-list" id="itemList"></div>
+        </div>
+        <div class="run-preset-bar" id="runPresetBar"></div>
+      </section>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="presetModal">
+    <div class="modal-box">
+      <div class="modal-title">새 프리셋 만들기</div>
+      <input type="text" class="text-input" id="presetNameInput" maxlength="20" placeholder="예: 금요일 룰렛" />
+      <div class="modal-actions">
+        <button type="button" class="ctrl-btn big" id="cancelPresetBtn">취소</button>
+        <button type="button" class="ctrl-btn big primary" id="savePresetBtn">만들기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="result-overlay" id="resultOverlay">
+    <div class="result-box">
+      <div class="result-label">당첨!</div>
+      <div class="result-item" id="resultItem">운동</div>
+      <div class="result-actions">
+        <button type="button" class="ctrl-btn huge-btn primary" id="againBtn">다시 돌리기</button>
+        <button type="button" class="ctrl-btn huge-btn" id="closeResultBtn">닫기</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

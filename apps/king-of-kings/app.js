@@ -1,0 +1,306 @@
+(function () {
+  const HOME_KEY = "ifirst_playroom_home_v1";
+  const KEY = "ifirst_king_of_kings_v1";
+  const DEFAULT_ACTIONS = ["양발 모아 뛰기", "번갈아 뛰기", "가위바위보 뛰기", "뒤로 뛰기", "한 발 뛰기"];
+
+  let soundOn = true, tvPad = false;
+  try {
+    const home = JSON.parse(localStorage.getItem(HOME_KEY) || "{}");
+    soundOn = home.soundOn !== false;
+    tvPad = Boolean(home.tvPad);
+  } catch (e) {}
+  document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
+
+  let intervalSec = 20, randomOrder = false;
+  let actions = [...DEFAULT_ACTIONS];
+  let voiceTime = true, voiceAction = true, previewNext = false;
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || "{}");
+    if ([15, 20, 30, 45, 60].includes(s.intervalSec)) intervalSec = s.intervalSec;
+    randomOrder = Boolean(s.randomOrder);
+    if (Array.isArray(s.actions) && s.actions.length) {
+      actions = s.actions.slice(0, 12).map((a) => String(a || "동작"));
+    }
+    voiceTime = s.voiceTime !== false;
+    voiceAction = s.voiceAction !== false;
+    previewNext = Boolean(s.previewNext);
+  } catch (e) {}
+
+  const $ = (id) => document.getElementById(id);
+  const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  const setupView = $("setupView"), runView = $("runView");
+  const actionGrid = $("actionGrid");
+  const runStatus = $("runStatus"), hugeAction = $("hugeAction"), nextPreview = $("nextPreview");
+  const infoLine = $("infoLine"), startBtn = $("startBtn"), winnerBtn = $("winnerBtn"), exitBtn = $("exitBtn");
+
+  let phase = "idle"; // idle | running | paused | done
+  let currentIdx = -1, nextIdx = -1, actionCount = 0;
+  let elapsed = 0, elapsedBase = 0, runStartedAt = 0;
+  let switchRemain = intervalSec, switchEndAt = 0;
+  let tickTimer = null, lastVoiceTen = 0;
+
+  function fitStage() {
+    const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
+    stage.style.transform = `scale(${s > 0 ? s : 1})`;
+  }
+  new ResizeObserver(fitStage).observe(viewportWrap);
+  addEventListener("resize", fitStage);
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.remove("show"), 1600);
+  }
+
+  function tone(freq, durMs, delayMs, vol) {
+    if (!soundOn) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = tone._ctx || (tone._ctx = new AC());
+      if (ctx.state === "suspended") ctx.resume();
+      const t0 = ctx.currentTime + (delayMs || 0) / 1000;
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(vol || 0.1, t0);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durMs / 1000);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t0); osc.stop(t0 + durMs / 1000 + 0.02);
+    } catch (e) {}
+  }
+
+  function speak(text) {
+    if (!soundOn || !("speechSynthesis" in window)) return;
+    try {
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "ko-KR";
+      utter.rate = 1.05;
+      speechSynthesis.speak(utter);
+    } catch (e) {}
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({
+        intervalSec, randomOrder, actions, voiceTime, voiceAction, previewNext
+      }));
+    } catch (e) {}
+  }
+
+  function fmt(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+  }
+
+  function syncSetup() {
+    document.querySelectorAll("#intervalRow [data-interval]").forEach((btn) => {
+      btn.classList.toggle("selected", Number(btn.dataset.interval) === intervalSec);
+    });
+    const randomBtn = $("randomBtn");
+    randomBtn.textContent = "🔀 랜덤 순서 " + (randomOrder ? "켜짐" : "꺼짐");
+    randomBtn.classList.toggle("selected", randomOrder);
+    $("voiceTimeState").textContent = voiceTime ? "켜기" : "끄기";
+    $("voiceTimeBtn").classList.toggle("on", voiceTime);
+    $("voiceActionState").textContent = voiceAction ? "켜기" : "끄기";
+    $("voiceActionBtn").classList.toggle("on", voiceAction);
+    $("previewState").textContent = previewNext ? "보이기" : "숨기기";
+    $("previewBtn").classList.toggle("on", previewNext);
+    save();
+  }
+
+  function buildActions() {
+    actionGrid.innerHTML = "";
+    actions.forEach((name, idx) => {
+      const cell = document.createElement("div");
+      cell.className = "action-cell";
+      cell.innerHTML = `<input type="text" class="action-input" maxlength="24" />
+        <button type="button" class="action-del" aria-label="삭제">×</button>`;
+      const input = cell.querySelector(".action-input");
+      input.value = name;
+      input.addEventListener("input", () => { actions[idx] = input.value; save(); });
+      cell.querySelector(".action-del").addEventListener("click", () => {
+        if (actions.length <= 1) { showToast("동작은 최소 1개 이상 있어야 합니다"); return; }
+        actions.splice(idx, 1);
+        buildActions();
+        save();
+      });
+      actionGrid.appendChild(cell);
+    });
+  }
+
+  function pickNext(fromIdx) {
+    if (actions.length === 1) return 0;
+    if (!randomOrder) return (fromIdx + 1) % actions.length;
+    let idx;
+    do { idx = Math.floor(Math.random() * actions.length); } while (idx === fromIdx);
+    return idx;
+  }
+
+  function showAction() {
+    const name = actions[currentIdx] || "왕중왕전";
+    hugeAction.textContent = name;
+    hugeAction.style.fontSize = (name.length <= 6 ? 190 : name.length <= 9 ? 160 : 128) + "px";
+    if (previewNext && nextIdx >= 0 && phase !== "idle") {
+      nextPreview.textContent = "다음: " + actions[nextIdx];
+      nextPreview.style.display = "";
+    } else {
+      nextPreview.style.display = "none";
+    }
+  }
+
+  function syncRun() {
+    runStatus.textContent = `왕중왕전 · 동작 ${actions.length}개 · ${fmt(elapsed)}`;
+    infoLine.textContent =
+      `동작 ${actionCount} · 경과 시간 ${fmt(elapsed)} · 다음 동작까지 ${Math.max(0, Math.ceil(switchRemain))}초`;
+    startBtn.textContent = phase === "running" ? "일시정지" : phase === "paused" ? "계속" : "시작";
+    exitBtn.textContent = phase === "running" ? "그만" : "설정으로";
+    winnerBtn.disabled = phase !== "running" && phase !== "paused";
+  }
+
+  function resetRun() {
+    phase = "idle";
+    currentIdx = -1;
+    nextIdx = -1;
+    actionCount = 0;
+    elapsed = 0;
+    elapsedBase = 0;
+    switchRemain = intervalSec;
+    lastVoiceTen = 0;
+    if (tickTimer) clearInterval(tickTimer);
+    tickTimer = null;
+    hugeAction.textContent = "왕중왕전";
+    hugeAction.style.fontSize = "190px";
+    nextPreview.style.display = "none";
+    syncRun();
+  }
+
+  function switchAction(first) {
+    currentIdx = first ? (randomOrder ? Math.floor(Math.random() * actions.length) : 0) : nextIdx;
+    nextIdx = pickNext(currentIdx);
+    actionCount++;
+    switchRemain = intervalSec;
+    switchEndAt = Date.now() + intervalSec * 1000;
+    showAction();
+    tone(1046, 180, 0, 0.11);
+    if (voiceAction) speak(actions[currentIdx]);
+    syncRun();
+  }
+
+  function elapsedVoiceText(sec) {
+    const m = Math.floor(sec / 60), s = sec % 60;
+    if (m === 0) return s + "초";
+    return s === 0 ? m + "분" : `${m}분 ${s}초`;
+  }
+
+  function tick() {
+    elapsed = elapsedBase + (Date.now() - runStartedAt) / 1000;
+    switchRemain = Math.max(0, (switchEndAt - Date.now()) / 1000);
+    const ten = Math.floor(elapsed / 10) * 10;
+    if (voiceTime && ten > 0 && ten !== lastVoiceTen) {
+      lastVoiceTen = ten;
+      speak(elapsedVoiceText(ten));
+    }
+    syncRun();
+    if (switchRemain <= 0) switchAction(false);
+  }
+
+  function beginRun() {
+    if (phase === "done") resetRun();
+    const first = phase === "idle";
+    phase = "running";
+    runStartedAt = Date.now();
+    if (first) {
+      switchAction(true);
+    } else {
+      switchEndAt = Date.now() + switchRemain * 1000;
+    }
+    if (tickTimer) clearInterval(tickTimer);
+    tickTimer = setInterval(tick, 100);
+    syncRun();
+  }
+
+  function pauseRun() {
+    if (phase !== "running") return;
+    elapsed = elapsedBase + (Date.now() - runStartedAt) / 1000;
+    elapsedBase = elapsed;
+    switchRemain = Math.max(0, (switchEndAt - Date.now()) / 1000);
+    phase = "paused";
+    if (tickTimer) clearInterval(tickTimer);
+    tickTimer = null;
+    syncRun();
+  }
+
+  document.querySelectorAll("#intervalRow [data-interval]").forEach((btn) => {
+    btn.addEventListener("click", () => { intervalSec = Number(btn.dataset.interval); syncSetup(); });
+  });
+  $("randomBtn").addEventListener("click", () => { randomOrder = !randomOrder; syncSetup(); });
+  $("addActionBtn").addEventListener("click", () => {
+    if (actions.length >= 12) { showToast("동작은 최대 12개까지예요"); return; }
+    actions.push("새 동작");
+    buildActions();
+    save();
+  });
+  $("restoreBtn").addEventListener("click", () => {
+    actions = [...DEFAULT_ACTIONS];
+    buildActions();
+    save();
+    showToast("기본 동작으로 복원했습니다");
+  });
+  $("voiceTimeBtn").addEventListener("click", () => { voiceTime = !voiceTime; syncSetup(); });
+  $("voiceActionBtn").addEventListener("click", () => { voiceAction = !voiceAction; syncSetup(); });
+  $("previewBtn").addEventListener("click", () => { previewNext = !previewNext; syncSetup(); });
+
+  $("homeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
+  $("switchBtn").addEventListener("click", () => {
+    actions = actions.map((a) => a.trim() || "동작");
+    save();
+    resetRun();
+    setupView.style.display = "none";
+    runView.style.display = "flex";
+  });
+  exitBtn.addEventListener("click", () => {
+    pauseRun();
+    runView.style.display = "none";
+    setupView.style.display = "flex";
+    syncSetup();
+  });
+  startBtn.addEventListener("click", () => {
+    if (phase === "running") pauseRun();
+    else beginRun();
+  });
+  $("resetBtn").addEventListener("click", resetRun);
+  winnerBtn.addEventListener("click", () => {
+    if (phase !== "running" && phase !== "paused") return;
+    if (phase === "running") {
+      elapsed = elapsedBase + (Date.now() - runStartedAt) / 1000;
+    }
+    phase = "done";
+    if (tickTimer) clearInterval(tickTimer);
+    tickTimer = null;
+    $("winnerDetail").textContent = `최종 경과 시간 ${fmt(elapsed)} · 동작 ${actionCount}개`;
+    $("winnerOverlay").classList.add("open");
+    tone(784, 240, 0, 0.12);
+    tone(988, 240, 260, 0.12);
+    tone(1175, 240, 520, 0.12);
+    tone(1568, 620, 780, 0.12);
+    syncRun();
+  });
+  $("winnerCloseBtn").addEventListener("click", () => {
+    $("winnerOverlay").classList.remove("open");
+  });
+  $("winnerRestartBtn").addEventListener("click", () => {
+    $("winnerOverlay").classList.remove("open");
+    resetRun();
+    beginRun();
+  });
+
+  if ("serviceWorker" in navigator) {
+    addEventListener("load", () => navigator.serviceWorker.register("../../sw.js").catch(() => {}));
+  }
+  fitStage();
+  buildActions();
+  syncSetup();
+  resetRun();
+})();
