@@ -6,7 +6,7 @@ const http = require("http");
 const crypto = require("crypto");
 
 const PORT = process.env.PORT || 10000;
-const APPS = new Set(["referee", "strike", "boss", "poomsae", "face"]);
+const APPS = new Set(["referee", "strike", "boss", "poomsae", "face", "relay"]);
 const HEARTBEAT_LIMIT_MS = 12000;
 
 // rooms: key `${app}/${room}` -> { app, room, hostToken, hostState, slots: Map<slot,{token,lastSeen}>, hostClients:Set<res>, deviceClients:Map<token,res> }

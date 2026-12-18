@@ -1,0 +1,525 @@
+(function () {
+  "use strict";
+  const HOME_KEY = "ifirst_playroom_home_v1";
+  const KEY = "ifirst_spec_records_v1";
+  const DEFAULT_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwpteq1It2MQ3cZ07YDR1mXUnZP2Vt2MXSxLExriM6ZcwGx7awb85EZ7dy6plqDamB7ow/exec";
+  const CATEGORIES = ["행사", "대회", "심사", "체험학습", "기타"];
+
+  let soundOn = true, tvPad = false;
+  try {
+    const home = JSON.parse(localStorage.getItem(HOME_KEY) || "{}");
+    soundOn = home.soundOn !== false;
+    tvPad = Boolean(home.tvPad);
+  } catch (e) {}
+  document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
+
+  const $ = (id) => document.getElementById(id);
+  const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+  document.querySelectorAll(".modal-backdrop").forEach((el) => stage.appendChild(el));
+  stage.appendChild(toastEl);
+  function fitStage() {
+    const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
+    stage.style.transform = "scale(" + (s > 0 ? s : 1) + ")";
+  }
+  new ResizeObserver(fitStage).observe(viewportWrap);
+  addEventListener("resize", fitStage);
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("../../sw.js").catch(() => {});
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.remove("show"), 2200);
+  }
+  function tone(freq, durMs) {
+    if (!soundOn) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = tone._ctx || (tone._ctx = new AC());
+      if (ctx.state === "suspended") ctx.resume();
+      const t0 = ctx.currentTime;
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.1, t0);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durMs / 1000);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t0); osc.stop(t0 + durMs / 1000 + 0.02);
+    } catch (e) {}
+  }
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const cleanName = (name) => String(name || "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+  const todayStr = () => {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  };
+  function suggestSemester() {
+    const d = new Date();
+    const yy = String(d.getFullYear()).slice(2);
+    return yy + "년 " + (d.getMonth() + 1 <= 6 ? "1학기" : "2학기");
+  }
+  const uid = () => "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+  // ---------- 상태 ----------
+  let state = { pin: "0000", scriptUrl: DEFAULT_SCRIPT_URL, semesters: [], current: "", data: {}, students: [] };
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (saved && typeof saved === "object") state = Object.assign(state, saved);
+  } catch (e) {}
+  if (!Array.isArray(state.semesters) || !state.semesters.length) state.semesters = [suggestSemester()];
+  if (!state.current || !state.semesters.includes(state.current)) state.current = state.semesters[0];
+  if (!state.data || typeof state.data !== "object") state.data = {};
+  state.semesters.forEach((s) => { if (!Array.isArray(state.data[s])) state.data[s] = []; });
+  if (!Array.isArray(state.students)) state.students = [];
+
+  let syncText = "기기 저장 사용 중";
+  let unlocked = false;
+  let minCount = 0;
+  let detailCategory = "전체";
+  let checkedNames = new Set();
+  let groupPick = "전체";
+  let editingId = null;
+
+  const records = () => state.data[state.current] || (state.data[state.current] = []);
+
+  function saveLocal() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+  let sheetTimer = null;
+  function saveAll(sendSheet) {
+    saveLocal();
+    if (sendSheet === false) return;
+    if (!state.scriptUrl) { syncText = "기기 저장만 사용 중 (시트 주소 없음)"; renderSync(); return; }
+    clearTimeout(sheetTimer);
+    sheetTimer = setTimeout(() => {
+      fetch(state.scriptUrl, {
+        method: "POST", mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "spec-save", semester: state.current, records: records() })
+      }).then(() => {
+        syncText = "🟢 시트 저장 전송 완료 · " + state.current + " · 기록 " + records().length + "건";
+        renderSync();
+      }).catch(() => {
+        syncText = "🟡 시트 전송 실패 · 기기에는 저장됨";
+        renderSync();
+      });
+    }, 600);
+  }
+  function renderSync() {
+    $("entrySyncLine").textContent = syncText + " · 명단 " + state.students.length + "명";
+    $("manageSyncLine").textContent = syncText;
+  }
+
+  // ---------- 명단 연동 ----------
+  async function loadRoster() {
+    try {
+      const res = await fetch(DEFAULT_SCRIPT_URL + "?action=all&t=" + Date.now());
+      const data = await res.json();
+      if (data && data.ok && Array.isArray(data.students)) {
+        state.students = data.students
+          .map((s) => ({ name: String(s.name || "").trim(), group: String(s.group || "미분류").trim() }))
+          .filter((s) => s.name);
+        saveLocal();
+        syncText = "🟢 출석부 명단 연동됨 · " + state.students.length + "명";
+      } else {
+        syncText = "🟡 명단 응답 확인 필요 · 저장된 명단 사용 중";
+      }
+    } catch (e) {
+      syncText = state.students.length ? "🟡 명단 연동 실패 · 저장된 명단 " + state.students.length + "명 사용 중" : "🟡 명단 연동 실패 · 인터넷 연결 확인";
+    }
+    renderSync();
+    renderStudentList();
+    renderGroupSelect();
+  }
+
+  // ---------- 화면 전환 ----------
+  const views = { entry: $("entryView"), rank: $("rankView"), detail: $("detailView"), manage: $("manageView") };
+  function showView(name) {
+    Object.entries(views).forEach(([k, el]) => { el.style.display = k === name ? "" : "none"; });
+    if (name === "entry") renderEntry();
+    if (name === "rank") renderRank();
+    if (name === "detail") renderDetail();
+    if (name === "manage") renderManage();
+  }
+  document.querySelectorAll("[data-back]").forEach((b) => b.addEventListener("click", () => { tone(660, 70); showView("entry"); }));
+  $("exitBtn").addEventListener("click", () => { window.location.href = "../../index.html"; });
+  $("goRankBtn").addEventListener("click", () => { tone(880, 90); showView("rank"); });
+  $("goDetailBtn").addEventListener("click", () => { tone(880, 90); showView("detail"); });
+
+  function renderEntry() {
+    const recs = records();
+    const people = new Set(recs.map((r) => cleanName(r.name))).size;
+    $("entryRankSub").textContent = state.current + " · 스티커 " + recs.length + "개 · " + people + "명";
+    $("entryDetailSub").textContent = state.current + " · 학생별 스티커 카드";
+    renderSync();
+  }
+
+  // ---------- 학기 ----------
+  function renderSemesters() {
+    const sel = $("semesterSelect");
+    sel.innerHTML = state.semesters.map((s) => '<option value="' + esc(s) + '"' + (s === state.current ? " selected" : "") + ">" + esc(s) + "</option>").join("");
+  }
+  $("semesterSelect").addEventListener("change", (e) => {
+    state.current = e.target.value;
+    if (!Array.isArray(state.data[state.current])) state.data[state.current] = [];
+    checkedNames.clear();
+    saveLocal();
+    const cur = Object.entries(views).find(([, el]) => el.style.display !== "none");
+    showView(cur ? cur[0] : "entry");
+  });
+  $("newSemesterBtn").addEventListener("click", () => {
+    $("semesterNameInput").value = suggestSemester();
+    $("semesterModal").style.display = "flex";
+    setTimeout(() => $("semesterNameInput").focus(), 50);
+  });
+  $("semesterCancelBtn").addEventListener("click", () => { $("semesterModal").style.display = "none"; });
+  $("semesterAddBtn").addEventListener("click", () => {
+    const name = $("semesterNameInput").value.trim();
+    if (!name) { showToast("학기 이름을 입력해 주세요"); return; }
+    if (!state.semesters.includes(name)) state.semesters.push(name);
+    if (!Array.isArray(state.data[name])) state.data[name] = [];
+    state.current = name;
+    $("semesterModal").style.display = "none";
+    renderSemesters();
+    saveAll(false);
+    showView("entry");
+    showToast(name + " 학기로 전환했습니다");
+  });
+
+  // ---------- 순위표 ----------
+  const MIN_OPTIONS = [[0, "전체"], [1, "1개 이상"], [3, "3개 이상"], [5, "5개 이상"], [10, "10개 이상"]];
+  function renderMinFilter() {
+    $("minFilter").innerHTML = MIN_OPTIONS.map(([v, label]) =>
+      '<button type="button" class="chip-btn' + (minCount === v ? " selected" : "") + '" data-min="' + v + '">' + label + "</button>").join("");
+    $("minFilter").querySelectorAll("[data-min]").forEach((b) => b.addEventListener("click", () => {
+      minCount = Number(b.dataset.min); renderRank();
+    }));
+  }
+  function groupOf(name) {
+    const st = state.students.find((s) => cleanName(s.name) === cleanName(name));
+    return st ? st.group : "";
+  }
+  function renderRank() {
+    renderMinFilter();
+    const counts = new Map();
+    records().forEach((r) => {
+      const key = cleanName(r.name);
+      if (!key) return;
+      if (!counts.has(key)) counts.set(key, { name: key, group: r.group || groupOf(r.name), count: 0 });
+      counts.get(key).count++;
+    });
+    let rows = [...counts.values()].filter((r) => r.count >= Math.max(minCount, 1) || (minCount === 0 && r.count > 0));
+    rows.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ko"));
+    let rank = 0, prev = null;
+    rows.forEach((r, i) => { if (r.count !== prev) { rank = i + 1; prev = r.count; } r.rank = rank; });
+    $("rankSummary").textContent = state.current + " · " + rows.length + "명";
+    $("rankList").innerHTML = rows.length ? rows.map((r) =>
+      '<div class="rank-row' + (r.rank <= 3 ? " rank-" + r.rank : "") + '">' +
+      '<span class="col-rank">' + (r.rank === 1 ? "🥇" : r.rank === 2 ? "🥈" : r.rank === 3 ? "🥉" : r.rank) + "</span>" +
+      '<span class="col-name">' + esc(r.name) + "</span>" +
+      '<span class="col-group">' + esc(r.group || "") + "</span>" +
+      '<span class="col-value">⭐ ' + r.count + "개</span></div>"
+    ).join("") : '<div class="empty-msg">아직 스티커 기록이 없습니다.<br/>🔒 관리에서 등록해 주세요.</div>';
+  }
+
+  // ---------- 상세 기록표 ----------
+  function renderCategoryFilter() {
+    const cats = ["전체", ...CATEGORIES];
+    $("categoryFilter").innerHTML = cats.map((c) =>
+      '<button type="button" class="chip-btn' + (detailCategory === c ? " selected" : "") + '" data-cat="' + esc(c) + '">' + esc(c) + "</button>").join("");
+    $("categoryFilter").querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => {
+      detailCategory = b.dataset.cat; renderDetail();
+    }));
+  }
+  function renderDetail() {
+    renderCategoryFilter();
+    const q = $("detailSearch").value.trim().toLowerCase();
+    const byStudent = new Map();
+    records().forEach((r) => {
+      if (detailCategory !== "전체" && r.category !== detailCategory) return;
+      const key = cleanName(r.name);
+      if (!key) return;
+      if (!byStudent.has(key)) byStudent.set(key, { name: key, group: r.group || groupOf(r.name), items: [] });
+      byStudent.get(key).items.push(r);
+    });
+    let cards = [...byStudent.values()];
+    if (q) {
+      cards = cards.filter((c) => c.name.toLowerCase().includes(q) ||
+        c.items.some((r) => (r.event || "").toLowerCase().includes(q) || (r.date || "").includes(q) || (r.category || "").includes(q)));
+    }
+    cards.sort((a, b) => b.items.length - a.items.length || a.name.localeCompare(b.name, "ko"));
+    $("cardGrid").innerHTML = cards.length ? cards.map((c) => {
+      const items = [...c.items].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      return '<div class="student-card"><div class="card-name">' + esc(c.name) + "</div>" +
+        '<div class="card-meta">⭐ ' + c.items.length + "개" + (c.group ? " · " + esc(c.group) : "") + "</div>" +
+        '<div class="card-items">' + items.map((r) =>
+          '<div class="sticker-item"><span class="st-date">' + esc(r.date) + " · " + esc(r.category) + "</span><br/>" + esc(r.event) + "</div>"
+        ).join("") + "</div></div>";
+    }).join("") : '<div class="empty-msg">조건에 맞는 스티커 기록이 없습니다.</div>';
+  }
+  $("detailSearch").addEventListener("input", renderDetail);
+
+  // ---------- PIN ----------
+  let pinMode = "unlock"; // unlock | change-new | change-confirm
+  let pinInput = "", pinNew = "";
+  function openPin(mode) {
+    pinMode = mode; pinInput = ""; pinNew = "";
+    $("pinTitle").textContent = mode === "unlock" ? "🔒 관리 PIN 입력" : "새 PIN 4자리 입력";
+    renderPinDots();
+    $("pinModal").style.display = "flex";
+  }
+  function renderPinDots() {
+    $("pinDots").textContent = "●".repeat(pinInput.length) + "○".repeat(4 - pinInput.length);
+  }
+  (function buildPinPad() {
+    const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "지움", "0", "←"];
+    $("pinPad").innerHTML = keys.map((k) => '<button type="button" class="pin-key" data-key="' + k + '">' + k + "</button>").join("");
+    $("pinPad").querySelectorAll("[data-key]").forEach((b) => b.addEventListener("click", () => {
+      const k = b.dataset.key;
+      if (k === "지움") pinInput = "";
+      else if (k === "←") pinInput = pinInput.slice(0, -1);
+      else if (pinInput.length < 4) pinInput += k;
+      tone(760, 50);
+      renderPinDots();
+      if (pinInput.length === 4) setTimeout(pinComplete, 120);
+    }));
+  })();
+  function pinComplete() {
+    if (pinMode === "unlock") {
+      if (pinInput === state.pin) {
+        unlocked = true;
+        $("pinModal").style.display = "none";
+        tone(1046, 120);
+        showView("manage");
+      } else {
+        showToast("PIN이 맞지 않습니다");
+        pinInput = ""; renderPinDots();
+      }
+    } else if (pinMode === "change-new") {
+      pinNew = pinInput; pinInput = "";
+      pinMode = "change-confirm";
+      $("pinTitle").textContent = "새 PIN 다시 입력";
+      renderPinDots();
+    } else {
+      if (pinInput === pinNew) {
+        state.pin = pinNew;
+        saveLocal();
+        $("pinModal").style.display = "none";
+        showToast("PIN이 변경됐습니다");
+      } else {
+        showToast("두 PIN이 다릅니다. 처음부터 다시 입력해 주세요");
+        pinMode = "change-new"; pinInput = ""; pinNew = "";
+        $("pinTitle").textContent = "새 PIN 4자리 입력";
+        renderPinDots();
+      }
+    }
+  }
+  $("pinCancelBtn").addEventListener("click", () => { $("pinModal").style.display = "none"; });
+  $("manageBtn").addEventListener("click", () => {
+    if (unlocked) showView("manage");
+    else openPin("unlock");
+  });
+  $("pinChangeBtn").addEventListener("click", () => openPin("change-new"));
+
+  // ---------- 관리 ----------
+  function renderGroupSelect() {
+    const groups = ["전체", ...new Set(state.students.map((s) => s.group).filter(Boolean))];
+    if (!groups.includes(groupPick)) groupPick = "전체";
+    $("groupSelect").innerHTML = groups.map((g) =>
+      '<button type="button" class="chip-btn' + (groupPick === g ? " selected" : "") + '" data-group="' + esc(g) + '">' + esc(g) + "</button>").join("");
+    $("groupSelect").querySelectorAll("[data-group]").forEach((b) => b.addEventListener("click", () => {
+      groupPick = b.dataset.group;
+      renderGroupSelect(); renderStudentList();
+    }));
+  }
+  function visibleStudents() {
+    return state.students.filter((s) => groupPick === "전체" || s.group === groupPick);
+  }
+  function renderStudentList() {
+    const list = visibleStudents();
+    $("studentList").innerHTML = list.length ? list.map((s) => {
+      const checked = checkedNames.has(s.name);
+      return '<button type="button" class="student-check' + (checked ? " checked" : "") + '" data-name="' + esc(s.name) + '">' +
+        "<span>" + (checked ? "☑" : "☐") + '</span><span class="sc-name">' + esc(cleanName(s.name)) + '</span><span class="sc-group">' + esc(s.group) + "</span></button>";
+    }).join("") : '<div class="empty-msg" style="font-size:20px">명단이 없습니다.<br/>인터넷 연결 후 새로고침해 주세요.</div>';
+    $("studentList").querySelectorAll("[data-name]").forEach((b) => b.addEventListener("click", () => {
+      const name = b.dataset.name;
+      if (checkedNames.has(name)) checkedNames.delete(name); else checkedNames.add(name);
+      tone(700, 50);
+      renderStudentList();
+    }));
+    $("checkCount").textContent = checkedNames.size + "명 선택";
+  }
+  $("checkAllBtn").addEventListener("click", () => { visibleStudents().forEach((s) => checkedNames.add(s.name)); renderStudentList(); });
+  $("checkNoneBtn").addEventListener("click", () => { checkedNames.clear(); renderStudentList(); });
+
+  $("bulkSaveBtn").addEventListener("click", () => {
+    const date = $("regDate").value || todayStr();
+    const event = $("regEvent").value.trim();
+    const category = $("regCategory").value;
+    if (!event) { showToast("행사명을 입력해 주세요"); return; }
+    if (!checkedNames.size) { showToast("학생을 선택해 주세요"); return; }
+    const recs = records();
+    checkedNames.forEach((name) => {
+      const st = state.students.find((s) => s.name === name);
+      recs.push({ id: uid(), date, event, category, name, group: st ? st.group : "" });
+    });
+    const n = checkedNames.size;
+    checkedNames.clear();
+    saveAll();
+    tone(1046, 140);
+    showToast(n + "명에게 스티커를 등록했습니다 ⭐");
+    renderManage();
+  });
+
+  function renderManage() {
+    if (!$("regDate").value) $("regDate").value = todayStr();
+    $("scriptUrlInput").value = state.scriptUrl || "";
+    renderGroupSelect();
+    renderStudentList();
+    renderRecordList();
+    renderSync();
+  }
+  function renderRecordList() {
+    const q = $("manageSearch").value.trim().toLowerCase();
+    let recs = [...records()].sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a.name).localeCompare(String(b.name), "ko"));
+    if (q) recs = recs.filter((r) => (r.name || "").toLowerCase().includes(q) || (r.event || "").toLowerCase().includes(q) || (r.date || "").includes(q));
+    $("manageCount").textContent = "· " + state.current + " · 총 " + records().length + "건";
+    $("recordList").innerHTML = recs.length ? recs.map((r) =>
+      '<button type="button" class="record-row" data-id="' + esc(r.id) + '"><span class="record-main">' +
+      '<span class="record-title">⭐ ' + esc(cleanName(r.name)) + " · " + esc(r.event) + "</span><br/>" +
+      '<span class="record-sub">' + esc(r.date) + " · " + esc(r.category) + (r.group ? " · " + esc(r.group) : "") + "</span></span></button>"
+    ).join("") : '<div class="empty-msg" style="font-size:21px">기록이 없습니다.</div>';
+    $("recordList").querySelectorAll("[data-id]").forEach((b) => b.addEventListener("click", () => openEdit(b.dataset.id)));
+  }
+  $("manageSearch").addEventListener("input", renderRecordList);
+  $("scriptUrlInput").addEventListener("change", (e) => {
+    state.scriptUrl = e.target.value.trim();
+    saveLocal();
+    syncText = state.scriptUrl ? "시트 주소 저장됨 · 다음 저장 때 전송" : "기기 저장만 사용 중 (시트 주소 없음)";
+    renderSync();
+  });
+
+  // ---------- 기록 수정 ----------
+  function openEdit(id) {
+    const r = records().find((x) => x.id === id);
+    if (!r) return;
+    editingId = id;
+    $("editName").value = r.name;
+    $("editDate").value = r.date;
+    $("editEvent").value = r.event;
+    $("editCategory").value = CATEGORIES.includes(r.category) ? r.category : "기타";
+    $("editModal").style.display = "flex";
+  }
+  function sameEventRecords(r) {
+    return records().filter((x) => x.date === r.date && x.event === r.event);
+  }
+  function applyEdit(all) {
+    const r = records().find((x) => x.id === editingId);
+    if (!r) return;
+    const date = $("editDate").value || r.date;
+    const event = $("editEvent").value.trim();
+    const category = $("editCategory").value;
+    if (!event) { showToast("행사명을 입력해 주세요"); return; }
+    const targets = all ? sameEventRecords(r) : [r];
+    targets.forEach((t) => { t.date = date; t.event = event; t.category = category; });
+    if (!all) r.name = $("editName").value.trim() || r.name;
+    $("editModal").style.display = "none";
+    saveAll();
+    showToast(targets.length + "건 수정했습니다");
+    renderManage();
+  }
+  $("editSaveBtn").addEventListener("click", () => applyEdit(false));
+  $("editSaveAllBtn").addEventListener("click", () => applyEdit(true));
+  $("editCancelBtn").addEventListener("click", () => { $("editModal").style.display = "none"; });
+  $("editDeleteBtn").addEventListener("click", () => {
+    state.data[state.current] = records().filter((x) => x.id !== editingId);
+    $("editModal").style.display = "none";
+    saveAll();
+    showToast("기록을 삭제했습니다");
+    renderManage();
+  });
+  $("editDeleteAllBtn").addEventListener("click", () => {
+    const r = records().find((x) => x.id === editingId);
+    if (!r) return;
+    const n = sameEventRecords(r).length;
+    $("editModal").style.display = "none";
+    confirmBox("같은 행사 전체 삭제", r.date + " '" + r.event + "' 기록 " + n + "건을 모두 삭제할까요?", () => {
+      state.data[state.current] = records().filter((x) => !(x.date === r.date && x.event === r.event));
+      saveAll();
+      showToast(n + "건 삭제했습니다");
+      renderManage();
+    });
+  });
+
+  // ---------- 확인 팝업 ----------
+  let confirmCb = null;
+  function confirmBox(title, text, cb) {
+    $("confirmTitle").textContent = title;
+    $("confirmText").textContent = text;
+    confirmCb = cb;
+    $("confirmModal").style.display = "flex";
+  }
+  $("confirmNoBtn").addEventListener("click", () => { $("confirmModal").style.display = "none"; confirmCb = null; });
+  $("confirmYesBtn").addEventListener("click", () => {
+    $("confirmModal").style.display = "none";
+    const cb = confirmCb; confirmCb = null;
+    if (cb) cb();
+  });
+
+  $("semesterClearBtn").addEventListener("click", () => {
+    const n = records().length;
+    confirmBox("현재 학기 일괄 삭제", state.current + " 기록 " + n + "건을 모두 삭제합니다. 계속할까요?", () => {
+      confirmBox("정말 삭제할까요?", "삭제하면 되돌릴 수 없습니다. " + state.current + " 기록 " + n + "건을 삭제합니다.", () => {
+        state.data[state.current] = [];
+        saveAll();
+        showToast(state.current + " 기록을 모두 삭제했습니다");
+        renderManage();
+      });
+    });
+  });
+
+  // ---------- CSV / 시트 불러오기 ----------
+  $("csvBtn").addEventListener("click", () => {
+    const rows = [["학기", "날짜", "행사명", "분류", "이름", "부"]];
+    [...records()].sort((a, b) => String(a.date).localeCompare(String(b.date)))
+      .forEach((r) => rows.push([state.current, r.date, r.event, r.category, cleanName(r.name), r.group || ""]));
+    const csv = "﻿" + rows.map((row) => row.map((c) => '"' + String(c == null ? "" : c).replace(/"/g, '""') + '"').join(",")).join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = "스펙쌓기_" + state.current + ".csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    showToast("CSV 파일을 내보냈습니다");
+  });
+  $("sheetLoadBtn").addEventListener("click", async () => {
+    if (!state.scriptUrl) { showToast("시트 주소가 없습니다. 기기 저장만 사용 중입니다"); return; }
+    syncText = "시트에서 불러오는 중…"; renderSync();
+    try {
+      const res = await fetch(state.scriptUrl + "?action=spec&semester=" + encodeURIComponent(state.current) + "&t=" + Date.now());
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : (data && Array.isArray(data.records) ? data.records : null);
+      if (!list) throw new Error("bad response");
+      state.data[state.current] = list.filter((r) => r && r.name).map((r) => ({
+        id: r.id || uid(), date: String(r.date || todayStr()).slice(0, 10),
+        event: String(r.event || ""), category: CATEGORIES.includes(r.category) ? r.category : "기타",
+        name: String(r.name), group: String(r.group || "")
+      }));
+      saveLocal();
+      syncText = "🟢 시트에서 불러왔습니다 · " + records().length + "건";
+      showToast("시트 기록을 불러왔습니다");
+      renderManage();
+    } catch (e) {
+      syncText = "🟡 시트 불러오기 실패 · 기기 기록 유지 중";
+      showToast("시트에서 불러오지 못했습니다. 기기 기록은 그대로입니다");
+    }
+    renderSync();
+  });
+
+  // ---------- 시작 ----------
+  renderSemesters();
+  saveLocal();
+  showView("entry");
+  loadRoster();
+})();

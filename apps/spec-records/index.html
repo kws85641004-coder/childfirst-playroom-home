@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>스펙쌓기 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <header class="top-bar">
+        <div class="brand-title">⭐ 스펙쌓기</div>
+        <div class="top-right">
+          <select class="semester-select" id="semesterSelect"></select>
+          <button type="button" class="ctrl-btn" id="newSemesterBtn">+ 새 학기</button>
+          <button type="button" class="ctrl-btn" id="manageBtn">🔒 관리</button>
+          <button type="button" class="ctrl-btn" id="exitBtn">✕ 나가기</button>
+        </div>
+      </header>
+
+      <!-- 진입 -->
+      <section class="view" id="entryView">
+        <div class="entry-grid">
+          <button type="button" class="entry-card gold" id="goRankBtn">
+            <span class="entry-icon">🏆</span>
+            <span class="entry-name">순위표</span>
+            <span class="entry-sub" id="entryRankSub">스티커 개수 순위</span>
+          </button>
+          <button type="button" class="entry-card" id="goDetailBtn">
+            <span class="entry-icon">📋</span>
+            <span class="entry-name">상세 기록표</span>
+            <span class="entry-sub" id="entryDetailSub">학생별 스티커 카드</span>
+          </button>
+        </div>
+        <div class="sync-line" id="entrySyncLine">연동 상태 확인 중…</div>
+      </section>
+
+      <!-- 순위표 -->
+      <section class="view" id="rankView" style="display:none">
+        <div class="filter-bar">
+          <button type="button" class="ctrl-btn" data-back>← 처음으로</button>
+          <div class="filter-group" id="minFilter"></div>
+          <div class="filter-label" id="rankSummary"></div>
+        </div>
+        <div class="rank-panel">
+          <div class="rank-head"><span class="col-rank">순위</span><span class="col-name">이름</span><span class="col-group">부</span><span class="col-value">스티커</span></div>
+          <div class="rank-list" id="rankList"></div>
+        </div>
+      </section>
+
+      <!-- 상세 기록표 -->
+      <section class="view" id="detailView" style="display:none">
+        <div class="filter-bar">
+          <button type="button" class="ctrl-btn" data-back>← 처음으로</button>
+          <div class="filter-group" id="categoryFilter"></div>
+          <input type="text" class="search-input" id="detailSearch" placeholder="이름·내용·날짜 검색" />
+        </div>
+        <div class="card-grid" id="cardGrid"></div>
+      </section>
+
+      <!-- 관리 -->
+      <section class="view" id="manageView" style="display:none">
+        <div class="manage-layout">
+          <div class="panel-card">
+            <div class="panel-title">스티커 일괄 등록</div>
+            <div class="form-grid">
+              <label class="form-field"><span>날짜</span><input type="date" class="field-input" id="regDate" /></label>
+              <label class="form-field"><span>분류</span>
+                <select class="field-input" id="regCategory">
+                  <option>행사</option><option>대회</option><option>심사</option><option>체험학습</option><option>기타</option>
+                </select>
+              </label>
+            </div>
+            <label class="form-field"><span>행사명</span><input type="text" class="field-input" id="regEvent" placeholder="예: 줄넘기 대회" /></label>
+            <div class="filter-group" id="groupSelect"></div>
+            <div class="check-tools">
+              <button type="button" class="ctrl-btn" id="checkAllBtn">전체 선택</button>
+              <button type="button" class="ctrl-btn" id="checkNoneBtn">전체 해제</button>
+              <span class="check-count" id="checkCount">0명 선택</span>
+            </div>
+            <div class="student-list" id="studentList"></div>
+            <button type="button" class="ctrl-btn save-btn big-save" id="bulkSaveBtn">선택한 학생에게 스티커 등록</button>
+          </div>
+          <div class="panel-card">
+            <div class="panel-title">기록 관리 <span class="panel-sub" id="manageCount"></span></div>
+            <input type="text" class="field-input" id="manageSearch" placeholder="이름·행사명·날짜 검색 (기록 클릭 시 수정·삭제)" />
+            <div class="record-list" id="recordList"></div>
+            <div class="manage-tools">
+              <button type="button" class="ctrl-btn" id="csvBtn">CSV 내보내기</button>
+              <button type="button" class="ctrl-btn" id="sheetLoadBtn">시트에서 불러오기</button>
+              <button type="button" class="ctrl-btn" id="pinChangeBtn">PIN 변경</button>
+              <button type="button" class="ctrl-btn danger" id="semesterClearBtn">현재 학기 일괄 삭제</button>
+            </div>
+            <label class="form-field"><span>구글 시트 Apps Script 주소 (선택)</span><input type="text" class="field-input small-input" id="scriptUrlInput" placeholder="비워 두면 기기 저장만 사용" /></label>
+            <div class="sync-line" id="manageSyncLine"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PIN -->
+      <div class="modal-backdrop" id="pinModal" style="display:none">
+        <div class="modal-box pin-box">
+          <div class="modal-title" id="pinTitle">🔒 관리 PIN 입력</div>
+          <div class="pin-dots" id="pinDots">○○○○</div>
+          <div class="pin-pad" id="pinPad"></div>
+          <div class="modal-actions"><button type="button" class="ctrl-btn" id="pinCancelBtn">취소</button></div>
+        </div>
+      </div>
+
+      <!-- 기록 수정 -->
+      <div class="modal-backdrop" id="editModal" style="display:none">
+        <div class="modal-box">
+          <div class="modal-title">스티커 기록 수정</div>
+          <label class="form-field"><span>학생</span><input type="text" class="field-input" id="editName" /></label>
+          <div class="form-grid">
+            <label class="form-field"><span>날짜</span><input type="date" class="field-input" id="editDate" /></label>
+            <label class="form-field"><span>분류</span>
+              <select class="field-input" id="editCategory">
+                <option>행사</option><option>대회</option><option>심사</option><option>체험학습</option><option>기타</option>
+              </select>
+            </label>
+          </div>
+          <label class="form-field"><span>행사명</span><input type="text" class="field-input" id="editEvent" /></label>
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn save-btn" id="editSaveBtn">이 기록만 수정</button>
+            <button type="button" class="ctrl-btn" id="editSaveAllBtn">같은 행사 전체 수정</button>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn danger" id="editDeleteBtn">이 기록만 삭제</button>
+            <button type="button" class="ctrl-btn danger" id="editDeleteAllBtn">같은 행사 전체 삭제</button>
+          </div>
+          <div class="modal-actions"><button type="button" class="ctrl-btn" id="editCancelBtn">닫기</button></div>
+        </div>
+      </div>
+
+      <!-- 확인 -->
+      <div class="modal-backdrop" id="confirmModal" style="display:none">
+        <div class="modal-box pin-box">
+          <div class="modal-title" id="confirmTitle">확인</div>
+          <div class="confirm-text" id="confirmText"></div>
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn" id="confirmNoBtn">취소</button>
+            <button type="button" class="ctrl-btn danger" id="confirmYesBtn">확인</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 새 학기 -->
+      <div class="modal-backdrop" id="semesterModal" style="display:none">
+        <div class="modal-box pin-box">
+          <div class="modal-title">새 학기 추가</div>
+          <label class="form-field"><span>학기 이름</span><input type="text" class="field-input" id="semesterNameInput" placeholder="예: 27년 1학기" /></label>
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn" id="semesterCancelBtn">취소</button>
+            <button type="button" class="ctrl-btn save-btn" id="semesterAddBtn">추가</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+  <script src="../../assets/fs-keep.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

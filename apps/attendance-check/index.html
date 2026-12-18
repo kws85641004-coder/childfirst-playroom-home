@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>출석 체크 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+
+      <!-- 1단계 코치 인증 -->
+      <section class="view" id="authView">
+        <header class="top-bar">
+          <div class="brand-title">✅ 출석 체크</div>
+          <button type="button" class="ctrl-btn exit-btn" id="authExitBtn">✕ 나가기</button>
+        </header>
+        <div class="auth-layout">
+          <div class="panel-card">
+            <div class="panel-title">관 선택</div>
+            <div class="hall-grid" id="hallGrid">
+              <button type="button" class="hall-btn selected" data-hall="초등관">초등관<span class="hall-sub connected">연결됨</span></button>
+              <button type="button" class="hall-btn disabled" data-hall="유아관" disabled>유아관<span class="hall-sub">준비 중</span></button>
+              <button type="button" class="hall-btn disabled" data-hall="점프스타" disabled>점프스타<span class="hall-sub">준비 중</span></button>
+              <button type="button" class="hall-btn disabled" data-hall="플러스" disabled>플러스<span class="hall-sub">준비 중</span></button>
+            </div>
+            <div class="auth-note" id="authNote">초등관 출석부를 불러옵니다.</div>
+          </div>
+          <div class="panel-card pin-panel">
+            <div class="panel-title">코치 PIN</div>
+            <div class="pin-dots" id="pinDots">○○○○</div>
+            <div class="pin-pad" id="pinPad"></div>
+            <button type="button" class="ctrl-btn pin-change-btn" id="pinChangeBtn">PIN 변경</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2단계 출석 체크 -->
+      <section class="view" id="checkView" style="display:none">
+        <header class="top-bar">
+          <div class="brand-title">✅ 출석 체크</div>
+          <div class="count-badge" id="countBadge">출석 0/0명</div>
+          <button type="button" class="ctrl-btn exit-btn" id="checkExitBtn">✕ 나가기</button>
+        </header>
+        <div class="control-bar">
+          <div class="slot-group" id="slotGroup"></div>
+          <input type="date" class="date-input" id="dateInput" />
+          <button type="button" class="ctrl-btn" id="reloadBtn">새로고침</button>
+          <button type="button" class="ctrl-btn" id="lockBtn">🔒 잠금</button>
+        </div>
+        <div class="grid-panel">
+          <div class="student-grid" id="studentGrid"></div>
+        </div>
+        <div class="sync-line" id="syncLine">연동 상태 확인 중…</div>
+      </section>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+  <script src="../../assets/fs-keep.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

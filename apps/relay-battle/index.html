@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>릴레이 배틀 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="battleView">
+        <div class="top-row">
+          <div class="title-box">🏃 릴레이 배틀</div>
+          <div class="time-box" id="timeBox">00:00</div>
+          <div class="badge-box" id="badgeBox">목표 30회 · 최소 파워 80</div>
+          <div class="run-actions">
+            <button type="button" class="ctrl-btn exit-btn" id="settingBtn">⚙ 세팅</button>
+            <button type="button" class="ctrl-btn exit-btn" id="exitBtn">✕ 나가기</button>
+          </div>
+        </div>
+
+        <div class="lane blue" id="laneBlue">
+          <div class="lane-head">
+            <span class="lane-name">🔵 청팀 <small>홀수 1·3·5·7·9</small></span>
+            <span class="lane-count" id="countBlue">0 / 30</span>
+          </div>
+          <div class="track">
+            <div class="track-fill" id="fillBlue"></div>
+            <div class="mark" style="left:0%"><span>START</span></div>
+            <div class="mark" style="left:25%"><span>25%</span></div>
+            <div class="mark" style="left:50%"><span>50%</span></div>
+            <div class="mark" style="left:75%"><span>75%</span></div>
+            <div class="mark finish" style="left:100%"><span>🏁 결승선</span></div>
+            <div class="runner" id="runnerBlue">🏃</div>
+          </div>
+          <div class="popup-layer" id="popupBlue"></div>
+        </div>
+
+        <div class="lane red" id="laneRed">
+          <div class="lane-head">
+            <span class="lane-name">🔴 홍팀 <small>짝수 2·4·6·8·10</small></span>
+            <span class="lane-count" id="countRed">0 / 30</span>
+          </div>
+          <div class="track">
+            <div class="track-fill" id="fillRed"></div>
+            <div class="mark" style="left:0%"><span>START</span></div>
+            <div class="mark" style="left:25%"><span>25%</span></div>
+            <div class="mark" style="left:50%"><span>50%</span></div>
+            <div class="mark" style="left:75%"><span>75%</span></div>
+            <div class="mark finish" style="left:100%"><span>🏁 결승선</span></div>
+            <div class="runner" id="runnerRed">🏃</div>
+          </div>
+          <div class="popup-layer" id="popupRed"></div>
+        </div>
+
+        <div class="team-dots" id="teamDots"></div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn blue-btn" id="bluePlusBtn">🔵 청팀 전진 (+1)</button>
+          <button type="button" class="ctrl-btn huge-btn red-btn" id="redPlusBtn">🔴 홍팀 전진 (+1)</button>
+          <button type="button" class="ctrl-btn huge-btn start-main" id="startBtn">🏁 릴레이 출발!</button>
+          <button type="button" class="ctrl-btn huge-btn" id="resetBtn">초기화</button>
+        </div>
+      </section>
+
+      <!-- 세팅 모달 -->
+      <div class="modal-backdrop" id="settingModal" style="display:none;">
+        <div class="modal-box setting-box">
+          <div class="modal-head">
+            <div class="modal-title">⚙ 릴레이 배틀 세팅</div>
+            <div class="server-status" id="serverStatus">서버 연결 중… (무료 서버라 첫 연결은 30초쯤 걸릴 수 있어요)</div>
+            <button type="button" class="ctrl-btn exit-btn" id="settingCloseBtn">닫기</button>
+          </div>
+          <div class="setting-cols">
+            <div class="setting-col">
+              <div class="setting-label">결승선 목표 (회)</div>
+              <div class="option-row" id="goalRow">
+                <button type="button" class="option-btn goal-btn" data-goal="20">20</button>
+                <button type="button" class="option-btn goal-btn" data-goal="30">30</button>
+                <button type="button" class="option-btn goal-btn" data-goal="50">50</button>
+                <button type="button" class="option-btn goal-btn" data-goal="100">100</button>
+                <input type="number" class="field-input inline-input" id="goalInput" min="1" max="999" step="1" placeholder="직접입력" />
+              </div>
+              <div class="setting-label">제한시간</div>
+              <div class="option-row" id="timeRow">
+                <button type="button" class="option-btn time-btn" data-time="0">무제한</button>
+                <button type="button" class="option-btn time-btn" data-time="30">30초</button>
+                <button type="button" class="option-btn time-btn" data-time="60">60초</button>
+                <button type="button" class="option-btn time-btn" data-time="90">90초</button>
+                <input type="number" class="field-input inline-input" id="timeInput" min="5" max="1800" step="5" placeholder="직접입력(초)" />
+              </div>
+              <div class="setting-label">인식 최소 파워 커트라인 <span class="min-power-val" id="minPowerVal">80</span></div>
+              <div class="option-row" id="minPowerRow">
+                <button type="button" class="option-btn min-power-btn" data-power="0">0 (전부 인정)</button>
+                <button type="button" class="option-btn min-power-btn" data-power="80">80</button>
+                <button type="button" class="option-btn min-power-btn" data-power="120">120</button>
+                <button type="button" class="option-btn min-power-btn" data-power="160">160</button>
+              </div>
+              <input type="range" class="power-slider" id="minPowerSlider" min="0" max="300" step="5" value="80" />
+              <div class="guide-left">센서 타격 파워가 커트라인 이상일 때만 전진해요. 미달이면 '파워 부족!' 알림만 나와요.</div>
+              <div class="setting-label">시작 대기 시간 (준비 음성 후)</div>
+              <div class="option-row" id="startDelayRow">
+                <button type="button" class="option-btn start-delay-btn" data-delay="0.5">0.5초</button>
+                <button type="button" class="option-btn start-delay-btn" data-delay="1.0">1.0초</button>
+                <button type="button" class="option-btn start-delay-btn" data-delay="1.5">1.5초</button>
+                <button type="button" class="option-btn start-delay-btn" data-delay="2.0">2.0초</button>
+              </div>
+            </div>
+
+            <div class="setting-col">
+              <div class="qr-row">
+                <canvas id="qrCanvas" width="200" height="200"></canvas>
+                <div class="qr-info">
+                  <div class="setting-label" style="margin-bottom:4px;">통합 QR (폰으로 스캔)</div>
+                  <div class="room-code" id="roomCode">방 코드 ----</div>
+                  <div class="guide-left">폰에서 번호를 골라 입장해요. 홀수=청팀, 짝수=홍팀. 이미 쓰는 번호면 교체 입장됩니다.</div>
+                  <button type="button" class="ctrl-btn danger-btn" id="resetAllBtn">전체 초기화 (전원 해제)</button>
+                </div>
+              </div>
+              <div class="setting-label">슬롯 연결 현황</div>
+              <div class="slot-grid" id="slotGrid"></div>
+              <div class="setting-label">팀별 파워 보정 (기기에서 전송 전에 먼저 적용돼요)</div>
+              <div class="cal-target-row" id="calTargetRow">
+                <button type="button" class="cal-target blue-target" id="calBlueBtn">🔵 청팀</button>
+                <button type="button" class="cal-target red-target" id="calRedBtn">🔴 홍팀</button>
+              </div>
+              <div class="num-grid">
+                <label>민감도<input type="number" class="field-input" id="calSensInput" min="1" max="60" step="1" /></label>
+                <label>파워 배율<input type="number" class="field-input" id="calMultInput" min="0.1" max="5" step="0.1" /></label>
+                <label>쿨다운(ms)<input type="number" class="field-input" id="calCoolInput" min="0" max="3000" step="50" /></label>
+              </div>
+              <div class="option-row">
+                <button type="button" class="option-btn" id="calApplyBtn">보정 적용</button>
+                <button type="button" class="option-btn preset-btn" id="calPresetBtn">저학년 보정 (민감도 8 · 배율 1.4)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 결과 모달 -->
+      <div class="modal-backdrop" id="resultModal" style="display:none;">
+        <div class="modal-box result-box">
+          <div class="result-title" id="resultTitle">🏆 청팀 우승!</div>
+          <div class="result-sub" id="resultSub"></div>
+          <div class="result-score-row">
+            <div class="result-score blue"><div class="result-team">🔵 청팀</div><div class="result-count" id="resultBlue">0</div></div>
+            <div class="result-score red"><div class="result-team">🔴 홍팀</div><div class="result-count" id="resultRed">0</div></div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn" id="resultCloseBtn">닫기</button>
+            <button type="button" class="ctrl-btn save-btn" id="resultAgainBtn">다시 대결</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모바일 센서 뷰 -->
+  <div class="device-view" id="deviceView" style="display:none;">
+    <div id="devicePick">
+      <div class="device-title">🏃 릴레이 배틀</div>
+      <div class="device-sub">내 번호를 골라 주세요<br />홀수 = 🔵 청팀 · 짝수 = 🔴 홍팀</div>
+      <div class="device-msg" id="deviceMsg"></div>
+      <div class="device-team-grid" id="deviceTeamGrid"></div>
+    </div>
+    <div id="devicePlay" style="display:none;">
+      <div class="device-team-big" id="deviceTeamBig">1번</div>
+      <div class="device-team-name" id="deviceTeamName">🔵 청팀</div>
+      <div class="device-status" id="deviceStatus">대기 중… TV에서 출발하면 측정해요</div>
+      <div class="device-stats">
+        <div>내 타격 <b id="deviceHits">0</b>회</div>
+        <div>최고 파워 <b id="deviceBest">0</b></div>
+      </div>
+      <button type="button" class="device-btn" id="motionPermBtn" style="display:none;">📱 움직임 센서 허용하기</button>
+      <button type="button" class="device-btn lock-btn" id="lockBtn">🔒 터치 잠금 (미트 부착용)</button>
+      <div class="device-sub">폰을 미트에 붙이고 힘차게 쳐 주세요!</div>
+    </div>
+    <div class="lock-overlay" id="lockOverlay" style="display:none;">
+      <div class="lock-text">🔒 터치 잠금 중</div>
+      <div class="lock-sub" id="lockSub">해제하려면 2초간 길게 누르세요</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="../../assets/live/qrcode.js"></script>
+  <script src="../../assets/live/live-client.js"></script>
+  <script src="../../assets/start-sequence.js"></script>
+  <script src="app.js"></script>
+  <script src="../../assets/fs-keep.js"></script>
+</body>
+</html>
