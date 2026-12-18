@@ -38,6 +38,8 @@
   let endAt = 0;
   let tickTimer = null;
   let lastBeepSec = null;
+  let hasStarted = false;
+  const startSeq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
 
   function fitStage() {
     const vw = viewportWrap.clientWidth || window.innerWidth;
@@ -182,6 +184,8 @@
   });
 
   document.getElementById("switchBtn").addEventListener("click", () => {
+    if (startSeq) startSeq.cancel();
+    hasStarted = false;
     stopTicking();
     remainingSec = durationSec;
     syncRun();
@@ -189,8 +193,10 @@
   });
 
   startPauseBtn.addEventListener("click", () => {
-    if (running) pause();
-    else start();
+    if (running) { pause(); return; }
+    if (!hasStarted && startSeq) {
+      startSeq.run({ delay: 1.5, onStart: () => { hasStarted = true; start(); } });
+    } else start();
   });
   document.getElementById("runMinus30Btn").addEventListener("click", () => {
     remainingSec = Math.max(0, remainingSec - 30);
@@ -206,12 +212,16 @@
     syncRun();
   });
   document.getElementById("runResetBtn").addEventListener("click", () => {
+    if (startSeq) startSeq.cancel();
+    hasStarted = false;
     stopTicking();
     remainingSec = durationSec;
     lastBeepSec = null;
     syncRun();
   });
   document.getElementById("runExitBtn").addEventListener("click", () => {
+    if (startSeq) startSeq.cancel();
+    hasStarted = false;
     stopTicking();
     syncSetup();
     showView("setup");
@@ -219,7 +229,9 @@
   document.getElementById("againBtn").addEventListener("click", () => {
     remainingSec = durationSec;
     showView("run");
-    start();
+    hasStarted = false;
+    if (startSeq) startSeq.run({ delay: 1.5, onStart: () => { hasStarted = true; start(); } });
+    else start();
   });
   document.getElementById("endExitBtn").addEventListener("click", () => {
     syncSetup();
