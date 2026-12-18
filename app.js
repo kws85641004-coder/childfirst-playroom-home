@@ -21,7 +21,7 @@
     "보고 맞추기", "발차기 콤보", "발차기 카운트", "능력피구", "몸으로 말해요", "제비뽑기", "팀 나누기",
     "주사위", "순서 정하기", "미션 뽑기", "스펙쌓기", "출석 체크", "오늘의 목표", "칭찬 스티커",
     "도장 규칙", "준비 운동", "마무리 스트레칭", "호신술 안내", "겨루기 안내", "공지 보드", "자유 활동",
-    "차량 추적", "와이파이 QR", "서킷", "운동 룰렛", "기본동작", "띠 묶기", "도복 정리", "보스 챌린지", "기록실", "연간 타임라인", "얼굴 출석", "품새 대회"
+    "차량 추적", "와이파이 QR", "서킷", "운동 룰렛", "기본동작", "띠 묶기", "도복 정리", "보스 챌린지", "기록실", "연간 타임라인", "얼굴 출석", "품새 대회", "카운트"
   ];
 
   function buildDefaultState() {
@@ -627,6 +627,10 @@
     }
     if (item.id === "card_default_47" || item.title === "품새 대회") {
       window.location.href = "./apps/poomsae-tournament/index.html";
+      return;
+    }
+    if (item.id === "card_default_48" || item.title === "카운트") {
+      window.location.href = "./apps/count/index.html";
       return;
     }
     if (item.id === "card_default_18" || item.title === "능력피구" || item.title === "능력 피구") {

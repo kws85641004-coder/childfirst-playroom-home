@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>카운트 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="mainView">
+        <div class="run-top">
+          <div class="run-info" id="stageInfo">1/1 종목</div>
+          <div class="gauge-wrap">
+            <div class="gauge-label" id="gaugeLabel">🟢 게이지 충전 중 (0%)</div>
+            <div class="gauge-bar"><div class="gauge-fill" id="gaugeFill"></div></div>
+          </div>
+          <div class="run-info next-info" id="nextInfo">마지막 종목</div>
+          <div class="run-actions">
+            <button type="button" class="ctrl-btn exit-btn" id="settingsBtn">⚙ 세팅</button>
+            <button type="button" class="ctrl-btn exit-btn" id="exitBtn">✕ 나가기</button>
+          </div>
+        </div>
+        <div class="count-area" id="countArea">
+          <div class="exercise-name" id="exerciseName">앞차기</div>
+          <div class="count-number" id="countNumber">0 / 10회</div>
+          <div class="count-guide" id="countGuide">삐! 신호음에 맞춰 힘차게! (2.0초 간격)</div>
+        </div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn start-btn" id="startBtn">시작</button>
+          <button type="button" class="ctrl-btn huge-btn" id="plusBtn">+1 수동</button>
+          <button type="button" class="ctrl-btn huge-btn" id="nextBtn">다음 종목</button>
+          <button type="button" class="ctrl-btn huge-btn" id="resetBtn">처음부터</button>
+        </div>
+      </section>
+
+      <section class="view" id="doneView" style="display: none;">
+        <div class="result-area">
+          <div class="result-title">🎉 완료!</div>
+          <div class="result-score" id="resultScore">총 1종목 · 10회</div>
+          <div class="result-words" id="resultDetail"></div>
+          <div class="result-actions">
+            <button type="button" class="ctrl-btn huge-btn start-btn" id="againBtn">다시 하기</button>
+            <button type="button" class="ctrl-btn huge-btn" id="doneExitBtn">✕ 나가기</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="settingsModal" style="display: none;">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div class="modal-title">⚙ 카운트 세팅</div>
+        <button type="button" class="ctrl-btn" id="settingsCloseBtn">닫기</button>
+      </div>
+      <div class="modal-scroll">
+        <div class="setting-block">
+          <div class="setting-label">루틴 프리셋</div>
+          <div class="preset-row" id="presetRow"></div>
+          <div class="preset-save-row">
+            <input type="text" class="field-input" id="presetNameInput" placeholder="새 프리셋 이름" maxlength="20" />
+            <button type="button" class="ctrl-btn save-btn" id="presetSaveBtn">현재 설정 프리셋 저장</button>
+          </div>
+        </div>
+        <div class="setting-block">
+          <div class="setting-label">신호음 간격</div>
+          <div class="interval-row">
+            <button type="button" class="ctrl-btn interval-btn" id="intervalMinusBtn">-0.5초</button>
+            <div class="interval-value" id="intervalValue">2.0초</div>
+            <button type="button" class="ctrl-btn interval-btn" id="intervalPlusBtn">+0.5초</button>
+            <button type="button" class="ctrl-btn interval-btn test-btn" id="soundTestBtn">🔊 신호음 테스트</button>
+          </div>
+          <div class="option-row" id="intervalQuickRow"></div>
+        </div>
+        <div class="setting-block">
+          <div class="setting-label">종목 전환 휴식</div>
+          <div class="option-row" id="restRow"></div>
+        </div>
+        <div class="setting-block" style="margin-bottom:0;">
+          <div class="setting-label">종목 추가·순서</div>
+          <div class="add-row">
+            <input type="text" class="field-input" id="newNameInput" placeholder="운동명" maxlength="16" />
+            <input type="number" class="field-input count-input" id="newTargetInput" placeholder="목표 횟수" min="1" max="999" value="10" />
+            <button type="button" class="ctrl-btn save-btn" id="addExerciseBtn">+ 추가</button>
+          </div>
+          <div class="chip-row" id="chipRow"></div>
+          <div class="exercise-list" id="exerciseList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
