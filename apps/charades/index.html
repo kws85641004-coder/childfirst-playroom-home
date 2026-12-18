@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>몸으로 말해요 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">몸으로 말해요</div>
+          <div class="top-spacer"></div>
+        </header>
+        <div class="panel">
+          <div class="setting-block">
+            <div class="setting-label">진행 방식</div>
+            <div class="mode-grid">
+              <button type="button" class="mode-btn" id="modeTvBtn">큰 화면 모드<small>TV용 · 버튼으로 조작</small></button>
+              <button type="button" class="mode-btn" id="modePhoneBtn">폰 머리 모드<small>이마에 대고 좌/우 터치</small></button>
+            </div>
+          </div>
+          <div class="setting-block">
+            <div class="setting-label">주제 선택</div>
+            <div class="topic-grid" id="topicGrid"></div>
+            <div class="topic-actions">
+              <button type="button" class="ctrl-btn" id="addTopicBtn">+ 새 주제</button>
+              <button type="button" class="ctrl-btn" id="editTopicBtn">선택 주제 수정</button>
+              <button type="button" class="ctrl-btn" id="resetTopicsBtn">기본값 리셋</button>
+            </div>
+          </div>
+          <div class="setting-block" style="margin-bottom:0;">
+            <div class="setting-label">한 판 시간</div>
+            <div class="option-row" id="timeRow"></div>
+          </div>
+        </div>
+        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+      </section>
+
+      <section class="view" id="waitView" style="display: none;">
+        <div class="run-top">
+          <div class="run-info" id="waitMode">큰 화면 모드</div>
+          <div class="run-info" id="waitTime">00:30</div>
+          <div class="run-actions">
+            <button type="button" class="ctrl-btn exit-btn" id="waitExitBtn">설정으로</button>
+          </div>
+        </div>
+        <div class="wait-area">
+          <div class="topic-badge" id="waitTopic">태권도</div>
+          <div class="wait-title">몸으로 말해요</div>
+          <button type="button" class="start-btn" id="startBtn">시작</button>
+        </div>
+      </section>
+
+      <section class="view" id="playView" style="display: none;">
+        <div class="run-top">
+          <div class="run-info" id="remainInfo">남은 시간 00:30</div>
+          <div class="run-info" id="scoreInfo">정답 0 · 패스 0</div>
+          <div class="topic-badge" id="playTopic" style="font-size:23px;padding:8px 24px;">태권도</div>
+          <div class="run-actions">
+            <button type="button" class="ctrl-btn exit-btn" id="playExitBtn">나가기</button>
+          </div>
+        </div>
+        <div class="word-area" id="wordArea">
+          <div class="present-word" id="presentWord">제시어</div>
+          <div class="word-guide" id="wordGuide">키보드: 스페이스 정답 · X 패스</div>
+          <div class="touch-zones" id="touchZones">
+            <div class="touch-zone" id="passZone"></div>
+            <div class="touch-zone" id="correctZone"></div>
+          </div>
+        </div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn pass-btn" id="passBtn">⏭ 패스</button>
+          <button type="button" class="ctrl-btn huge-btn" id="pauseBtn">일시정지</button>
+          <button type="button" class="ctrl-btn huge-btn correct-btn" id="correctBtn">○ 정답!</button>
+        </div>
+      </section>
+
+      <section class="view" id="resultView" style="display: none;">
+        <div class="result-area">
+          <div class="topic-badge" id="resultTopic">태권도</div>
+          <div class="result-score" id="resultScore">정답 0 · 패스 0</div>
+          <div class="result-words" id="resultWords"></div>
+        </div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn" id="againBtn" style="background:#2563eb;border-color:#3b82f6;color:#fff;">같은 주제로 다시 하기</button>
+          <button type="button" class="ctrl-btn huge-btn" id="resultExitBtn">설정으로</button>
+        </div>
+      </section>
+
+      <div class="modal-overlay" id="topicModal" style="display: none;">
+        <div class="modal-box">
+          <div class="modal-title" id="topicModalTitle">새 주제</div>
+          <input type="text" class="field-input" id="topicNameInput" placeholder="주제 이름" />
+          <textarea class="words-input" id="topicWordsInput" placeholder="단어를 쉼표나 줄바꿈으로 나눠 적어 주세요"></textarea>
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn" id="topicCancelBtn">취소</button>
+            <button type="button" class="ctrl-btn save-btn" id="topicSaveBtn">저장</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

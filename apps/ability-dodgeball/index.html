@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>능력 피구 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">능력 피구</div>
+          <div class="top-spacer"></div>
+        </header>
+        <div class="panel">
+          <div class="setting-row">
+            <div class="setting-label">경기 시간</div>
+            <button type="button" class="ctrl-btn step-btn" id="minusBtn">- 10초</button>
+            <input type="number" class="time-input" id="timeInput" min="10" max="1800" step="10" value="90" />
+            <span class="unit-label">초</span>
+            <button type="button" class="ctrl-btn step-btn" id="plusBtn">+ 10초</button>
+            <div class="preset-row" id="presetRow"></div>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label">숫자 음성</div>
+            <button type="button" class="ctrl-btn toggle-btn" id="voiceBtn">숫자 음성 켜짐</button>
+            <span class="unit-label" style="font-size:20px;">종료 10초~1초를 음성으로 읽어줘요</span>
+          </div>
+          <button type="button" class="ctrl-btn wide-edit-btn" id="editBtn">능력 편집</button>
+        </div>
+        <button type="button" class="switch-btn" id="startPickBtn">피구 시작 →</button>
+      </section>
+
+      <section class="view" id="editorView" style="display: none;">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="editorBackBtn">← 설정으로</button>
+          <div class="brand-title">능력 편집</div>
+          <div class="top-spacer"></div>
+        </header>
+        <div class="editor-layout">
+          <div style="display:flex;flex-direction:column;gap:11px;min-height:0;">
+            <div class="power-list" id="powerList"></div>
+            <button type="button" class="ctrl-btn" id="addPowerBtn" style="height:66px;font-size:23px;border-radius:14px;">+ 새 능력 추가</button>
+          </div>
+          <div class="editor-form">
+            <div>
+              <div class="field-label">능력 이름</div>
+              <input type="text" class="field-input" id="powerName" />
+            </div>
+            <div>
+              <div class="field-label">설명 (1줄)</div>
+              <input type="text" class="field-input" id="powerDesc" />
+            </div>
+            <div>
+              <div class="field-label">적용 범위</div>
+              <div class="option-row" id="scopeRow"></div>
+            </div>
+            <div>
+              <div class="field-label">지속시간</div>
+              <div class="option-row" id="durationRow"></div>
+            </div>
+            <div>
+              <div class="field-label">등급</div>
+              <div class="option-row" id="tierRow"></div>
+            </div>
+            <div>
+              <div class="field-label">즉시 승리 조건 (없으면 비워 두세요)</div>
+              <input type="text" class="field-input" id="powerWin" placeholder="예: 공을 잡으면 즉시 승리" />
+            </div>
+            <div class="editor-actions">
+              <button type="button" class="ctrl-btn" id="restoreBtn">기본 목록 복원</button>
+              <button type="button" class="ctrl-btn save-btn" id="saveBtn">저장</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="pickView" style="display: none;">
+        <div class="run-top">
+          <div class="pick-title">능력 카드 고르기 · 카드를 뒤집어 확인하고 원하는 카드를 한 번 더 눌러 골라요</div>
+          <div class="run-actions">
+            <button type="button" class="ctrl-btn exit-btn" id="pickExitBtn">설정으로</button>
+          </div>
+        </div>
+        <div class="card-grid" id="cardGrid"></div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn" id="pickVoiceBtn">숫자 음성 켜짐</button>
+          <button type="button" class="ctrl-btn huge-btn" id="redrawBtn">3가지 다시 뽑기</button>
+          <button type="button" class="ctrl-btn huge-btn primary" id="battleStartBtn" disabled>경기 시작</button>
+        </div>
+      </section>
+
+      <section class="view" id="battleView" style="display: none;">
+        <div class="run-top">
+          <div class="battle-title">능력 피구 배틀!</div>
+          <div class="run-actions">
+            <button type="button" class="ctrl-btn exit-btn" id="battleExitBtn">× 나가기</button>
+          </div>
+        </div>
+        <div class="battle-timer" id="battleTimer">01:30</div>
+        <div class="ability-box">
+          <div class="ability-badge">✨ 이번 판 특수 능력 ✨</div>
+          <div class="ability-name" id="abilityName">능력</div>
+          <div class="ability-desc" id="abilityDesc">설명</div>
+        </div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn" id="pauseBtn">일시정지</button>
+          <button type="button" class="ctrl-btn huge-btn" id="resetTimeBtn">시간 초기화</button>
+          <button type="button" class="ctrl-btn huge-btn" id="nextRoundBtn">다음 판 (카드 뽑기)</button>
+          <button type="button" class="ctrl-btn huge-btn" id="battleVoiceBtn">숫자 음성 켜짐</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

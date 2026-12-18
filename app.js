@@ -595,6 +595,14 @@
       window.location.href = "./apps/fold-dobok/index.html";
       return;
     }
+    if (item.id === "card_default_18" || item.title === "능력피구" || item.title === "능력 피구") {
+      window.location.href = "./apps/ability-dodgeball/index.html";
+      return;
+    }
+    if (item.id === "card_default_19" || item.title === "몸으로 말해요") {
+      window.location.href = "./apps/charades/index.html";
+      return;
+    }
     showToast(`"${item.title}" 선택됨`);
   }
 
