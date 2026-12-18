@@ -8,5 +8,8 @@
   }
   document.addEventListener("pointerdown",function(){ tryEnter(); },{capture:true});
   document.addEventListener("keydown",function(){ tryEnter(); },{capture:true});
+  if (window.top !== window.self && !/\/apps\//.test(location.pathname)) {
+    try { window.parent.postMessage("ifirst-close-app", "*"); } catch (e) {}
+  }
   window.__fsKeep={setWanted:function(v){try{localStorage.setItem(KEY,v?"1":"0");}catch(e){}},tryEnter:tryEnter};
 })();

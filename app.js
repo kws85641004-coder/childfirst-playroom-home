@@ -510,135 +510,153 @@
 
 
   // 카드 실행 / 폴더 묶기
+
+  function openApp(url) {
+    var overlay = document.getElementById("appOverlay");
+    var frame = document.getElementById("appFrame");
+    if (!overlay || !frame) { window.location.href = url; return; }
+    frame.src = url;
+    overlay.classList.add("open");
+  }
+  function closeApp() {
+    var overlay = document.getElementById("appOverlay");
+    var frame = document.getElementById("appFrame");
+    if (overlay) overlay.classList.remove("open");
+    if (frame) frame.src = "about:blank";
+  }
+  window.addEventListener("message", function (e) {
+    if (e.data === "ifirst-close-app") closeApp();
+  });
+
   function launchCard(item) {
     playClickTone();
     if (item.id === "card_default_1" || item.title === "수업 타이머") {
-      window.location.href = "./apps/class-timer/index.html";
+      openApp("./apps/class-timer/index.html");
       return;
     }
     if (item.id === "card_default_2" || item.title === "스톱워치") {
-      window.location.href = "./apps/stopwatch/index.html";
+      openApp("./apps/stopwatch/index.html");
       return;
     }
     if (item.id === "card_default_22" || item.title === "주사위") {
-      window.location.href = "./apps/dice/index.html";
+      openApp("./apps/dice/index.html");
       return;
     }
     if (item.id === "card_default_20" || item.id === "card_default_21" ||
         item.title === "추첨·조편성" || item.title === "제비뽑기" || item.title === "팀 나누기") {
-      window.location.href = "./apps/draw-team/index.html";
+      openApp("./apps/draw-team/index.html");
       return;
     }
     if (item.id === "card_default_5" || item.title === "반응 도전") {
-      window.location.href = "./apps/reaction/index.html";
+      openApp("./apps/reaction/index.html");
       return;
     }
     if (item.id === "card_default_4" || item.title === "폭탄 게임") {
-      window.location.href = "./apps/bomb/index.html";
+      openApp("./apps/bomb/index.html");
       return;
     }
     if (item.id === "card_default_3" || item.title === "인터벌 타이머" || item.title === "인터벌") {
-      window.location.href = "./apps/interval/index.html";
+      openApp("./apps/interval/index.html");
       return;
     }
     if (item.id === "card_default_6" || item.title === "셔틀런") {
-      window.location.href = "./apps/shuttle-run/index.html";
+      openApp("./apps/shuttle-run/index.html");
       return;
     }
     if (item.id === "card_default_36" || item.title === "차량 추적") {
-      window.location.href = "./apps/vehicle-tracker/index.html";
+      openApp("./apps/vehicle-tracker/index.html");
       return;
     }
     if (item.id === "card_default_37" || item.title === "와이파이 QR") {
-      window.location.href = "./apps/wifi-qr/index.html";
+      openApp("./apps/wifi-qr/index.html");
       return;
     }
     if (item.id === "card_default_38" || item.title === "서킷") {
-      window.location.href = "./apps/circuit/index.html";
+      openApp("./apps/circuit/index.html");
       return;
     }
     if (item.id === "card_default_7" || item.title === "줄넘기 왕중왕전" || item.title === "왕중왕전") {
-      window.location.href = "./apps/king-of-kings/index.html";
+      openApp("./apps/king-of-kings/index.html");
       return;
     }
     if (item.id === "card_default_39" || item.title === "운동 룰렛") {
-      window.location.href = "./apps/roulette/index.html";
+      openApp("./apps/roulette/index.html");
       return;
     }
     if (item.id === "card_default_40" || item.title === "기본동작") {
-      window.location.href = "./apps/basic-motions/index.html";
+      openApp("./apps/basic-motions/index.html");
       return;
     }
     if (item.id === "card_default_11" || item.title === "품새 배우기") {
-      window.location.href = "./apps/poomsae-learn/index.html";
+      openApp("./apps/poomsae-learn/index.html");
       return;
     }
     if (item.id === "card_default_13" || item.title === "품새 퀴즈") {
-      window.location.href = "./apps/poomsae-quiz/index.html";
+      openApp("./apps/poomsae-quiz/index.html");
       return;
     }
     if (item.id === "card_default_14" || item.title === "듣고 맞추기") {
-      window.location.href = "./apps/poomsae-listen/index.html";
+      openApp("./apps/poomsae-listen/index.html");
       return;
     }
     if (item.id === "card_default_15" || item.title === "보고 맞추기") {
-      window.location.href = "./apps/poomsae-look/index.html";
+      openApp("./apps/poomsae-look/index.html");
       return;
     }
     if (item.id === "card_default_12" || item.title === "유급자 필수동작" || item.title === "유급자 필수") {
-      window.location.href = "./apps/required-motions/index.html";
+      openApp("./apps/required-motions/index.html");
       return;
     }
     if (item.id === "card_default_41" || item.title === "띠 묶기") {
-      window.location.href = "./apps/tie-belt/index.html";
+      openApp("./apps/tie-belt/index.html");
       return;
     }
     if (item.id === "card_default_42" || item.title === "도복 정리") {
-      window.location.href = "./apps/fold-dobok/index.html";
+      openApp("./apps/fold-dobok/index.html");
       return;
     }
     if (item.id === "card_default_9" || item.title === "타격 챌린지") {
-      window.location.href = "./apps/strike-challenge/index.html";
+      openApp("./apps/strike-challenge/index.html");
       return;
     }
     if (item.id === "card_default_10" || item.title === "심판 전광판") {
-      window.location.href = "./apps/referee-board/index.html";
+      openApp("./apps/referee-board/index.html");
       return;
     }
     if (item.id === "card_default_16" || item.title === "발차기 콤보") {
-      window.location.href = "./apps/kick-combo/index.html";
+      openApp("./apps/kick-combo/index.html");
       return;
     }
     if (item.id === "card_default_43" || item.title === "보스 챌린지") {
-      window.location.href = "./apps/boss-challenge/index.html";
+      openApp("./apps/boss-challenge/index.html");
       return;
     }
     if (item.id === "card_default_44" || item.title === "기록실") {
-      window.location.href = "./apps/record-room/index.html";
+      openApp("./apps/record-room/index.html");
       return;
     }
     if (item.id === "card_default_45" || item.title === "연간 타임라인") {
-      window.location.href = "./apps/annual-timeline/index.html";
+      openApp("./apps/annual-timeline/index.html");
       return;
     }
     if (item.id === "card_default_46" || item.title === "얼굴 출석") {
-      window.location.href = "./apps/face-attendance/index.html";
+      openApp("./apps/face-attendance/index.html");
       return;
     }
     if (item.id === "card_default_47" || item.title === "품새 대회") {
-      window.location.href = "./apps/poomsae-tournament/index.html";
+      openApp("./apps/poomsae-tournament/index.html");
       return;
     }
     if (item.id === "card_default_48" || item.title === "카운트") {
-      window.location.href = "./apps/count/index.html";
+      openApp("./apps/count/index.html");
       return;
     }
     if (item.id === "card_default_18" || item.title === "능력피구" || item.title === "능력 피구") {
-      window.location.href = "./apps/ability-dodgeball/index.html";
+      openApp("./apps/ability-dodgeball/index.html");
       return;
     }
     if (item.id === "card_default_19" || item.title === "몸으로 말해요") {
-      window.location.href = "./apps/charades/index.html";
+      openApp("./apps/charades/index.html");
       return;
     }
     showToast(`"${item.title}" 선택됨`);
