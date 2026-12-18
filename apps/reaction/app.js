@@ -18,13 +18,13 @@
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
 
   let durationSec = 60, speed = "normal", voiceReady = false, actions = [...DEFAULT_ACTIONS];
-  let startDelay = 1.0;
+  let startDelay = 1.5;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (s.durationSec >= 10 && s.durationSec <= 600) durationSec = s.durationSec;
     if (SPEEDS[s.speed]) speed = s.speed;
     voiceReady = Boolean(s.voiceReady);
-    if ([0.5, 1, 1.5, 2].includes(s.startDelay)) startDelay = s.startDelay;
+    if ([1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
     if (Array.isArray(s.actions) && s.actions.length) actions = s.actions.map(String).filter(Boolean);
   } catch (e) {}
 

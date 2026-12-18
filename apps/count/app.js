@@ -64,7 +64,7 @@
   let exercises = JSON.parse(JSON.stringify(BUILTIN_PRESETS[0].exercises));
   let intervalSec = 2.0;
   let restSec = 3;
-  let startDelay = 1.0;
+  let startDelay = 1.5;
   let userPresets = [];
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
@@ -74,7 +74,7 @@
     }
     if (Number(s.intervalSec) >= 0.5 && Number(s.intervalSec) <= 10) intervalSec = Math.round(Number(s.intervalSec) * 2) / 2;
     if ([0, 3, 5, 10].includes(s.restSec)) restSec = s.restSec;
-    if ([0.5, 1, 1.5, 2].includes(s.startDelay)) startDelay = s.startDelay;
+    if ([1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
     if (Array.isArray(s.userPresets)) userPresets = s.userPresets.filter((p) => p && p.name && Array.isArray(p.exercises) && p.exercises.length);
   } catch (e) {}
   function save() {
@@ -313,7 +313,7 @@
     // 시작 대기 시간
     const delayRow = $("startDelayRow");
     delayRow.innerHTML = "";
-    [0.5, 1, 1.5, 2].forEach((v) => {
+    [1, 1.5, 2, 2.5].forEach((v) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "option-btn" + (startDelay === v ? " selected" : "");

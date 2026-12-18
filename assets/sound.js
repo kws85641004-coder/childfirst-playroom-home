@@ -28,8 +28,29 @@
     }
     if (ctx.state === "suspended") ctx.resume();
     master.gain.value = volume();
+    startKeepAlive();
     return ctx;
   }
+  var keepAliveOsc = null, keepAliveGain = null;
+  function startKeepAlive() {
+    if (!ctx || keepAliveOsc || document.visibilityState !== "visible") return;
+    try {
+      keepAliveOsc = ctx.createOscillator();
+      keepAliveGain = ctx.createGain();
+      keepAliveOsc.type = "sine";
+      keepAliveOsc.frequency.value = 22;
+      keepAliveGain.gain.value = 0.012;
+      keepAliveOsc.connect(keepAliveGain).connect(ctx.destination);
+      keepAliveOsc.start();
+    } catch (e) { keepAliveOsc = null; }
+  }
+  function stopKeepAlive() {
+    if (keepAliveOsc) { try { keepAliveOsc.stop(); } catch (e) {} keepAliveOsc = null; }
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") { if (ctx) startKeepAlive(); }
+    else stopKeepAlive();
+  });
   function tone(freq, durMs, delayMs, vol, type) {
     var ac = ensure();
     if (!ac) return;
@@ -81,9 +102,9 @@
           src.onended = finish;
           // 블루투스(뮤직 쉐어) 스피커 깨우기: gain 0.001 미세 신호를 350ms 흘린 뒤 음성 시작.
           // 대기 시간은 음성 onended 시점부터 세므로 finish는 onended가 기준이다.
-          tone(90, 350, 0, 0.001, "sine");
-          src.start(ac.currentTime + 0.35);
-          setTimeout(finish, (audio.duration + 0.65) * 1000);
+          tone(90, 600, 0, 0.001, "sine");
+          src.start(ac.currentTime + 0.6);
+          setTimeout(finish, (audio.duration + 0.9) * 1000);
         }, finish);
       } catch (e) { finish(); }
       setTimeout(finish, 3000);

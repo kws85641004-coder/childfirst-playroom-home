@@ -280,7 +280,7 @@
 
   // ---- 상태 ----
   const settings = {
-    roundSec: 90, voiceCount: false, courtCount: 10, allowRefTimer: false, startDelay: 1.0,
+    roundSec: 90, voiceCount: false, courtCount: 10, allowRefTimer: false, startDelay: 1.5,
     blueName: "청", redName: "홍", judgeCount: 1, rounds: 1,
     scoreRule: "", penaltyRule: ""
   };
@@ -297,7 +297,7 @@
   } catch (e) {}
   settings.roundSec = Math.min(3600, Math.max(10, settings.roundSec | 0 || 90));
   settings.courtCount = Math.min(10, Math.max(1, settings.courtCount | 0 || 10));
-  if ([0.5, 1.0, 1.5, 2.0].indexOf(Number(settings.startDelay)) < 0) settings.startDelay = 1.0;
+  if ([1.0, 1.5, 2.0, 2.5].indexOf(Number(settings.startDelay)) < 0) settings.startDelay = 1.5;
   else settings.startDelay = Number(settings.startDelay);
 
   let phase = "idle"; // idle | running | paused | finished

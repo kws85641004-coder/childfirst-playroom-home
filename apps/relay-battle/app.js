@@ -55,7 +55,7 @@
   const KEY = "ifirst_relay_battle_v1";
   const teamOf = (slot) => (slot % 2 === 1 ? "blue" : "red");
   const settings = {
-    goal: 30, timeLimit: 0, minPower: 80, startDelay: 1.0,
+    goal: 30, timeLimit: 0, minPower: 80, startDelay: 1.5,
     calibrations: { blue: { ...DEFAULT_CAL }, red: { ...DEFAULT_CAL } }
   };
   try {
@@ -63,7 +63,7 @@
     if (s.goal > 0) settings.goal = Math.round(s.goal);
     if (Number.isFinite(s.timeLimit) && s.timeLimit >= 0) settings.timeLimit = Math.round(s.timeLimit);
     if (Number.isFinite(s.minPower)) settings.minPower = Math.min(300, Math.max(0, Math.round(s.minPower)));
-    if ([0.5, 1.0, 1.5, 2.0].includes(Number(s.startDelay))) settings.startDelay = Number(s.startDelay);
+    if ([1.0, 1.5, 2.0, 2.5].includes(Number(s.startDelay))) settings.startDelay = Number(s.startDelay);
     if (s.calibrations) ["blue", "red"].forEach((team) => {
       const c = s.calibrations[team];
       if (c) settings.calibrations[team] = {

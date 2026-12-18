@@ -58,7 +58,7 @@
     pool: POOMSAE_POOL.slice(0, 8),
     participants: "",
     startSeqOn: false, // 시작 시퀀스(준비 음성) 기본 꺼짐
-    startDelay: 1.0
+    startDelay: 1.5
   };
   let rounds = [];            // rounds[r] = [match,...]
   let selected = null;        // {r, i}
@@ -73,7 +73,7 @@
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (saved.settings) settings = Object.assign(settings, saved.settings);
-    if (![0.5, 1, 1.5, 2].includes(settings.startDelay)) settings.startDelay = 1.0;
+    if (![1, 1.5, 2, 2.5].includes(settings.startDelay)) settings.startDelay = 1.5;
     settings.startSeqOn = Boolean(settings.startSeqOn);
     if (Array.isArray(saved.rounds)) rounds = saved.rounds;
   } catch (e) {}

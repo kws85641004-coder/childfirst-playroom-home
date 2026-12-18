@@ -63,7 +63,7 @@
   const KEY = "ifirst_boss_challenge_v1";
   const settings = {
     bossIdx: 0, maxHp: 3000, timeSec: 120, mode: "normal",
-    cutline: 120, crit1: 150, crit2: 200, teamCount: 4, startDelay: 1.0, calibrations: {}
+    cutline: 120, crit1: 150, crit2: 200, teamCount: 4, startDelay: 1.5, calibrations: {}
   };
   for (let i = 1; i <= 10; i++) settings.calibrations[i] = { ...DEFAULT_CAL };
   try {
@@ -76,7 +76,7 @@
     if (s.crit1 > 0) settings.crit1 = s.crit1;
     if (s.crit2 > 0) settings.crit2 = s.crit2;
     if (s.teamCount >= 1 && s.teamCount <= 10) settings.teamCount = s.teamCount;
-    if ([0.5, 1.0, 1.5, 2.0].includes(Number(s.startDelay))) settings.startDelay = Number(s.startDelay);
+    if ([1.0, 1.5, 2.0, 2.5].includes(Number(s.startDelay))) settings.startDelay = Number(s.startDelay);
     if (s.calibrations) for (let i = 1; i <= 10; i++) {
       const c = s.calibrations[i];
       if (c) settings.calibrations[i] = {

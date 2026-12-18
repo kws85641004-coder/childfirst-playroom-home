@@ -84,7 +84,7 @@
       if (running) return false;
       running = true;
       var gen = ++generation;
-      var delay = Math.min(2.0, Math.max(0.5, Number(runOpts.delay) || 1.0));
+      var delay = Math.min(2.5, Math.max(1.0, Number(runOpts.delay) || 1.5));
       var onStart = typeof runOpts.onStart === "function" ? runOpts.onStart : function () {};
       var onPhase = typeof runOpts.onPhase === "function" ? runOpts.onPhase : function () {};
       var alive = function () { return running && gen === generation; };

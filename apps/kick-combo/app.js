@@ -94,7 +94,7 @@
   let signalDelay = 1; // 0 = 끄기(딜레이 없이 바로)
   let noRepeat = true;
   let startSeqOn = false; // 시작 시퀀스(준비 음성) 기본 꺼짐
-  let startDelay = 1.0;
+  let startDelay = 1.5;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (Array.isArray(s.kicks) && s.kicks.length) kicks = s.kicks.filter((k) => typeof k === "string" && k.trim());
@@ -103,7 +103,7 @@
     if ([0, 0.5, 1, 1.5, 2].includes(s.signalDelay)) signalDelay = s.signalDelay;
     if (typeof s.noRepeat === "boolean") noRepeat = s.noRepeat;
     if (typeof s.startSeqOn === "boolean") startSeqOn = s.startSeqOn;
-    if ([0.5, 1, 1.5, 2].includes(s.startDelay)) startDelay = s.startDelay;
+    if ([1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
   } catch (e) {}
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify({ kicks, autoSec, signalDelay, noRepeat, startSeqOn, startDelay })); } catch (e) {}

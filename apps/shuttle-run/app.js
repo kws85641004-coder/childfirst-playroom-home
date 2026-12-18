@@ -16,7 +16,7 @@
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
 
-  let distance = 10, speedFactor = 1, startLevel = 1, goal = 0, countMode = "oneway", startDelay = 1.0;
+  let distance = 10, speedFactor = 1, startLevel = 1, goal = 0, countMode = "oneway", startDelay = 1.5;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if ([5, 8, 10, 15, 20].includes(s.distance)) distance = s.distance;
@@ -24,7 +24,7 @@
     if (s.startLevel >= 1 && s.startLevel <= 21) startLevel = s.startLevel;
     if ([0, 20, 30, 50, 100].includes(s.goal)) goal = s.goal;
     if (s.countMode === "roundtrip") countMode = "roundtrip";
-    if ([0.5, 1, 1.5, 2].includes(s.startDelay)) startDelay = s.startDelay;
+    if ([1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
   } catch (e) {}
 
   const $ = (id) => document.getElementById(id);

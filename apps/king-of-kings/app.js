@@ -14,7 +14,7 @@
   let intervalSec = 20, randomOrder = false;
   let actions = [...DEFAULT_ACTIONS];
   let voiceTime = true, voiceAction = true, previewNext = false;
-  let startDelay = 1.0;
+  let startDelay = 1.5;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if ([15, 20, 30, 45, 60].includes(s.intervalSec)) intervalSec = s.intervalSec;
@@ -25,7 +25,7 @@
     voiceTime = s.voiceTime !== false;
     voiceAction = s.voiceAction !== false;
     previewNext = Boolean(s.previewNext);
-    if ([0.5, 1, 1.5, 2].includes(s.startDelay)) startDelay = s.startDelay;
+    if ([1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
   } catch (e) {}
 
   const $ = (id) => document.getElementById(id);
