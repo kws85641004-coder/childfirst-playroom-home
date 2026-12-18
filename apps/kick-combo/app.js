@@ -97,9 +97,9 @@
   }
   function fitNames() {
     nameEls.forEach((el) => {
-      let size = 110;
+      let size = 170;
       el.style.fontSize = size + "px";
-      while (el.scrollWidth > 900 && size > 44) {
+      while (el.scrollWidth > 980 && size > 44) {
         size -= 6;
         el.style.fontSize = size + "px";
       }
