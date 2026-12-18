@@ -71,7 +71,10 @@
   window.FxSound = {
     tone: tone,
     /* 시작 신호음: 2.4kHz 더블 펄스 */
-    whistle: function () { tone(2400, 140, 0, 0.34); tone(2400, 240, 180, 0.34); },
+    /* 출발음: 높은 부저 (1100Hz + 배음, 0.6초) */
+    whistle: function () {
+      tone(1100, 600, 0, 0.30); tone(2200, 600, 0, 0.11); tone(3300, 600, 0, 0.05);
+    },
     /* 카운트 부저 */
     countBeep: function () { tone(2200, 170, 0, 0.32); },
     countBeepTen: function () { tone(2800, 150, 0, 0.34); tone(2800, 230, 190, 0.34); },
