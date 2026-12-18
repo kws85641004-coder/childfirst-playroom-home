@@ -21,8 +21,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .wait-guide{font-size:25px;font-weight:800;color:var(--text-sub)}
 .start-btn{height:110px;min-width:480px;border:none;border-radius:20px;background:#ffd166;color:#1f2937;font-size:44px;font-weight:900;cursor:pointer;font-family:inherit}
 .kick-wrap{display:grid;grid-template-rows:repeat(3,minmax(0,1fr));gap:12px;width:1180px;max-width:100%;height:100%}.kick-row{display:flex;align-items:center;justify-content:center;gap:22px;background:#0c1522;border:1.5px solid rgba(110,190,160,.35);border-radius:16px;padding:10px 34px;min-height:0;box-shadow:none}
-.kick-num{flex:0 0 auto;width:72px;height:96px;display:flex;align-items:center;justify-content:center;background:#2ea06c;color:#0a1018;font-size:54px;font-weight:900;border-radius:14px;box-shadow:none}
-.kick-name{flex:1;font-size:110px;text-align:left;font-weight:900;color:#e2cf72;line-height:1.05;text-align:center;white-space:nowrap;text-shadow:none}
+.kick-num{flex:0 0 auto;width:88px;height:120px;display:flex;align-items:center;justify-content:center;background:#2ea06c;color:#0a1018;font-size:54px;font-weight:900;border-radius:14px;box-shadow:none}
+.kick-name{flex:1;font-size:150px;text-align:left;font-weight:900;color:#e2cf72;line-height:1.05;text-align:center;white-space:nowrap;text-shadow:none}
 .kick-wrap.pop{animation:kickPop .32s ease}
 @keyframes kickPop{0%{transform:scale(.82);opacity:.4}100%{transform:scale(1);opacity:1}}
 .kick-guide{font-size:25px;font-weight:800;color:var(--text-sub)}
