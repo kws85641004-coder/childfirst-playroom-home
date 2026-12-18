@@ -88,3 +88,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .ability-badge{font-size:25px;font-weight:900;color:#fda4af}
 .ability-name{font-size:96px;font-weight:900;color:var(--accent-gold);line-height:1.1;white-space:nowrap}
 .ability-desc{font-size:36px;font-weight:800;color:var(--text-main)}
+
+/* 능력카드 어절 줄바꿈 */
+.power-card,.power-card *,.ability-card,.ability-card *{word-break:keep-all;overflow-wrap:break-word;text-wrap:balance}
