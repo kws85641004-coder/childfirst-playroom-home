@@ -77,75 +77,13 @@
   function playExplosion() {
     if (!soundOn || volume <= 0) return;
     try {
-      const ctx = audioCtx();
-      if (!ctx) return;
-      const level = volume / 100; // 100% = 이전 500% 기본 음량
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -12;
-      comp.ratio.value = 12;
-      comp.connect(ctx.destination);
-
-      const dur = 1.25;
-      const buffer = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < data.length; i++) {
-        const t = i / data.length;
-        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 1.7);
+      if (window.BombSoundDataUri) {
+        const a = new Audio(window.BombSoundDataUri);
+        a.volume = Math.min(1, volume / 100);
+        a.play().catch(function () {});
+        return;
       }
-      const noise = ctx.createBufferSource();
-      noise.buffer = buffer;
-      const filter = ctx.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.setValueAtTime(3200, ctx.currentTime);
-      filter.frequency.exponentialRampToValueAtTime(90, ctx.currentTime + dur);
-      const noiseGain = ctx.createGain();
-      noiseGain.gain.setValueAtTime(0.95 * level, ctx.currentTime);
-      noiseGain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
-      noise.connect(filter); filter.connect(noiseGain); noiseGain.connect(comp);
-      noise.start();
-
-      const osc = ctx.createOscillator(), oscGain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(165, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(38, ctx.currentTime + 0.9);
-      oscGain.gain.setValueAtTime(0.9 * level, ctx.currentTime);
-      oscGain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.0);
-      osc.connect(oscGain); oscGain.connect(comp);
-      osc.start(); osc.stop(ctx.currentTime + 1.05);
     } catch (e) {}
-  }
-
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ minSec, maxSec, volume })); } catch (e) {}
-  }
-
-  function syncSetup() {
-    if (document.activeElement !== minInput) minInput.value = minSec;
-    if (document.activeElement !== maxInput) maxInput.value = maxSec;
-    volumeSlider.value = volume;
-    volumeValue.textContent = volume === 100
-      ? "100% (기본 · 이전 500%)"
-      : `${volume}% (이전 ${volume * 5}%)`;
-    runLabel.textContent = `폭탄 게임 · ${minSec}~${maxSec}초 랜덤`;
-    save();
-  }
-
-  function readTimes(changed) {
-    let nextMin = Math.min(600, Math.max(1, Math.round(Number(minInput.value) || 1)));
-    let nextMax = Math.min(600, Math.max(1, Math.round(Number(maxInput.value) || 1)));
-    if (nextMin > nextMax) {
-      if (changed === "min") nextMax = nextMin;
-      else nextMin = nextMax;
-    }
-    minSec = nextMin;
-    maxSec = nextMax;
-    syncSetup();
-  }
-
-  function showView(name) {
-    setupView.style.display = name === "setup" ? "flex" : "none";
-    runView.style.display = name === "run" ? "flex" : "none";
-    boomView.style.display = name === "boom" ? "flex" : "none";
   }
 
   function clearTimers() {
