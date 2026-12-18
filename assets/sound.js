@@ -79,8 +79,11 @@
           g.gain.value = 0.9;
           src.connect(g).connect(master);
           src.onended = finish;
-          src.start();
-          setTimeout(finish, (audio.duration + 0.3) * 1000);
+          // 블루투스(뮤직 쉐어) 스피커 깨우기: gain 0.001 미세 신호를 350ms 흘린 뒤 음성 시작.
+          // 대기 시간은 음성 onended 시점부터 세므로 finish는 onended가 기준이다.
+          tone(90, 350, 0, 0.001, "sine");
+          src.start(ac.currentTime + 0.35);
+          setTimeout(finish, (audio.duration + 0.65) * 1000);
         }, finish);
       } catch (e) { finish(); }
       setTimeout(finish, 3000);
