@@ -88,6 +88,7 @@
     },
     /* 종료 알람 길게: 외부 음악을 눌러 주도록 약 3.5초 반복 */
     longAlarm: function () {
+      if (window.EndSoundDataUri) { this.playDataUri(window.EndSoundDataUri, null, true); return; }
       for (var i = 0; i < 6; i++) {
         tone(i % 2 ? 2800 : 2400, 420, i * 560, 0.4);
       }
