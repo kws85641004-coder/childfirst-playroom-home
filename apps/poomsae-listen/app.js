@@ -186,10 +186,11 @@
     }
     const label = playQueue[playIndex++];
     statusBadge.textContent = `듣는 중… ${playIndex} / ${playQueue.length}`;
-    speak(label, () => {
+    tone(1500, 90, 0, 0.12);
+    setTimeout(() => { if (playing && !paused) speak(label, () => {
       if (!playing) return;
       playTimer = setTimeout(playNext, gapSec * 1000);
-    });
+    }); }, 290);
   }
 
   function startPlayback() {
@@ -206,7 +207,7 @@
     statusBadge.textContent = "준비";
     speak("준비", () => {
       if (!playing) return;
-      playTimer = setTimeout(playNext, 5000);
+      playTimer = setTimeout(playNext, 1000);
     });
   }
 
