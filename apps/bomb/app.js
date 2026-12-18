@@ -111,7 +111,19 @@
     if (navigator.vibrate) navigator.vibrate(220);
   }
 
+  const startSeq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
+  let preparing = false;
   function begin() {
+    if (running || preparing) return;
+    if (remainingMs <= 0 && startSeq) {
+      preparing = true;
+      startBtn.textContent = "준비 중";
+      startSeq.run({ onStart: () => { preparing = false; beginNow(); } });
+      return;
+    }
+    beginNow();
+  }
+  function beginNow() {
     if (running) return;
     if (remainingMs <= 0) {
       remainingMs = (minSec + Math.random() * (maxSec - minSec)) * 1000;
@@ -126,6 +138,8 @@
   }
 
   function pause() {
+    if (startSeq) startSeq.cancel();
+    preparing = false;
     if (!running) return;
     remainingMs = Math.max(0, endAt - Date.now());
     running = false;
@@ -134,6 +148,8 @@
   }
 
   function reset() {
+    if (startSeq) startSeq.cancel();
+    preparing = false;
     running = false;
     remainingMs = 0;
     clearTimers();
