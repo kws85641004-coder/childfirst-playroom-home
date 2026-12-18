@@ -517,6 +517,9 @@
     var overlay = document.getElementById("appOverlay");
     var frame = document.getElementById("appFrame");
     if (!overlay || !frame) { window.location.href = url; return; }
+    var loading = document.getElementById("appLoading");
+    if (loading) loading.style.display = "flex";
+    frame.onload = function () { if (loading) loading.style.display = "none"; };
     frame.src = url;
     overlay.classList.add("open");
   }
