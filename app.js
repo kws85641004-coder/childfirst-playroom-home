@@ -21,7 +21,7 @@
     "보고 맞추기", "발차기 콤보", "발차기 카운트", "능력피구", "몸으로 말해요", "제비뽑기", "팀 나누기",
     "주사위", "순서 정하기", "미션 뽑기", "스펙쌓기", "출석 체크", "오늘의 목표", "칭찬 스티커",
     "도장 규칙", "준비 운동", "마무리 스트레칭", "호신술 안내", "겨루기 안내", "공지 보드", "자유 활동",
-    "차량 추적", "와이파이 QR", "서킷", "운동 룰렛", "기본동작", "띠 묶기", "도복 정리"
+    "차량 추적", "와이파이 QR", "서킷", "운동 룰렛", "기본동작", "띠 묶기", "도복 정리", "보스 챌린지"
   ];
 
   function buildDefaultState() {
@@ -595,6 +595,22 @@
     }
     if (item.id === "card_default_42" || item.title === "도복 정리") {
       window.location.href = "./apps/fold-dobok/index.html";
+      return;
+    }
+    if (item.id === "card_default_9" || item.title === "타격 챌린지") {
+      window.location.href = "./apps/strike-challenge/index.html";
+      return;
+    }
+    if (item.id === "card_default_10" || item.title === "심판 전광판") {
+      window.location.href = "./apps/referee-board/index.html";
+      return;
+    }
+    if (item.id === "card_default_16" || item.title === "발차기 콤보") {
+      window.location.href = "./apps/kick-combo/index.html";
+      return;
+    }
+    if (item.id === "card_default_43" || item.title === "보스 챌린지") {
+      window.location.href = "./apps/boss-challenge/index.html";
       return;
     }
     if (item.id === "card_default_18" || item.title === "능력피구" || item.title === "능력 피구") {

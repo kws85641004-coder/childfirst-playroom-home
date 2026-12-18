@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>심판 전광판 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="boardView">
+        <header class="board-top">
+          <div class="round-label" id="roundLabel">1라운드</div>
+          <div class="timer-wrap">
+            <div class="huge-timer" id="hugeTimer">01:30</div>
+            <button type="button" class="ctrl-btn timer-btn start" id="timerToggleBtn">▶ 시작</button>
+            <button type="button" class="ctrl-btn timer-btn" id="timerResetBtn">초기화</button>
+          </div>
+          <div class="top-actions">
+            <button type="button" class="ctrl-btn top-btn" id="settingsBtn">⚙ 세팅</button>
+            <button type="button" class="ctrl-btn top-btn" id="exitBtn">✕ 나가기</button>
+          </div>
+        </header>
+        <div class="court-grid" id="courtGrid"></div>
+      </section>
+
+      <!-- 세팅 모달 -->
+      <div class="modal-backdrop" id="settingsModal">
+        <div class="modal-box">
+          <div class="modal-head">
+            <div class="modal-title">심판 전광판 세팅</div>
+            <button type="button" class="ctrl-btn modal-close" id="settingsCloseBtn">닫기</button>
+          </div>
+          <div class="tab-row">
+            <button type="button" class="tab-btn selected" data-tab="match">① 경기·타이머</button>
+            <button type="button" class="tab-btn" data-tab="qr">② 심판 QR</button>
+            <button type="button" class="tab-btn" data-tab="rules">③ 선수·규칙</button>
+          </div>
+
+          <div class="tab-pane" id="tabMatch">
+            <div class="setting-block">
+              <div class="setting-label">라운드 시간 (초)</div>
+              <div class="row-line">
+                <button type="button" class="ctrl-btn step-btn" id="roundMinusBtn">−10초</button>
+                <input type="number" class="field-input num-input" id="roundSecInput" min="10" max="3600" step="10" />
+                <button type="button" class="ctrl-btn step-btn" id="roundPlusBtn">+10초</button>
+              </div>
+            </div>
+            <div class="setting-block">
+              <div class="setting-label">사용 경기장 수</div>
+              <div class="option-row" id="courtCountRow"></div>
+            </div>
+            <div class="setting-block">
+              <div class="setting-label">숫자 음성 (종료 10초 전부터 카운트다운)</div>
+              <button type="button" class="ctrl-btn toggle-btn" id="voiceToggleBtn">숫자 음성 꺼짐</button>
+            </div>
+            <button type="button" class="ctrl-btn danger-btn" id="scoreResetBtn">점수 전체 초기화</button>
+          </div>
+
+          <div class="tab-pane" id="tabQr" style="display:none">
+            <div class="qr-layout">
+              <div class="qr-side">
+                <div class="qr-card"><canvas id="qrCanvas" width="300" height="300"></canvas></div>
+                <div class="room-code" id="roomCode">방 코드 ----</div>
+                <div class="server-status" id="serverStatus">서버 연결 중… (무료 서버라 첫 연결은 30초쯤 걸릴 수 있어요)</div>
+              </div>
+              <div class="slot-side">
+                <div class="setting-label">경기장별 심판 연결 현황</div>
+                <div class="slot-list" id="slotList"></div>
+                <button type="button" class="ctrl-btn danger-btn" id="resetAllBtn">전체 재접속 / 초기화 (전원 해제)</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-pane" id="tabRules" style="display:none">
+            <div class="two-col">
+              <div class="setting-block">
+                <div class="setting-label blue-text">청 선수명</div>
+                <input type="text" class="field-input" id="blueNameInput" maxlength="12" />
+              </div>
+              <div class="setting-block">
+                <div class="setting-label red-text">홍 선수명</div>
+                <input type="text" class="field-input" id="redNameInput" maxlength="12" />
+              </div>
+              <div class="setting-block">
+                <div class="setting-label">심판 수 (경기장당)</div>
+                <input type="number" class="field-input" id="judgeCountInput" min="1" max="9" />
+              </div>
+              <div class="setting-block">
+                <div class="setting-label">라운드 수</div>
+                <input type="number" class="field-input" id="roundsInput" min="1" max="9" />
+              </div>
+            </div>
+            <div class="setting-block">
+              <div class="setting-label">득점 기준</div>
+              <input type="text" class="field-input" id="scoreRuleInput" maxlength="60" placeholder="예: 몸통 2점 · 머리 3점 · 회전 기술 +2점" />
+            </div>
+            <div class="setting-block">
+              <div class="setting-label">감점 사유</div>
+              <input type="text" class="field-input" id="penaltyRuleInput" maxlength="60" placeholder="예: 경기장 이탈 · 넘어짐 · 금지 행위" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 수동 보정 팝업 -->
+      <div class="modal-backdrop" id="fixModal">
+        <div class="modal-box fix-box">
+          <div class="modal-title" id="fixTitle">점수 보정</div>
+          <div class="fix-actions">
+            <button type="button" class="ctrl-btn fix-btn plus" id="fixPlusBtn">+1</button>
+            <button type="button" class="ctrl-btn fix-btn minus" id="fixMinusBtn">−1</button>
+          </div>
+          <button type="button" class="ctrl-btn modal-close" id="fixCloseBtn">닫기</button>
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+
+  <!-- 모바일 심판 뷰 -->
+  <div class="join-view" id="joinView" style="display:none">
+    <div class="join-select" id="joinSelect">
+      <div class="join-title">심판 입장</div>
+      <div class="join-sub">담당 경기장을 선택하세요</div>
+      <div class="join-grid" id="joinGrid"></div>
+      <div class="join-msg" id="joinMsg"></div>
+    </div>
+    <div class="join-panel" id="joinPanel" style="display:none">
+      <div class="join-head">
+        <div class="join-court" id="joinCourt">1경기장 심판</div>
+        <div class="join-conn" id="joinConn">🟢 연결됨</div>
+      </div>
+      <div class="join-score">
+        <span class="join-score-blue" id="joinBlueScore">0</span>
+        <span class="join-score-colon">:</span>
+        <span class="join-score-red" id="joinRedScore">0</span>
+      </div>
+      <div class="join-rules" id="joinRules"></div>
+      <div class="join-buttons">
+        <button type="button" class="join-btn blue plus" id="bluePlusBtn">청 득점 +1</button>
+        <button type="button" class="join-btn red plus" id="redPlusBtn">홍 득점 +1</button>
+        <button type="button" class="join-btn blue minus" id="blueMinusBtn">청 감점 −1</button>
+        <button type="button" class="join-btn red minus" id="redMinusBtn">홍 감점 −1</button>
+      </div>
+      <button type="button" class="join-leave" id="joinLeaveBtn">경기장 다시 선택</button>
+    </div>
+    <div class="join-confirm" id="joinConfirm" style="display:none">
+      <div class="join-confirm-box">
+        <div class="join-confirm-text" id="joinConfirmText">입장할까요?</div>
+        <div class="join-confirm-actions">
+          <button type="button" class="join-btn gray" id="joinCancelBtn">취소</button>
+          <button type="button" class="join-btn blue plus" id="joinOkBtn">교체 입장</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../assets/live/qrcode.js"></script>
+  <script src="../../assets/live/live-client.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

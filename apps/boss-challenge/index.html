@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>보스 챌린지 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="battleView">
+        <div class="hp-row">
+          <div class="hp-wrap">
+            <div class="hp-label"><span id="hpBossName">바위 골렘</span><span id="hpText">3000 / 3000</span></div>
+            <div class="hp-bar"><div class="hp-fill" id="hpFill"></div></div>
+          </div>
+          <div class="time-box" id="timeBox">02:00</div>
+          <div class="run-actions">
+            <button type="button" class="ctrl-btn exit-btn" id="settingBtn">⚙ 세팅</button>
+            <button type="button" class="ctrl-btn exit-btn" id="exitBtn">✕ 나가기</button>
+          </div>
+        </div>
+
+        <div class="boss-area" id="bossArea">
+          <div class="combo-banner" id="comboBanner">🔥 합동 필살기!</div>
+          <div class="boss-ring" id="bossRing">
+            <div class="boss-emoji" id="bossEmoji">🗿</div>
+          </div>
+          <div class="boss-name" id="bossName">바위 골렘</div>
+          <div class="boss-state" id="bossState"></div>
+          <div class="popup-layer" id="popupLayer"></div>
+        </div>
+
+        <div class="team-dots" id="teamDots"></div>
+        <div class="control-bar">
+          <button type="button" class="ctrl-btn huge-btn start-main" id="startBtn">▶ 시작</button>
+          <button type="button" class="ctrl-btn huge-btn cheer-btn" id="cheerBtn">⚡ 응원 타격</button>
+          <button type="button" class="ctrl-btn huge-btn" id="resetBtn">초기화</button>
+        </div>
+      </section>
+
+      <!-- 세팅 모달 -->
+      <div class="modal-backdrop" id="settingModal" style="display:none;">
+        <div class="modal-box setting-box">
+          <div class="modal-head">
+            <div class="modal-title">⚙ 보스 챌린지 세팅</div>
+            <div class="server-status" id="serverStatus">서버 연결 중… (무료 서버라 첫 연결은 30초쯤 걸릴 수 있어요)</div>
+            <button type="button" class="ctrl-btn exit-btn" id="settingCloseBtn">닫기</button>
+          </div>
+          <div class="setting-cols">
+            <div class="setting-col">
+              <div class="setting-label">보스 선택</div>
+              <div class="boss-grid" id="bossGrid"></div>
+              <div class="num-grid">
+                <label>HP<input type="number" class="field-input" id="hpInput" min="100" max="99999" step="100" /></label>
+                <label>시간(초)<input type="number" class="field-input" id="timeInput" min="10" max="1800" step="10" /></label>
+                <label>팀 수(1~10)<input type="number" class="field-input" id="teamCountInput" min="1" max="10" step="1" /></label>
+              </div>
+              <div class="setting-label">모드</div>
+              <div class="option-row">
+                <button type="button" class="option-btn" id="modeNormalBtn">노말 (연타)</button>
+                <button type="button" class="option-btn" id="modeHardBtn">하드 (방어막)</button>
+              </div>
+              <div class="num-grid">
+                <label>방어막 커트라인<input type="number" class="field-input" id="cutlineInput" min="0" max="300" step="10" /></label>
+                <label>크리티컬 기준<input type="number" class="field-input" id="crit1Input" min="10" max="300" step="10" /></label>
+                <label>슈퍼 크리티컬 기준<input type="number" class="field-input" id="crit2Input" min="10" max="300" step="10" /></label>
+              </div>
+              <div class="guide-left">노말: 크리티컬 1.5배 · 슈퍼 2.0배 / 하드: 커트라인 미만 🛡️ 0, 크리티컬 1.5배 · 메가 3.0배</div>
+            </div>
+
+            <div class="setting-col">
+              <div class="qr-row">
+                <canvas id="qrCanvas" width="200" height="200"></canvas>
+                <div class="qr-info">
+                  <div class="setting-label" style="margin-bottom:4px;">통합 QR (폰으로 스캔)</div>
+                  <div class="room-code" id="roomCode">방 코드 ----</div>
+                  <div class="guide-left">폰에서 팀을 골라 입장해요. 이미 쓰는 팀이면 교체 입장됩니다.</div>
+                  <button type="button" class="ctrl-btn danger-btn" id="resetAllBtn">전체 초기화 (전원 해제)</button>
+                </div>
+              </div>
+              <div class="setting-label">슬롯 연결 현황</div>
+              <div class="slot-grid" id="slotGrid"></div>
+              <div class="setting-label">민감도·파워 보정 (기기에서 전송 전에 먼저 적용돼요)</div>
+              <div class="cal-target-row" id="calTargetRow"></div>
+              <div class="num-grid">
+                <label>민감도<input type="number" class="field-input" id="calSensInput" min="1" max="60" step="1" /></label>
+                <label>파워 배율<input type="number" class="field-input" id="calMultInput" min="0.1" max="5" step="0.1" /></label>
+                <label>쿨다운(ms)<input type="number" class="field-input" id="calCoolInput" min="0" max="3000" step="50" /></label>
+              </div>
+              <div class="option-row">
+                <button type="button" class="option-btn" id="calApplyBtn">보정 적용</button>
+                <button type="button" class="option-btn preset-btn" id="calPresetBtn">저학년 보정 (민감도 8 · 배율 1.4)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 결과 모달 -->
+      <div class="modal-backdrop" id="resultModal" style="display:none;">
+        <div class="modal-box result-box">
+          <div class="result-title" id="resultTitle">🎉 보스 클리어!</div>
+          <div class="result-sub" id="resultSub"></div>
+          <div class="award-row">
+            <div class="award-card"><div class="award-name">👑 종합 MVP</div><div class="award-team" id="awardMvp">-</div></div>
+            <div class="award-card"><div class="award-name">⚡ 한방 파워왕</div><div class="award-team" id="awardPower">-</div></div>
+            <div class="award-card"><div class="award-name">🔥 최다 연타왕</div><div class="award-team" id="awardHits">-</div></div>
+          </div>
+          <div class="result-table" id="resultTable"></div>
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn" id="resultCloseBtn">닫기</button>
+            <button type="button" class="ctrl-btn save-btn" id="resultAgainBtn">다시 하기</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모바일 센서 뷰 -->
+  <div class="device-view" id="deviceView" style="display:none;">
+    <div id="devicePick">
+      <div class="device-title">👹 보스 챌린지</div>
+      <div class="device-sub">내 팀을 골라 주세요</div>
+      <div class="device-msg" id="deviceMsg"></div>
+      <div class="device-team-grid" id="deviceTeamGrid"></div>
+    </div>
+    <div id="devicePlay" style="display:none;">
+      <div class="device-team-big" id="deviceTeamBig">1팀</div>
+      <div class="device-status" id="deviceStatus">대기 중… TV에서 시작하면 측정해요</div>
+      <div class="device-stats">
+        <div>내 타격 <b id="deviceHits">0</b>회</div>
+        <div>최고 파워 <b id="deviceBest">0</b></div>
+      </div>
+      <button type="button" class="device-btn" id="motionPermBtn" style="display:none;">📱 움직임 센서 허용하기</button>
+      <button type="button" class="device-btn lock-btn" id="lockBtn">🔒 터치 잠금 (미트 부착용)</button>
+      <div class="device-sub">폰을 미트에 붙이고 힘차게 쳐 주세요!</div>
+    </div>
+    <div class="lock-overlay" id="lockOverlay" style="display:none;">
+      <div class="lock-text">🔒 터치 잠금 중</div>
+      <div class="lock-sub" id="lockSub">해제하려면 2초간 길게 누르세요</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="../../assets/live/qrcode.js"></script>
+  <script src="../../assets/live/live-client.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

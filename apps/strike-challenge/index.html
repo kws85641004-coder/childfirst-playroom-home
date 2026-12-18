@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>타격 챌린지 · 아이퍼스트 플레이룸</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="viewport-wrap" id="viewportWrap">
+  <div class="stage" id="stage">
+    <section class="view" id="hostView">
+      <div class="top-bar">
+        <div class="brand-title">🥊 타격 챌린지</div>
+        <div class="timer-box" id="timerBox">01:00</div>
+        <div class="mode-toggle">
+          <button type="button" class="ctrl-btn mode-btn selected" id="modeCountBtn">횟수 모드</button>
+          <button type="button" class="ctrl-btn mode-btn" id="modePowerBtn">파워 모드</button>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="ctrl-btn big primary" id="startBtn">시작</button>
+          <button type="button" class="ctrl-btn big" id="resetBtn">초기화</button>
+          <button type="button" class="ctrl-btn big" id="rankBtn">순위</button>
+          <button type="button" class="ctrl-btn big" id="settingBtn">⚙ 세팅</button>
+          <button type="button" class="ctrl-btn big" id="exitBtn">✕ 나가기</button>
+        </div>
+      </div>
+      <div class="team-grid" id="teamGrid"></div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="settingModal">
+    <div class="modal-box setting-box">
+      <div class="modal-head">
+        <div class="modal-title">⚙ 타격 챌린지 세팅</div>
+        <div class="server-status" id="serverStatus">서버 연결 중…</div>
+        <button type="button" class="ctrl-btn big" id="settingCloseBtn">닫기</button>
+      </div>
+      <div class="setting-cols">
+        <div class="setting-left">
+          <div class="qr-wrap"><canvas id="qrCanvas" width="300" height="300"></canvas></div>
+          <div class="room-code">방 코드 <b id="roomCode">----</b></div>
+          <div class="guide">폰 카메라로 QR을 찍고 자기 팀 번호를 선택하세요.<br>무료 서버라 첫 연결이 느릴 수 있어요.</div>
+          <div class="slot-title">연결 현황</div>
+          <div class="slot-list" id="slotList"></div>
+          <button type="button" class="ctrl-btn big danger wide" id="resetAllBtn">전체 초기화 (연결 해제)</button>
+        </div>
+        <div class="setting-right">
+          <div class="setting-row">
+            <div class="setting-label">경기 시간(초)</div>
+            <div class="stepper">
+              <button type="button" class="ctrl-btn step-btn" data-dur="-10">-10</button>
+              <input type="number" id="durationInput" min="5" max="600" value="60">
+              <button type="button" class="ctrl-btn step-btn" data-dur="10">+10</button>
+            </div>
+            <div class="setting-label">팀 수</div>
+            <div class="stepper">
+              <button type="button" class="ctrl-btn step-btn" data-teams="-1">-</button>
+              <input type="number" id="teamCountInput" min="1" max="10" value="4">
+              <button type="button" class="ctrl-btn step-btn" data-teams="1">+</button>
+            </div>
+          </div>
+          <div class="setting-label">연령별 보정 프리셋</div>
+          <div class="preset-row" id="presetRow">
+            <button type="button" class="ctrl-btn preset-btn" data-preset="유치부">유치부</button>
+            <button type="button" class="ctrl-btn preset-btn" data-preset="저학년">저학년</button>
+            <button type="button" class="ctrl-btn preset-btn" data-preset="중학년">중학년</button>
+            <button type="button" class="ctrl-btn preset-btn" data-preset="고학년">고학년</button>
+          </div>
+          <div class="setting-row calib-row">
+            <label>민감도<input type="number" id="sensInput" min="1" max="40" step="1" value="12"></label>
+            <label>파워 배율<input type="number" id="multInput" min="0.1" max="3" step="0.05" value="1"></label>
+            <label>쿨다운(ms)<input type="number" id="coolInput" min="250" max="350" step="10" value="300"></label>
+          </div>
+          <div class="setting-label">적용 범위</div>
+          <div class="scope-row">
+            <button type="button" class="ctrl-btn scope-btn selected" id="scopeAllBtn">전체 일괄</button>
+            <button type="button" class="ctrl-btn scope-btn" id="scopePickBtn">선택한 팀만</button>
+          </div>
+          <div class="team-checks" id="teamChecks"></div>
+          <button type="button" class="ctrl-btn big primary wide" id="applyCalibBtn">보정 적용</button>
+          <div class="setting-label">팀별 보정값</div>
+          <div class="calib-list" id="calibList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="resultModal">
+    <div class="modal-box result-box">
+      <div class="modal-title">🏆 타격 챌린지 결과</div>
+      <div class="podium" id="podium"></div>
+      <div class="rank-list" id="rankList"></div>
+      <div class="power-king" id="powerKing"></div>
+      <button type="button" class="ctrl-btn big primary wide" id="resultCloseBtn">닫기</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<div class="mobile-view" id="mobileView" style="display:none">
+  <section class="mobile-screen" id="teamSelectScreen">
+    <div class="mobile-title">🥊 타격 챌린지</div>
+    <div class="mobile-guide">내 팀 번호를 선택하세요</div>
+    <div class="mobile-team-grid" id="mobileTeamGrid"></div>
+    <div class="mobile-msg" id="mobileMsg"></div>
+  </section>
+  <section class="mobile-screen" id="sensorScreen" style="display:none">
+    <div class="mobile-team-label" id="mobileTeamLabel">1팀</div>
+    <div class="mobile-phase" id="mobilePhase">대기 중</div>
+    <div class="mobile-stats">
+      <div>내 최고 파워<b id="myBest">0점</b></div>
+      <div>타격 수<b id="myCount">0회</b></div>
+    </div>
+    <button type="button" class="mobile-btn" id="motionPermBtn" style="display:none">센서 권한 허용하기</button>
+    <button type="button" class="mobile-btn lock-btn" id="lockBtn">🔒 터치 잠금 (미트 부착용)</button>
+    <div class="mobile-guide">미트에 폰을 단단히 붙이고 세게 쳐 보세요!</div>
+  </section>
+  <div class="touch-lock" id="touchLock" style="display:none">
+    <div class="lock-icon">🔒</div>
+    <div>터치 잠금 중<br><small>해제하려면 2초간 길게 누르세요</small></div>
+  </div>
+</div>
+
+<script src="../../assets/live/qrcode.js"></script>
+<script src="../../assets/live/live-client.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

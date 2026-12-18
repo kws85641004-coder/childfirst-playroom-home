@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>발차기 콤보 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <div class="flash-frame" id="flashFrame"></div>
+      <canvas class="fx-canvas" id="fxCanvas" width="1280" height="800"></canvas>
+      <div class="sparkle-layer" id="sparkleLayer"></div>
+      <div class="grade-popup" id="gradePopup"></div>
+
+      <section class="view" id="mainView">
+        <div class="gauge-track" id="gaugeTrack" style="display:none;">
+          <div class="gauge-fill" id="gaugeFill"></div>
+        </div>
+        <div class="run-top">
+          <div class="combo-badge" id="comboBadge">콤보 0</div>
+          <div class="grade-badge" id="gradeBadge">WARM-UP</div>
+          <div class="next-preview" id="nextPreview">다음: -</div>
+          <div class="run-actions">
+            <button type="button" class="ctrl-btn exit-btn" id="pauseBtn" disabled>일시정지</button>
+            <button type="button" class="ctrl-btn exit-btn" id="resetBtn">초기화</button>
+            <button type="button" class="ctrl-btn exit-btn" id="settingBtn">⚙ 세팅</button>
+            <button type="button" class="ctrl-btn exit-btn" id="exitBtn">✕ 나가기</button>
+          </div>
+        </div>
+
+        <div class="kick-area" id="kickArea">
+          <div class="wait-wrap" id="waitWrap">
+            <div class="wait-title">발차기 콤보</div>
+            <div class="wait-guide">화면을 터치하면 다음 동작으로 넘어갑니다</div>
+            <button type="button" class="start-btn" id="startBtn">시작</button>
+          </div>
+          <div class="kick-wrap" id="kickWrap" style="display:none;">
+            <div class="kick-num" id="kickNum">1번</div>
+            <div class="kick-name" id="kickName">앞차기</div>
+            <div class="kick-guide" id="kickGuide">신호음이 울리면 발차기!</div>
+          </div>
+          <div class="paused-label" id="pausedLabel" style="display:none;">일시정지 중</div>
+        </div>
+      </section>
+
+      <div class="modal-backdrop" id="settingModal" style="display:none;">
+        <div class="modal-box">
+          <div class="modal-title">⚙ 발차기 콤보 세팅</div>
+
+          <div class="setting-block">
+            <div class="setting-label">발차기 목록 <span class="setting-sub" id="kickCountLabel"></span></div>
+            <div class="kick-list" id="kickList"></div>
+            <div class="kick-add-row">
+              <input type="text" class="field-input" id="kickInput" placeholder="새 발차기 이름" maxlength="20" />
+              <button type="button" class="ctrl-btn add-btn" id="addKickBtn">+ 추가</button>
+              <button type="button" class="ctrl-btn add-btn" id="restoreKicksBtn">기본값 복원</button>
+            </div>
+          </div>
+
+          <div class="setting-block">
+            <div class="setting-label">자동 넘기기</div>
+            <div class="option-row" id="autoRow"></div>
+          </div>
+
+          <div class="setting-block">
+            <div class="setting-label">신호음 딜레이 (전환음 후 휘슬까지)</div>
+            <div class="option-row" id="delayRow"></div>
+          </div>
+
+          <div class="setting-block" style="margin-bottom:0;">
+            <div class="setting-label">연속 중복 방지</div>
+            <div class="option-row">
+              <button type="button" class="option-btn" id="noRepeatBtn">켜짐</button>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn save-btn" id="settingCloseBtn">닫기</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

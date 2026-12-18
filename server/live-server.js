@@ -1,0 +1,201 @@
+// 아이퍼스트 플레이룸 공용 실시간 QR 동기화 서버 (의존성 없는 Node http + SSE)
+// 앱: referee(심판 전광판) / strike(타격 챌린지) / boss(보스 챌린지)
+// 방(room)마다 슬롯 1~10, 강제 덮어쓰기, 개별 해제·전체 초기화, 12초 하트비트 자동 해제.
+"use strict";
+const http = require("http");
+const crypto = require("crypto");
+
+const PORT = process.env.PORT || 10000;
+const APPS = new Set(["referee", "strike", "boss"]);
+const HEARTBEAT_LIMIT_MS = 12000;
+
+// rooms: key `${app}/${room}` -> { app, room, hostToken, hostState, slots: Map<slot,{token,lastSeen}>, hostClients:Set<res>, deviceClients:Map<token,res> }
+const rooms = new Map();
+
+function token() { return crypto.randomBytes(16).toString("hex"); }
+function roomCode() {
+  const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  let s = "";
+  for (let i = 0; i < 6; i++) s += chars[crypto.randomInt(chars.length)];
+  return s;
+}
+function getRoom(app, room) { return rooms.get(app + "/" + room); }
+function slotsView(r) {
+  const out = [];
+  for (let i = 1; i <= 10; i++) out.push({ slot: i, connected: r.slots.has(i) });
+  return out;
+}
+function send(res, obj) {
+  try { res.write("data: " + JSON.stringify(obj) + "\n\n"); } catch (e) {}
+}
+function notifyHost(r, obj) { r.hostClients.forEach((res) => send(res, obj)); }
+function notifySlots(r) { notifyHost(r, { type: "slots", slots: slotsView(r) }); }
+function broadcastDevices(r, obj) { r.deviceClients.forEach((res) => send(res, obj)); }
+
+function kickSlot(r, slot, reason) {
+  const entry = r.slots.get(slot);
+  if (!entry) return false;
+  r.slots.delete(slot);
+  const res = r.deviceClients.get(entry.token);
+  if (res) { send(res, { type: "kicked", reason: reason || "kicked" }); try { res.end(); } catch (e) {} r.deviceClients.delete(entry.token); }
+  notifySlots(r);
+  return true;
+}
+
+// 하트비트 감시: 12초 무응답 슬롯 자동 해제
+setInterval(() => {
+  const now = Date.now();
+  rooms.forEach((r) => {
+    [...r.slots.entries()].forEach(([slot, entry]) => {
+      if (now - entry.lastSeen > HEARTBEAT_LIMIT_MS) kickSlot(r, slot, "timeout");
+    });
+  });
+}, 2000).unref();
+
+function json(res, code, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(code, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Methods": "GET,POST,OPTIONS"
+  });
+  res.end(body);
+}
+function readBody(req) {
+  return new Promise((resolve) => {
+    let data = "";
+    req.on("data", (c) => { data += c; if (data.length > 65536) req.destroy(); });
+    req.on("end", () => { try { resolve(JSON.parse(data || "{}")); } catch (e) { resolve({}); } });
+    req.on("error", () => resolve({}));
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://localhost");
+  const parts = url.pathname.split("/").filter(Boolean); // api, live, :app, ...
+  if (req.method === "OPTIONS") { json(res, 204, {}); return; }
+  if (url.pathname === "/" || url.pathname === "/health") { json(res, 200, { ok: true, service: "childfirst-playroom-live" }); return; }
+  if (parts[0] !== "api" || parts[1] !== "live" || !APPS.has(parts[2])) { json(res, 404, { error: "not found" }); return; }
+  const app = parts[2];
+
+  // 방 생성/복구: POST /api/live/:app/rooms {room?, hostToken?}
+  if (req.method === "POST" && parts[3] === "rooms" && parts.length === 4) {
+    const body = await readBody(req);
+    let room = typeof body.room === "string" && /^[A-Z0-9]{4,10}$/.test(body.room) ? body.room : null;
+    if (room) {
+      const existing = getRoom(app, room);
+      if (existing) {
+        if (body.hostToken && body.hostToken === existing.hostToken) { json(res, 200, { room, hostToken: existing.hostToken, slots: slotsView(existing) }); return; }
+        room = null; // 남의 방이면 새 코드 발급
+      } else {
+        const hostToken = typeof body.hostToken === "string" && body.hostToken.length >= 16 ? body.hostToken : token();
+        rooms.set(app + "/" + room, { app, room, hostToken, hostState: null, slots: new Map(), hostClients: new Set(), deviceClients: new Map() });
+        json(res, 200, { room, hostToken, slots: slotsView(getRoom(app, room)) }); return;
+      }
+    }
+    do { room = roomCode(); } while (getRoom(app, room));
+    const hostToken = token();
+    rooms.set(app + "/" + room, { app, room, hostToken, hostState: null, slots: new Map(), hostClients: new Set(), deviceClients: new Map() });
+    json(res, 200, { room, hostToken, slots: slotsView(getRoom(app, room)) });
+    return;
+  }
+
+  const room = parts[3];
+  const action = parts[4];
+  const r = room ? getRoom(app, room) : null;
+  if (!r) { json(res, 404, { error: "room not found" }); return; }
+
+  if (req.method === "GET" && action === "state") {
+    json(res, 200, { slots: slotsView(r), hostState: r.hostState });
+    return;
+  }
+
+  // SSE 스트림: GET /stream?role=host&hostToken= | role=device&token=
+  if (req.method === "GET" && action === "stream") {
+    const role = url.searchParams.get("role");
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache",
+      "Connection": "keep-alive",
+      "Access-Control-Allow-Origin": "*"
+    });
+    res.write(": connected\n\n");
+    const keep = setInterval(() => { try { res.write(": ping\n\n"); } catch (e) {} }, 15000);
+    if (role === "host") {
+      if (url.searchParams.get("hostToken") !== r.hostToken) { clearInterval(keep); res.end(); return; }
+      r.hostClients.add(res);
+      send(res, { type: "slots", slots: slotsView(r) });
+      req.on("close", () => { clearInterval(keep); r.hostClients.delete(res); });
+    } else {
+      const tk = url.searchParams.get("token");
+      const entry = [...r.slots.values()].find((e) => e.token === tk);
+      if (!entry) { send(res, { type: "kicked", reason: "invalid" }); clearInterval(keep); res.end(); return; }
+      r.deviceClients.set(tk, res);
+      send(res, { type: "host-state", state: r.hostState });
+      req.on("close", () => { clearInterval(keep); if (r.deviceClients.get(tk) === res) r.deviceClients.delete(tk); });
+    }
+    return;
+  }
+
+  if (req.method !== "POST") { json(res, 405, { error: "method" }); return; }
+  const body = await readBody(req);
+
+  // 슬롯 입장(강제 덮어쓰기): POST /join {slot}
+  if (action === "join") {
+    const slot = Number(body.slot);
+    if (!Number.isInteger(slot) || slot < 1 || slot > 10) { json(res, 400, { error: "slot 1-10" }); return; }
+    if (r.slots.has(slot)) kickSlot(r, slot, "replaced");
+    const tk = token();
+    r.slots.set(slot, { token: tk, lastSeen: Date.now() });
+    notifySlots(r);
+    json(res, 200, { token: tk, slot, hostState: r.hostState });
+    return;
+  }
+
+  const slotOf = (tk) => { for (const [s, e] of r.slots) if (e.token === tk) return s; return null; };
+
+  if (action === "heartbeat") {
+    const slot = slotOf(body.token);
+    if (slot == null) { json(res, 401, { error: "kicked" }); return; }
+    r.slots.get(slot).lastSeen = Date.now();
+    json(res, 200, { ok: true, slot });
+    return;
+  }
+  if (action === "event") {
+    const slot = slotOf(body.token);
+    if (slot == null) { json(res, 401, { error: "kicked" }); return; }
+    r.slots.get(slot).lastSeen = Date.now();
+    notifyHost(r, { type: "event", slot, event: body.event || {} });
+    json(res, 200, { ok: true });
+    return;
+  }
+  if (action === "leave") {
+    const slot = slotOf(body.token);
+    if (slot != null) kickSlot(r, slot, "left");
+    json(res, 200, { ok: true });
+    return;
+  }
+
+  // 호스트 전용
+  if (body.hostToken !== r.hostToken) { json(res, 403, { error: "host only" }); return; }
+  if (action === "host-state") {
+    r.hostState = body.state || null;
+    broadcastDevices(r, { type: "host-state", state: r.hostState });
+    json(res, 200, { ok: true });
+    return;
+  }
+  if (action === "kick") {
+    const slot = Number(body.slot);
+    json(res, 200, { ok: kickSlot(r, slot, "kicked") });
+    return;
+  }
+  if (action === "reset") {
+    [...r.slots.keys()].forEach((slot) => kickSlot(r, slot, "reset"));
+    json(res, 200, { ok: true });
+    return;
+  }
+  json(res, 404, { error: "not found" });
+});
+
+server.listen(PORT, () => console.log("live server listening on", PORT));

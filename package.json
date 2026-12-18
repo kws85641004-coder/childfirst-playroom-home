@@ -1,0 +1,7 @@
+{
+  "name": "childfirst-playroom-home",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": { "start": "node server/live-server.js" },
+  "engines": { "node": ">=18" }
+}

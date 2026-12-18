@@ -1,4 +1,4 @@
-const CACHE_NAME = "ifirst-playroom-home-v8";
+const CACHE_NAME = "ifirst-playroom-home-v9";
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -75,7 +75,21 @@ const CORE_FILES = [
   "./apps/ability-dodgeball/app.js",
   "./apps/charades/index.html",
   "./apps/charades/styles.css",
-  "./apps/charades/app.js"
+  "./apps/charades/app.js",
+  "./apps/strike-challenge/index.html",
+  "./apps/strike-challenge/styles.css",
+  "./apps/strike-challenge/app.js",
+  "./apps/boss-challenge/index.html",
+  "./apps/boss-challenge/styles.css",
+  "./apps/boss-challenge/app.js",
+  "./apps/referee-board/index.html",
+  "./apps/referee-board/styles.css",
+  "./apps/referee-board/app.js",
+  "./apps/kick-combo/index.html",
+  "./apps/kick-combo/styles.css",
+  "./apps/kick-combo/app.js",
+  "./assets/live/qrcode.js",
+  "./assets/live/live-client.js",
 ];
 
 self.addEventListener("install", (event) => {
