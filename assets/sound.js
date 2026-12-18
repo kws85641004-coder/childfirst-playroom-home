@@ -82,6 +82,12 @@
     endAlarm: function () {
       tone(2400, 320, 0, 0.38); tone(2400, 320, 380, 0.38); tone(2800, 520, 760, 0.38);
     },
+    /* 종료 알람 길게: 외부 음악을 눌러 주도록 약 3.5초 반복 */
+    longAlarm: function () {
+      for (var i = 0; i < 6; i++) {
+        tone(i % 2 ? 2800 : 2400, 420, i * 560, 0.4);
+      }
+    },
     /* 녹음 음성 파일을 부스트 버스로 재생 */
     playDataUri: function (uri, done) {
       var ac = ensure();

@@ -131,9 +131,8 @@
     remainingSec = 0;
     syncRun();
     showView("end");
-    beep(880, 260, 0);
-    beep(880, 260, 320);
-    beep(1174, 520, 640);
+    if (window.FxSound && soundOn) FxSound.longAlarm();
+    else { beep(880, 260, 0); beep(880, 260, 320); beep(1174, 520, 640); }
   }
 
   function tick() {
