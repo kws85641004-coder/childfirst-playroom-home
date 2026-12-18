@@ -1,6 +1,6 @@
 {
   "background_color": "#090c12",
-  "display": "standalone",
+  "display": "fullscreen",
   "icons": [
     {
       "src": "icon.svg",
@@ -13,5 +13,6 @@
   "scope": "./",
   "short_name": "플레이룸",
   "start_url": "./index.html",
-  "theme_color": "#090c12"
+  "theme_color": "#090c12",
+  "orientation": "landscape"
 }
