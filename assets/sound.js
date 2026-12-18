@@ -8,9 +8,9 @@
     try {
       var s = JSON.parse(localStorage.getItem("ifirst_playroom_home_v1") || "{}");
       var v = Number(s.fxVolume);
-      if (v >= 0.5 && v <= 2.0) return v;
+      if (v >= 1.0 && v <= 2.0) return v;
     } catch (e) {}
-    return 1.5;
+    return 2.0;
   }
   function ensure() {
     if (!ctx) {
@@ -60,6 +60,30 @@
     /* 타이머 종료 알람: 길고 크게 3연타 */
     endAlarm: function () {
       tone(2400, 320, 0, 0.38); tone(2400, 320, 380, 0.38); tone(2800, 520, 760, 0.38);
+    },
+    /* 녹음 음성 파일을 부스트 버스로 재생 */
+    playDataUri: function (uri, done) {
+      var ac = ensure();
+      if (!ac) { if (done) done(); return; }
+      var finish = function () { if (done) { var d = done; done = null; d(); } };
+      try {
+        var b64 = uri.split(",")[1];
+        var bin = atob(b64);
+        var buf = new ArrayBuffer(bin.length);
+        var view = new Uint8Array(buf);
+        for (var i = 0; i < bin.length; i++) view[i] = bin.charCodeAt(i);
+        ac.decodeAudioData(buf, function (audio) {
+          var src = ac.createBufferSource();
+          src.buffer = audio;
+          var g = ac.createGain();
+          g.gain.value = 0.9;
+          src.connect(g).connect(master);
+          src.onended = finish;
+          src.start();
+          setTimeout(finish, (audio.duration + 0.3) * 1000);
+        }, finish);
+      } catch (e) { finish(); }
+      setTimeout(finish, 3000);
     },
     /* 카운트다운 마지막 3초 */
     tickBeep: function () { tone(2000, 140, 0, 0.3); }

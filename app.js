@@ -38,7 +38,7 @@
       soundOn: true,
       tvPad: false,
       cardFontSize: 16,
-      fxVolume: 1.5
+      fxVolume: 2.0
     };
   }
 
@@ -117,7 +117,7 @@
         soundOn: parsed.soundOn !== false,
         tvPad: Boolean(parsed.tvPad),
         cardFontSize: Number.isFinite(fontSize) ? Math.min(24, Math.max(13, Math.round(fontSize))) : 16,
-        fxVolume: Number.isFinite(Number(parsed.fxVolume)) ? Math.min(2, Math.max(0.5, Number(parsed.fxVolume))) : 1.5
+        fxVolume: Number.isFinite(Number(parsed.fxVolume)) ? Math.min(2, Math.max(1, Number(parsed.fxVolume))) : 2.0
       };
     } catch (e) {
       return buildDefaultState();
@@ -1127,7 +1127,7 @@
     if (el) el.textContent = Math.round(state.fxVolume * 100) + "%";
   }
   function setFxVolume(next) {
-    state.fxVolume = Math.min(2, Math.max(0.5, Math.round(next * 10) / 10));
+    state.fxVolume = Math.min(2, Math.max(1, Math.round(next * 10) / 10));
     saveState();
     syncFxVolume();
     if (window.FxSound) FxSound.whistle();

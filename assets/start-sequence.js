@@ -37,6 +37,13 @@
     osc.stop(t + 0.4);
   }
   function speakReady(done) {
+    if (window.FxSound && window.ReadyVoiceDataUri) {
+      var called = false;
+      var once = function () { if (!called) { called = true; done(); } };
+      FxSound.playDataUri(window.ReadyVoiceDataUri, once);
+      setTimeout(once, 3000);
+      return;
+    }
     if (!("speechSynthesis" in window)) { done(); return; }
     try {
       window.speechSynthesis.cancel();

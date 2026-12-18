@@ -1,4 +1,4 @@
-const CACHE_NAME = "ifirst-playroom-home-v22";
+const CACHE_NAME = "ifirst-playroom-home-v23";
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -117,6 +117,7 @@ const CORE_FILES = [
   "./apps/attendance-check/styles.css",
   "./apps/attendance-check/app.js",
   "./assets/sound.js",
+  "./assets/ready-voice.js",
 ];
 
 self.addEventListener("install", (event) => {
