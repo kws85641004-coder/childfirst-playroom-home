@@ -40,8 +40,8 @@
       osc.start(t0); osc.stop(t0 + durMs / 1000 + 0.02);
     } catch (e) {}
   }
-  function beep() { tone(1318, 180, 0, 0.14, "square"); }
-  function beepTen() { tone(1760, 160, 0, 0.16, "square"); tone(1760, 220, 200, 0.16, "square"); }
+  function beep() { if (window.FxSound) FxSound.countBeep(); else tone(1318, 180, 0, 0.14, "square"); }
+  function beepTen() { if (window.FxSound) FxSound.countBeepTen(); else { tone(1760, 160, 0, 0.16, "square"); tone(1760, 220, 200, 0.16, "square"); } }
   function finishSound() {
     [880, 1108, 1318, 1760].forEach((f, i) => tone(f, 260, i * 170, 0.14, "square"));
   }

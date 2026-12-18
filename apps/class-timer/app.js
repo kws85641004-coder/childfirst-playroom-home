@@ -64,6 +64,7 @@
 
   function beep(freq, durMs, delayMs) {
     if (!soundOn) return;
+    if (window.FxSound) { FxSound.tone(Math.min(3200, freq * 2.2), durMs, delayMs || 0, 0.34, "square"); return; }
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;

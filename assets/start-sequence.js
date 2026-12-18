@@ -20,6 +20,7 @@
     return audioCtx;
   }
   function whistle() {
+    if (window.FxSound) { FxSound.whistle(); return; }
     var ac = ctx();
     if (!ac) return;
     var t = ac.currentTime;

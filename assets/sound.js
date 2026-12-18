@@ -1,0 +1,67 @@
+/* 아이퍼스트 플레이룸 공용 효과음: 마스터 게인 + 리미터(컴프레서)로
+   배경음악 위에서도 찢어짐 없이 크게 들리게 한다.
+   볼륨은 홈 상태 ifirst_playroom_home_v1.fxVolume (0.5~2.0, 기본 1.5) */
+(function () {
+  "use strict";
+  var ctx = null, master = null;
+  function volume() {
+    try {
+      var s = JSON.parse(localStorage.getItem("ifirst_playroom_home_v1") || "{}");
+      var v = Number(s.fxVolume);
+      if (v >= 0.5 && v <= 2.0) return v;
+    } catch (e) {}
+    return 1.5;
+  }
+  function ensure() {
+    if (!ctx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      var comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -12;
+      comp.knee.value = 6;
+      comp.ratio.value = 20;
+      comp.attack.value = 0.002;
+      comp.release.value = 0.12;
+      master = ctx.createGain();
+      master.connect(comp).connect(ctx.destination);
+    }
+    if (ctx.state === "suspended") ctx.resume();
+    master.gain.value = volume();
+    return ctx;
+  }
+  function tone(freq, durMs, delayMs, vol, type) {
+    var ac = ensure();
+    if (!ac) return;
+    var t = ac.currentTime + (delayMs || 0) / 1000;
+    var osc = ac.createOscillator();
+    var gain = ac.createGain();
+    osc.type = type || "square";
+    osc.frequency.setValueAtTime(freq, t);
+    var peak = vol || 0.3;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(peak, t + 0.012);
+    gain.gain.setValueAtTime(peak, t + Math.max(0.012, durMs / 1000 - 0.04));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + durMs / 1000);
+    osc.connect(gain).connect(master);
+    osc.start(t);
+    osc.stop(t + durMs / 1000 + 0.05);
+  }
+  window.FxSound = {
+    tone: tone,
+    /* 시작 신호음: 2.4kHz 더블 펄스 */
+    whistle: function () { tone(2400, 140, 0, 0.34); tone(2400, 240, 180, 0.34); },
+    /* 카운트 부저 */
+    countBeep: function () { tone(2200, 170, 0, 0.32); },
+    countBeepTen: function () { tone(2800, 150, 0, 0.34); tone(2800, 230, 190, 0.34); },
+    /* 셔틀런 삐 */
+    shuttleBeep: function () { tone(2200, 260, 0, 0.34); },
+    shuttleLevelUp: function () { tone(2200, 170, 0, 0.34); tone(2800, 260, 220, 0.34); },
+    /* 타이머 종료 알람: 길고 크게 3연타 */
+    endAlarm: function () {
+      tone(2400, 320, 0, 0.38); tone(2400, 320, 380, 0.38); tone(2800, 520, 760, 0.38);
+    },
+    /* 카운트다운 마지막 3초 */
+    tickBeep: function () { tone(2000, 140, 0, 0.3); }
+  };
+})();

@@ -37,7 +37,8 @@
       items,
       soundOn: true,
       tvPad: false,
-      cardFontSize: 16
+      cardFontSize: 16,
+      fxVolume: 1.5
     };
   }
 
@@ -115,7 +116,8 @@
         items,
         soundOn: parsed.soundOn !== false,
         tvPad: Boolean(parsed.tvPad),
-        cardFontSize: Number.isFinite(fontSize) ? Math.min(24, Math.max(13, Math.round(fontSize))) : 16
+        cardFontSize: Number.isFinite(fontSize) ? Math.min(24, Math.max(13, Math.round(fontSize))) : 16,
+        fxVolume: Number.isFinite(Number(parsed.fxVolume)) ? Math.min(2, Math.max(0.5, Number(parsed.fxVolume))) : 1.5
       };
     } catch (e) {
       return buildDefaultState();
@@ -1115,6 +1117,23 @@
   document.getElementById("fontMinusBtn").addEventListener("click", () => setCardFontSize(state.cardFontSize - 1));
   document.getElementById("fontPlusBtn").addEventListener("click", () => setCardFontSize(state.cardFontSize + 1));
   document.getElementById("fontResetBtn").addEventListener("click", () => setCardFontSize(16));
+
+  // 효과음 볼륨
+  function syncFxVolume() {
+    var el = document.getElementById("fxVolumeValue");
+    if (el) el.textContent = Math.round(state.fxVolume * 100) + "%";
+  }
+  function setFxVolume(next) {
+    state.fxVolume = Math.min(2, Math.max(0.5, Math.round(next * 10) / 10));
+    saveState();
+    syncFxVolume();
+    if (window.FxSound) FxSound.whistle();
+  }
+  var fxMinus = document.getElementById("fxMinusBtn");
+  var fxPlus = document.getElementById("fxPlusBtn");
+  if (fxMinus) fxMinus.addEventListener("click", () => setFxVolume(state.fxVolume - 0.1));
+  if (fxPlus) fxPlus.addEventListener("click", () => setFxVolume(state.fxVolume + 0.1));
+  syncFxVolume();
 
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
