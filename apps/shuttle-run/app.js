@@ -163,9 +163,8 @@
     if (tickTimer) clearInterval(tickTimer);
     tickTimer = null;
     syncRun();
-    beep(880, 280, 0, 0.09);
-    beep(880, 280, 340, 0.09);
-    beep(1174, 560, 680, 0.09);
+    if (window.FxSound && soundOn) FxSound.longAlarm();
+    else { beep(880, 280, 0, 0.09); beep(880, 280, 340, 0.09); beep(1174, 560, 680, 0.09); }
     showToast(reason === "goal" ? `목표 ${goal}회 달성!` : "셔틀런 완료!");
   }
 

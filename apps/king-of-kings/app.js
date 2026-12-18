@@ -307,10 +307,8 @@
     tickTimer = null;
     $("winnerDetail").textContent = `최종 경과 시간 ${fmt(elapsed)} · 동작 ${actionCount}개`;
     $("winnerOverlay").classList.add("open");
-    tone(784, 240, 0, 0.12);
-    tone(988, 240, 260, 0.12);
-    tone(1175, 240, 520, 0.12);
-    tone(1568, 620, 780, 0.12);
+    if (window.FxSound && soundOn) FxSound.longAlarm();
+    else { tone(784, 240, 0, 0.12); tone(988, 240, 260, 0.12); tone(1175, 240, 520, 0.12); tone(1568, 620, 780, 0.12); }
     syncRun();
   });
   $("winnerCloseBtn").addEventListener("click", () => {
