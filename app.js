@@ -1050,6 +1050,10 @@
     showToast(state.tvPad ? "TV 여백 켬" : "TV 여백 끔");
   });
 
+    if (window.matchMedia && (window.matchMedia("(display-mode: fullscreen)").matches || window.matchMedia("(display-mode: standalone)").matches)) {
+    var fsBtn = document.getElementById("fullscreenBtn");
+    if (fsBtn) fsBtn.style.display = "none";
+  }
   document.getElementById("fullscreenBtn").addEventListener("click", async () => {
     try {
       if (!document.fullscreenElement) {

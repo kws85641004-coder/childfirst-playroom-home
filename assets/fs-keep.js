@@ -2,6 +2,7 @@
   var KEY="ifirst_fs_wanted";
   function wanted(){ try{return localStorage.getItem(KEY)==="1";}catch(e){return false;} }
   function tryEnter(){
+    if(window.top!==window.self) return;
     if(!wanted()||document.fullscreenElement) return;
     var el=document.documentElement;
     if(el.requestFullscreen){ var p=el.requestFullscreen(); if(p&&p.catch)p.catch(function(){}); }
