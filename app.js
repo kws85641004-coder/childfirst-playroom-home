@@ -1035,9 +1035,9 @@
   document.getElementById("fullscreenBtn").addEventListener("click", async () => {
     try {
       if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen();
+        await (window.__fsKeep&&window.__fsKeep.setWanted(true),document.documentElement.requestFullscreen());
       } else {
-        await document.exitFullscreen();
+        await (window.__fsKeep&&window.__fsKeep.setWanted(false),document.exitFullscreen());
       }
     } catch (e) {
       showToast("전체화면 전환을 지원하지 않는 환경입니다");
