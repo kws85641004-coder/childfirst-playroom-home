@@ -73,7 +73,7 @@
     /* 시작 신호음: 2.4kHz 더블 펄스 */
     /* 출발음: 사용자 녹음 삐 소리 (없으면 높은 부저) */
     whistle: function () {
-      if (window.StartSoundDataUri) { this.playDataUri(window.StartSoundDataUri); return; }
+      if (window.StartSoundDataUri) { this.playDataUri(window.StartSoundDataUri, null, true); return; }
       tone(1100, 600, 0, 0.30); tone(2200, 600, 0, 0.11); tone(3300, 600, 0, 0.05);
     },
     /* 카운트 부저 */
@@ -93,7 +93,7 @@
       }
     },
     /* 녹음 음성 파일을 부스트 버스로 재생 */
-    playDataUri: function (uri, done) {
+    playDataUri: function (uri, done, noPrimer) {
       var ac = ensure();
       if (!ac) { if (done) done(); return; }
       var finish = function () { if (done) { var d = done; done = null; d(); } };
@@ -112,9 +112,14 @@
           src.onended = finish;
           // 블루투스(뮤직 쉐어) 스피커 깨우기: gain 0.001 미세 신호를 350ms 흘린 뒤 음성 시작.
           // 대기 시간은 음성 onended 시점부터 세므로 finish는 onended가 기준이다.
-          tone(90, 600, 0, 0.001, "sine");
-          src.start(ac.currentTime + 0.6);
-          setTimeout(finish, (audio.duration + 0.9) * 1000);
+          if (noPrimer) {
+            src.start();
+            setTimeout(finish, (audio.duration + 0.3) * 1000);
+          } else {
+            tone(90, 600, 0, 0.001, "sine");
+            src.start(ac.currentTime + 0.6);
+            setTimeout(finish, (audio.duration + 0.9) * 1000);
+          }
         }, finish);
       } catch (e) { finish(); }
       setTimeout(finish, 3000);
