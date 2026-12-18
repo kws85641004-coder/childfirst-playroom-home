@@ -205,10 +205,11 @@
     $("pauseBtn").disabled = false;
     $("pauseBtn").textContent = "일시정지";
     statusBadge.textContent = "준비";
-    speak("준비", () => {
+    tone(1500, 90, 0, 0.12);
+    setTimeout(() => { if (playing) speak("준비", () => {
       if (!playing) return;
       playTimer = setTimeout(playNext, 1000);
-    });
+    }); }, 290);
   }
 
   function stopPlayback() {
