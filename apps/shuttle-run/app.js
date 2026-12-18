@@ -16,7 +16,7 @@
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
 
-  let distance = 10, speedFactor = 1, startLevel = 1, goal = 0, countMode = "oneway";
+  let distance = 10, speedFactor = 1, startLevel = 1, goal = 0, countMode = "oneway", startDelay = 1.0;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if ([5, 8, 10, 15, 20].includes(s.distance)) distance = s.distance;
@@ -24,6 +24,7 @@
     if (s.startLevel >= 1 && s.startLevel <= 21) startLevel = s.startLevel;
     if ([0, 20, 30, 50, 100].includes(s.goal)) goal = s.goal;
     if (s.countMode === "roundtrip") countMode = "roundtrip";
+    if ([0.5, 1, 1.5, 2].includes(s.startDelay)) startDelay = s.startDelay;
   } catch (e) {}
 
   const $ = (id) => document.getElementById(id);
@@ -44,6 +45,9 @@
   let elapsed = 0;             // 진행 시간 초
   let endAt = 0, elapsedBase = 0, runStartedAt = 0;
   let tickTimer = null, lastPrepareSec = null, pausedPhase = "running";
+  let preparing = false;
+  const seq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
+  function cancelSeq() { if (seq) seq.cancel(); preparing = false; }
 
   function fitStage() {
     const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
@@ -78,7 +82,7 @@
   }
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ distance, speedFactor, startLevel, goal, countMode })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ distance, speedFactor, startLevel, goal, countMode, startDelay })); } catch (e) {}
   }
 
   function fmt(sec) {
@@ -111,6 +115,9 @@
     document.querySelectorAll("#countRow .option-btn").forEach((btn) => {
       btn.classList.toggle("selected", btn.dataset.count === countMode);
     });
+    document.querySelectorAll("#startDelayRow .option-btn").forEach((btn) => {
+      btn.classList.toggle("selected", Number(btn.dataset.delay) === startDelay);
+    });
     $("speedValue").textContent = speedFactor.toFixed(2);
     $("levelValue").textContent = startLevel;
     save();
@@ -129,11 +136,14 @@
     countUnit.textContent = countMode === "roundtrip" ? "왕복" : "편도";
     progressBox.textContent = fmt(elapsed) + (goal > 0 ? ` · 목표 ${goal}회` : "");
     startBtn.textContent =
-      phase === "running" || phase === "prepare" ? "일시정지" :
+      preparing ? "준비 중…" :
+      phase === "running" ? "일시정지" :
       phase === "paused" ? "계속" : "시작";
+    startBtn.disabled = preparing;
   }
 
   function resetRun() {
+    cancelSeq();
     phase = "idle";
     level = startLevel;
     segmentInLevel = 0;
@@ -187,43 +197,36 @@
   function tick() {
     elapsed = elapsedBase + (Date.now() - runStartedAt) / 1000;
     segmentRemain = Math.max(0, (endAt - Date.now()) / 1000);
-    if (phase === "prepare") {
-      const whole = Math.ceil(segmentRemain);
-      if (whole !== lastPrepareSec && whole >= 1) {
-        lastPrepareSec = whole;
-        beep(660, 140, 0, 0.07);
-      }
-      if (segmentRemain <= 0) {
-        phase = "running";
-        beep(1318, 320, 0, 0.1);
-        segmentRemain = segmentDuration(level);
-        endAt = Date.now() + segmentRemain * 1000;
-      }
-      syncRun();
-      return;
-    }
     syncRun();
     if (segmentRemain <= 0) completeSegment();
   }
 
-  function beginRun() {
-    if (phase === "done") resetRun();
-    const isFresh = phase === "idle";
-    phase = isFresh ? "prepare" : pausedPhase;
-    if (isFresh) {
-      segmentRemain = 3;
-      lastPrepareSec = null;
-      showToast("준비하세요");
-    }
+  function startTimers() {
     runStartedAt = Date.now();
     endAt = Date.now() + segmentRemain * 1000;
     if (tickTimer) clearInterval(tickTimer);
     tickTimer = setInterval(tick, 80);
     syncRun();
   }
+  function beginRun() {
+    if (phase === "done") resetRun();
+    if (phase === "idle" && seq) {
+      preparing = true;
+      syncRun();
+      seq.run({ delay: startDelay, onStart: () => {
+        preparing = false;
+        phase = "running";
+        segmentRemain = segmentDuration(level);
+        startTimers();
+      } });
+      return;
+    }
+    phase = "running";
+    startTimers();
+  }
 
   function pauseRun() {
-    if (phase !== "running" && phase !== "prepare") return;
+    if (phase !== "running") return;
     segmentRemain = Math.max(0, (endAt - Date.now()) / 1000);
     elapsed = elapsedBase + (Date.now() - runStartedAt) / 1000;
     elapsedBase = elapsed;
@@ -243,6 +246,9 @@
   document.querySelectorAll("#countRow .option-btn").forEach((btn) => {
     btn.addEventListener("click", () => { countMode = btn.dataset.count; syncSetup(); });
   });
+  document.querySelectorAll("#startDelayRow .option-btn").forEach((btn) => {
+    btn.addEventListener("click", () => { startDelay = Number(btn.dataset.delay); syncSetup(); });
+  });
   $("speedMinusBtn").addEventListener("click", () => {
     speedFactor = Math.max(0.5, Math.round((speedFactor - 0.05) * 100) / 100);
     syncSetup();
@@ -255,7 +261,7 @@
   $("levelMinusBtn").addEventListener("click", () => { startLevel = Math.max(1, startLevel - 1); syncSetup(); });
   $("levelPlusBtn").addEventListener("click", () => { startLevel = Math.min(21, startLevel + 1); syncSetup(); });
 
-  $("homeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
+  $("homeBtn").addEventListener("click", () => { cancelSeq(); location.href = "../../index.html"; });
   $("switchBtn").addEventListener("click", () => {
     resetRun();
     setupView.style.display = "none";
@@ -263,13 +269,15 @@
     syncRun();
   });
   $("exitBtn").addEventListener("click", () => {
+    cancelSeq();
     pauseRun();
     runView.style.display = "none";
     setupView.style.display = "flex";
     syncSetup();
   });
   startBtn.addEventListener("click", () => {
-    if (phase === "running" || phase === "prepare") pauseRun();
+    if (preparing) return;
+    if (phase === "running") { cancelSeq(); pauseRun(); }
     else beginRun();
   });
   $("resetBtn").addEventListener("click", resetRun);

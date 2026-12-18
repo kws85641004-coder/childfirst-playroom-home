@@ -16,13 +16,14 @@
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
 
-  let repeat = 4, voiceNumbers = false;
+  let repeat = 4, voiceNumbers = false, startDelay = 1.0;
   let exercises = BUILTIN.run.exercises.map((e) => ({ ...e }));
   let userPresets = [];
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (s.repeat >= 1 && s.repeat <= 99) repeat = s.repeat;
     voiceNumbers = Boolean(s.voiceNumbers);
+    if ([0.5, 1, 1.5, 2].includes(s.startDelay)) startDelay = s.startDelay;
     if (Array.isArray(s.exercises) && s.exercises.length) {
       exercises = s.exercises.map((e) => ({ name: String(e.name || "운동"), sec: Math.max(1, Number(e.sec) || 10) }));
     }
@@ -42,6 +43,9 @@
   let seqIndex = 0;           // 전체 구간 인덱스
   let segmentRemain = 0;      // 현재 구간 남은 초(float)
   let endAt = 0, tickTimer = null, lastSpokenSec = null;
+  let preparing = false;
+  const seq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
+  function cancelSeq() { if (seq) seq.cancel(); preparing = false; }
 
   function fitStage() {
     const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
@@ -87,7 +91,7 @@
   }
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ repeat, voiceNumbers, exercises, userPresets })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ repeat, voiceNumbers, startDelay, exercises, userPresets })); } catch (e) {}
   }
 
   function fmt(sec) {
@@ -103,6 +107,18 @@
     repeatInput.value = repeat;
     voiceBtn.textContent = "숫자 음성 " + (voiceNumbers ? "켜짐" : "꺼짐");
     voiceBtn.classList.toggle("selected", voiceNumbers);
+    const delayRow = $("startDelayRow");
+    if (delayRow) {
+      delayRow.innerHTML = "";
+      [0.5, 1, 1.5, 2].forEach((v) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ctrl-btn big" + (startDelay === v ? " selected" : "");
+        btn.textContent = v.toFixed(1) + "초";
+        btn.addEventListener("click", () => { startDelay = v; syncSetup(); });
+        delayRow.appendChild(btn);
+      });
+    }
     summaryText.textContent =
       `운동 ${exercises.length}개 × ${repeat}회 반복 · 총 약 ${fmt(totalSec())} (휴식 없음)`;
     save();
@@ -194,7 +210,8 @@
     statusBar.textContent =
       `${exIdx + 1}/${exercises.length}번째 · ${repIdx + 1}/${repeat}반복 · 전체 남은 ${fmt(totalRemaining())}`;
     hugeTime.textContent = fmt(segmentRemain);
-    startBtn.textContent = running ? "일시정지" : (!started || finished ? "시작" : "계속");
+    startBtn.textContent = preparing ? "준비 중…" : running ? "일시정지" : (!started || finished ? "시작" : "계속");
+    startBtn.disabled = preparing;
   }
 
   function showName(text) {
@@ -203,6 +220,7 @@
   }
 
   function resetRun() {
+    cancelSeq();
     running = false;
     finished = false;
     started = false;
@@ -278,7 +296,7 @@
     syncRun();
   }
 
-  $("homeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
+  $("homeBtn").addEventListener("click", () => { cancelSeq(); location.href = "../../index.html"; });
   $("repeatMinusBtn").addEventListener("click", () => { repeat = Math.max(1, repeat - 1); syncSetup(); });
   $("repeatPlusBtn").addEventListener("click", () => { repeat = Math.min(99, repeat + 1); syncSetup(); });
   repeatInput.addEventListener("change", () => {
@@ -312,14 +330,24 @@
     runView.style.display = "flex";
   });
   $("exitBtn").addEventListener("click", () => {
+    cancelSeq();
     pauseRun();
     runView.style.display = "none";
     setupView.style.display = "flex";
     syncSetup();
   });
   startBtn.addEventListener("click", () => {
-    if (running) pauseRun();
-    else beginRun();
+    if (preparing) return;
+    if (running) { cancelSeq(); pauseRun(); return; }
+    if ((!started || finished) && seq) {
+      if (finished) resetRun();
+      preparing = true;
+      showName("준비");
+      syncRun();
+      seq.run({ delay: startDelay, onStart: () => { preparing = false; beginRun(); } });
+      return;
+    }
+    beginRun();
   });
   $("resetBtn").addEventListener("click", resetRun);
 

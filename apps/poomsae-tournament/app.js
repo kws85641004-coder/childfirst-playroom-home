@@ -56,7 +56,9 @@
     judgeCount: 3,
     poomsaeCount: 1,
     pool: POOMSAE_POOL.slice(0, 8),
-    participants: ""
+    participants: "",
+    startSeqOn: false, // 시작 시퀀스(준비 음성) 기본 꺼짐
+    startDelay: 1.0
   };
   let rounds = [];            // rounds[r] = [match,...]
   let selected = null;        // {r, i}
@@ -65,10 +67,14 @@
   let mainJudges = {};        // slot -> bool
   let slots = [];
   let paused = false;
+  let preparing = false;
+  const seq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
   let phase = "setup";        // setup | bracket | board
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (saved.settings) settings = Object.assign(settings, saved.settings);
+    if (![0.5, 1, 1.5, 2].includes(settings.startDelay)) settings.startDelay = 1.0;
+    settings.startSeqOn = Boolean(settings.startSeqOn);
     if (Array.isArray(saved.rounds)) rounds = saved.rounds;
   } catch (e) {}
   function save() {
@@ -91,7 +97,7 @@
   function hostState() {
     const m = matchAt(current) || matchAt(selected);
     return {
-      phase, paused, judgeCount: settings.judgeCount,
+      phase, paused: paused || preparing, judgeCount: settings.judgeCount,
       match: m ? { blue: m.blue, red: m.red, poomsae: m.poomsae || [] } : null
     };
   }
@@ -196,6 +202,12 @@
       pool.appendChild(b);
     });
     $("poolCount").textContent = `(${settings.pool.length}개 선택)`;
+    const ss = $("startSeqBtn");
+    ss.textContent = settings.startSeqOn ? "켜짐" : "꺼짐";
+    ss.classList.toggle("selected", settings.startSeqOn);
+    document.querySelectorAll("#startDelayRow [data-start-delay]").forEach((btn) => {
+      btn.classList.toggle("selected", Number(btn.dataset.startDelay) === settings.startDelay);
+    });
     syncParticipantCount();
   }
   function syncParticipantCount() {
@@ -392,7 +404,7 @@
     startHost();
     if (rounds.length) { renderBracket(); }
     $("homeBtn").addEventListener("click", () => { collectSettings(); location.href = "../../index.html"; });
-    $("bracketHomeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
+    $("bracketHomeBtn").addEventListener("click", () => { if (seq) seq.cancel(); location.href = "../../index.html"; });
     $("participantsInput").addEventListener("input", syncParticipantCount);
     $("tournamentName").addEventListener("input", collectSettings);
     $("shuffleBtn").addEventListener("click", () => {
@@ -420,6 +432,10 @@
       tone(660, 160, 0, 0.1); tone(880, 200, 140, 0.1);
     });
     $("bracketSetupBtn").addEventListener("click", () => { buildSetup(); showView("setupView"); });
+    $("startSeqBtn").addEventListener("click", () => { settings.startSeqOn = !settings.startSeqOn; save(); buildSetup(); });
+    document.querySelectorAll("#startDelayRow [data-start-delay]").forEach((btn) => {
+      btn.addEventListener("click", () => { settings.startDelay = Number(btn.dataset.startDelay); save(); buildSetup(); });
+    });
     $("drawPoomsaeBtn").addEventListener("click", () => {
       const m = matchAt(selected);
       if (!m) return;
@@ -436,15 +452,26 @@
     $("startMatchBtn").addEventListener("click", () => {
       const m = matchAt(selected);
       if (!m || !m.blue || !m.red) { showToast("출전할 경기를 선택해 주세요"); return; }
+      if (preparing) return;
       current = { r: selected.r, i: selected.i };
       judgeScores = {}; paused = false; syncPauseBtn();
       renderBoard();
       showView("boardView");
-      tone(880, 180, 0, 0.11);
+      if (settings.startSeqOn && seq) {
+        preparing = true;
+        pushState();
+        showToast("준비…");
+        seq.run({
+          delay: settings.startDelay,
+          onStart: () => { preparing = false; pushState(); showToast("경기 개시!"); }
+        });
+      } else {
+        tone(880, 180, 0, 0.11);
+      }
     });
-    $("boardBackBtn").addEventListener("click", () => { renderBracket(); showView("bracketView"); });
-    $("pauseBtn").addEventListener("click", () => { paused = !paused; syncPauseBtn(); pushState(); });
-    $("resetScoresBtn").addEventListener("click", () => { judgeScores = {}; renderBoard(); showToast("점수를 초기화했습니다"); });
+    $("boardBackBtn").addEventListener("click", () => { if (seq) seq.cancel(); preparing = false; renderBracket(); showView("bracketView"); });
+    $("pauseBtn").addEventListener("click", () => { if (seq) seq.cancel(); preparing = false; paused = !paused; syncPauseBtn(); pushState(); });
+    $("resetScoresBtn").addEventListener("click", () => { if (seq) seq.cancel(); preparing = false; judgeScores = {}; renderBoard(); pushState(); showToast("점수를 초기화했습니다"); });
     $("finishMatchBtn").addEventListener("click", () => {
       const m = matchAt(current);
       if (!m) return;

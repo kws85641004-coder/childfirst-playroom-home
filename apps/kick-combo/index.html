@@ -71,6 +71,19 @@
             <div class="option-row" id="delayRow"></div>
           </div>
 
+          <div class="setting-block">
+            <div class="setting-label">시작 시퀀스 (준비 음성)</div>
+            <div class="option-row">
+              <button type="button" class="option-btn" id="startSeqBtn">꺼짐</button>
+            </div>
+            <div class="option-row" id="startDelayRow" style="margin-top:10px;">
+              <button type="button" class="option-btn" data-start-delay="0.5">대기 0.5초</button>
+              <button type="button" class="option-btn" data-start-delay="1.0">대기 1.0초</button>
+              <button type="button" class="option-btn" data-start-delay="1.5">대기 1.5초</button>
+              <button type="button" class="option-btn" data-start-delay="2.0">대기 2.0초</button>
+            </div>
+          </div>
+
           <div class="setting-block" style="margin-bottom:0;">
             <div class="setting-label">연속 중복 방지</div>
             <div class="option-row">
@@ -86,6 +99,7 @@
     </div>
   </div>
   <div class="toast" id="toast"></div>
+  <script src="../../assets/start-sequence.js"></script>
   <script src="app.js"></script>
 <script src="../../assets/fs-keep.js"></script>
 </body>

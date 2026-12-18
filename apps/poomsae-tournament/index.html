@@ -34,6 +34,16 @@
                 <div class="setting-label">경기당 지정 품새 수</div>
                 <div class="option-row" id="poomsaeCountRow"></div>
               </div>
+              <div class="setting-block">
+                <div class="setting-label">시작 시퀀스 (준비 음성)</div>
+                <div class="option-row" id="startDelayRow">
+                  <button type="button" class="option-btn" id="startSeqBtn" style="flex:1.4;">꺼짐</button>
+                  <button type="button" class="option-btn" data-start-delay="0.5">0.5초</button>
+                  <button type="button" class="option-btn" data-start-delay="1.0">1.0초</button>
+                  <button type="button" class="option-btn" data-start-delay="1.5">1.5초</button>
+                  <button type="button" class="option-btn" data-start-delay="2.0">2.0초</button>
+                </div>
+              </div>
               <div class="setting-block" style="margin-bottom:0;">
                 <div class="setting-label">추첨할 품새 선택 <small id="poolCount"></small></div>
                 <div class="pool-grid" id="poolGrid"></div>
@@ -180,6 +190,7 @@
 
   <script src="../../assets/live/qrcode.js"></script>
   <script src="../../assets/live/live-client.js"></script>
+  <script src="../../assets/start-sequence.js"></script>
   <script src="app.js"></script>
 <script src="../../assets/fs-keep.js"></script>
 </body>

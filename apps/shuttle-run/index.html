@@ -54,7 +54,14 @@
             <button type="button" class="option-btn" data-count="oneway">편도 카운트</button>
             <button type="button" class="option-btn" data-count="roundtrip">왕복 카운트</button>
           </div>
-          <div class="guide">배속 0.50~1.50 (0.05 단위) · 시작 단계 1~21단계부터 시작해요. 큰화면에서 준비 후 출발 신호가 울리고, 일시정지하면 남은 구간 시간부터 이어져요.</div>
+          <div class="row-label-block">시작 대기 시간 (준비 음성 후)</div>
+          <div class="option-row" id="startDelayRow">
+            <button type="button" class="option-btn" data-delay="0.5">0.5초</button>
+            <button type="button" class="option-btn" data-delay="1">1.0초</button>
+            <button type="button" class="option-btn" data-delay="1.5">1.5초</button>
+            <button type="button" class="option-btn" data-delay="2">2.0초</button>
+          </div>
+          <div class="guide">배속 0.50~1.50 (0.05 단위) · 시작 단계 1~21단계부터 시작해요. 큰화면에서 준비 음성 후 출발 신호가 울리고, 일시정지하면 남은 구간 시간부터 이어져요.</div>
         </div>
 
         <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
@@ -85,6 +92,7 @@
     </div>
   </div>
   <div class="toast" id="toast"></div>
+  <script src="../../assets/start-sequence.js"></script>
   <script src="app.js"></script>
 <script src="../../assets/fs-keep.js"></script>
 </body>

@@ -16,18 +16,18 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .conn-badge{font-size:15px;font-weight:800;color:var(--text-sub);white-space:nowrap}
 .conn-badge.on{color:#4ade80}
 .panel{flex:1;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:18px;padding:22px;display:flex;flex-direction:column;justify-content:center}
-.setup-panel{justify-content:flex-start}
+.setup-panel{justify-content:flex-start;padding:16px 22px}
 .setup-grid{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:26px;min-height:0}
 .setup-col{display:flex;flex-direction:column;min-height:0}
-.setting-block{margin-bottom:16px}
-.setting-label{font-size:20px;font-weight:900;color:var(--text-sub);margin-bottom:9px}
+.setting-block{margin-bottom:10px}
+.setting-label{font-size:18px;font-weight:900;color:var(--text-sub);margin-bottom:6px}
 .setting-label small{color:var(--accent-gold);font-size:16px}
-.text-input{width:100%;height:56px;border-radius:13px;border:1px solid var(--border-strong);background:#0e1118;color:#fff;font-size:23px;font-weight:800;padding:0 17px;font-family:inherit}
+.text-input{width:100%;height:48px;border-radius:13px;border:1px solid var(--border-strong);background:#0e1118;color:#fff;font-size:23px;font-weight:800;padding:0 17px;font-family:inherit}
 .option-row{display:flex;gap:10px}
-.option-btn{flex:1;height:54px;border-radius:13px;border:1px solid var(--border-strong);background:#0e1118;color:var(--text-main);font-size:21px;font-weight:900;cursor:pointer;font-family:inherit}
+.option-btn{flex:1;height:46px;border-radius:13px;border:1px solid var(--border-strong);background:#0e1118;color:var(--text-main);font-size:21px;font-weight:900;cursor:pointer;font-family:inherit}
 .option-btn.selected{background:#2563eb;border-color:#3b82f6;color:#fff}
-.pool-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.pool-btn{height:46px;border-radius:11px;border:1px solid var(--border-strong);background:#0e1118;color:var(--text-sub);font-size:17px;font-weight:800;cursor:pointer;font-family:inherit}
+.pool-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pool-btn{height:36px;border-radius:11px;border:1px solid var(--border-strong);background:#0e1118;color:var(--text-sub);font-size:17px;font-weight:800;cursor:pointer;font-family:inherit}
 .pool-btn.selected{background:#3b2f63;border-color:var(--accent-gold);color:#fff}
 .participants-input{flex:1;min-height:0;width:100%;border-radius:13px;border:1px solid var(--border-strong);background:#0e1118;color:#fff;font-size:21px;font-weight:700;line-height:1.5;padding:14px 17px;font-family:inherit;resize:none}
 .setup-actions{display:flex;gap:10px;margin-top:12px}

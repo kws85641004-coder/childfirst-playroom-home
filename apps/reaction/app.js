@@ -18,11 +18,13 @@
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
 
   let durationSec = 60, speed = "normal", voiceReady = false, actions = [...DEFAULT_ACTIONS];
+  let startDelay = 1.0;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (s.durationSec >= 10 && s.durationSec <= 600) durationSec = s.durationSec;
     if (SPEEDS[s.speed]) speed = s.speed;
     voiceReady = Boolean(s.voiceReady);
+    if ([0.5, 1, 1.5, 2].includes(s.startDelay)) startDelay = s.startDelay;
     if (Array.isArray(s.actions) && s.actions.length) actions = s.actions.map(String).filter(Boolean);
   } catch (e) {}
 
@@ -37,6 +39,7 @@
   const startBtn = $("startBtn");
   let remainingSec = durationSec;
   let running = false, finished = false, startingWithVoice = false;
+  const seq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
   let tickTimer = null, actionTimer = null, endAt = 0, lastAction = "";
 
   function fitStage() {
@@ -88,7 +91,7 @@
   }
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ durationSec, speed, voiceReady, actions })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ durationSec, speed, voiceReady, actions, startDelay })); } catch (e) {}
   }
 
   function fmt(sec) {
@@ -105,6 +108,9 @@
     directInput.value = durationSec;
     voiceBtn.textContent = "준비·시작 음성 " + (voiceReady ? "켜짐" : "꺼짐");
     voiceBtn.classList.toggle("selected", voiceReady);
+    document.querySelectorAll("#startDelayRow [data-start-delay]").forEach((btn) => {
+      btn.classList.toggle("selected", Number(btn.dataset.startDelay) === startDelay);
+    });
     document.querySelectorAll(".speed-btn").forEach((b) =>
       b.classList.toggle("selected", b.dataset.speed === speed));
     actionsTitle.textContent = `반응 동작 목록 (${actions.length}개 · 이름을 누르면 바로 수정)`;
@@ -170,7 +176,8 @@
   function syncRun() {
     remainTop.textContent = fmt(remainingSec);
     remainBottom.textContent = "남은 시간 " + fmt(remainingSec);
-    startBtn.textContent = running ? "진행 중" : (finished || remainingSec >= durationSec ? "시작" : "계속");
+    startBtn.textContent = startingWithVoice ? "준비 중…" : running ? "진행 중" : (finished || remainingSec >= durationSec ? "시작" : "계속");
+    startBtn.disabled = startingWithVoice;
   }
 
   function showAction(text, done) {
@@ -232,7 +239,9 @@
   }
 
   function pauseRun() {
-    if (!running) return;
+    if (seq) seq.cancel();
+    startingWithVoice = false;
+    if (!running) { syncRun(); return; }
     remainingSec = Math.max(0, (endAt - Date.now()) / 1000);
     running = false;
     stopTimers();
@@ -240,6 +249,8 @@
   }
 
   function resetRun() {
+    if (seq) seq.cancel();
+    startingWithVoice = false;
     running = false;
     finished = false;
     remainingSec = durationSec;
@@ -254,6 +265,9 @@
   $("plus10Btn").addEventListener("click", () => setDuration(durationSec + 10));
   directInput.addEventListener("change", () => setDuration(Number(directInput.value)));
   voiceBtn.addEventListener("click", () => { voiceReady = !voiceReady; syncSetup(); });
+  document.querySelectorAll("#startDelayRow [data-start-delay]").forEach((btn) => {
+    btn.addEventListener("click", () => { startDelay = Number(btn.dataset.startDelay); syncSetup(); });
+  });
   document.querySelectorAll(".speed-btn").forEach((b) =>
     b.addEventListener("click", () => { speed = b.dataset.speed; syncSetup(); }));
   $("addActionBtn").addEventListener("click", () => {
@@ -289,12 +303,12 @@
   });
   startBtn.addEventListener("click", () => {
     if (running || startingWithVoice) return;
-    if (voiceReady && soundOn && (finished || remainingSec >= durationSec)) {
+    if (voiceReady && seq && (finished || remainingSec >= durationSec)) {
       startingWithVoice = true;
-      startBtn.textContent = "준비 중";
-      speak("준비, 시작", () => {
-        startingWithVoice = false;
-        beginRun();
+      syncRun();
+      seq.run({
+        delay: startDelay,
+        onStart: () => { startingWithVoice = false; beginRun(); }
       });
       return;
     }

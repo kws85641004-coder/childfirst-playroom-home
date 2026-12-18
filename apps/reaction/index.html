@@ -29,6 +29,13 @@
             <span class="unit">초</span>
             <button type="button" class="ctrl-btn big voice-btn" id="voiceBtn">준비·시작 음성 꺼짐</button>
           </div>
+          <div class="delay-row" id="startDelayRow">
+            <span class="delay-label">시작 대기 시간 (준비 음성 후)</span>
+            <button type="button" class="ctrl-btn big delay-btn" data-start-delay="0.5">0.5초</button>
+            <button type="button" class="ctrl-btn big delay-btn" data-start-delay="1.0">1.0초</button>
+            <button type="button" class="ctrl-btn big delay-btn" data-start-delay="1.5">1.5초</button>
+            <button type="button" class="ctrl-btn big delay-btn" data-start-delay="2.0">2.0초</button>
+          </div>
         </div>
 
         <div class="panel">
@@ -72,6 +79,7 @@
     </div>
   </div>
   <div class="toast" id="toast"></div>
+  <script src="../../assets/start-sequence.js"></script>
   <script src="app.js"></script>
 <script src="../../assets/fs-keep.js"></script>
 </body>

@@ -14,6 +14,7 @@
   let intervalSec = 20, randomOrder = false;
   let actions = [...DEFAULT_ACTIONS];
   let voiceTime = true, voiceAction = true, previewNext = false;
+  let startDelay = 1.0;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if ([15, 20, 30, 45, 60].includes(s.intervalSec)) intervalSec = s.intervalSec;
@@ -24,6 +25,7 @@
     voiceTime = s.voiceTime !== false;
     voiceAction = s.voiceAction !== false;
     previewNext = Boolean(s.previewNext);
+    if ([0.5, 1, 1.5, 2].includes(s.startDelay)) startDelay = s.startDelay;
   } catch (e) {}
 
   const $ = (id) => document.getElementById(id);
@@ -36,6 +38,8 @@
   const infoLine = $("infoLine"), startBtn = $("startBtn"), winnerBtn = $("winnerBtn"), exitBtn = $("exitBtn");
 
   let phase = "idle"; // idle | running | paused | done
+  let preparing = false;
+  const seq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
   let currentIdx = -1, nextIdx = -1, actionCount = 0;
   let elapsed = 0, elapsedBase = 0, runStartedAt = 0;
   let switchRemain = intervalSec, switchEndAt = 0;
@@ -86,7 +90,7 @@
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({
-        intervalSec, randomOrder, actions, voiceTime, voiceAction, previewNext
+        intervalSec, randomOrder, actions, voiceTime, voiceAction, previewNext, startDelay
       }));
     } catch (e) {}
   }
@@ -109,6 +113,9 @@
     $("voiceActionBtn").classList.toggle("on", voiceAction);
     $("previewState").textContent = previewNext ? "보이기" : "숨기기";
     $("previewBtn").classList.toggle("on", previewNext);
+    document.querySelectorAll("#startDelayRow [data-start-delay]").forEach((btn) => {
+      btn.classList.toggle("selected", Number(btn.dataset.startDelay) === startDelay);
+    });
     save();
   }
 
@@ -156,12 +163,15 @@
     runStatus.textContent = `왕중왕전 · 동작 ${actions.length}개 · ${fmt(elapsed)}`;
     infoLine.textContent =
       `동작 ${actionCount} · 경과 시간 ${fmt(elapsed)} · 다음 동작까지 ${Math.max(0, Math.ceil(switchRemain))}초`;
-    startBtn.textContent = phase === "running" ? "일시정지" : phase === "paused" ? "계속" : "시작";
+    startBtn.textContent = preparing ? "준비 중…" : phase === "running" ? "일시정지" : phase === "paused" ? "계속" : "시작";
+    startBtn.disabled = preparing;
     exitBtn.textContent = phase === "running" ? "그만" : "설정으로";
     winnerBtn.disabled = phase !== "running" && phase !== "paused";
   }
 
   function resetRun() {
+    if (seq) seq.cancel();
+    preparing = false;
     phase = "idle";
     currentIdx = -1;
     nextIdx = -1;
@@ -253,6 +263,9 @@
   $("voiceTimeBtn").addEventListener("click", () => { voiceTime = !voiceTime; syncSetup(); });
   $("voiceActionBtn").addEventListener("click", () => { voiceAction = !voiceAction; syncSetup(); });
   $("previewBtn").addEventListener("click", () => { previewNext = !previewNext; syncSetup(); });
+  document.querySelectorAll("#startDelayRow [data-start-delay]").forEach((btn) => {
+    btn.addEventListener("click", () => { startDelay = Number(btn.dataset.startDelay); syncSetup(); });
+  });
 
   $("homeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
   $("switchBtn").addEventListener("click", () => {
@@ -263,17 +276,28 @@
     runView.style.display = "flex";
   });
   exitBtn.addEventListener("click", () => {
+    if (seq) seq.cancel();
+    preparing = false;
     pauseRun();
     runView.style.display = "none";
     setupView.style.display = "flex";
     syncSetup();
   });
   startBtn.addEventListener("click", () => {
-    if (phase === "running") pauseRun();
-    else beginRun();
+    if (preparing) return;
+    if (phase === "running") { pauseRun(); return; }
+    if (phase === "paused" || !seq) { beginRun(); return; }
+    preparing = true;
+    syncRun();
+    seq.run({
+      delay: startDelay,
+      onStart: () => { preparing = false; beginRun(); }
+    });
   });
   $("resetBtn").addEventListener("click", resetRun);
   winnerBtn.addEventListener("click", () => {
+    if (seq) seq.cancel();
+    preparing = false;
     if (phase !== "running" && phase !== "paused") return;
     if (phase === "running") {
       elapsed = elapsedBase + (Date.now() - runStartedAt) / 1000;

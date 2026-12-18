@@ -64,6 +64,7 @@
   let exercises = JSON.parse(JSON.stringify(BUILTIN_PRESETS[0].exercises));
   let intervalSec = 2.0;
   let restSec = 3;
+  let startDelay = 1.0;
   let userPresets = [];
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
@@ -73,10 +74,11 @@
     }
     if (Number(s.intervalSec) >= 0.5 && Number(s.intervalSec) <= 10) intervalSec = Math.round(Number(s.intervalSec) * 2) / 2;
     if ([0, 3, 5, 10].includes(s.restSec)) restSec = s.restSec;
+    if ([0.5, 1, 1.5, 2].includes(s.startDelay)) startDelay = s.startDelay;
     if (Array.isArray(s.userPresets)) userPresets = s.userPresets.filter((p) => p && p.name && Array.isArray(p.exercises) && p.exercises.length);
   } catch (e) {}
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ exercises, intervalSec, restSec, userPresets })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ exercises, intervalSec, restSec, startDelay, userPresets })); } catch (e) {}
   }
 
   const mainView = $("mainView"), doneView = $("doneView");
@@ -91,6 +93,10 @@
   let timer = null;
   let restTimer = null;
   let restLeft = 0;
+  let preparing = false;  // 시작 시퀀스 진행 중
+  let hasStarted = false; // 한 번이라도 시작했는지 (계속은 시퀀스 없이 재개)
+  const seq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
+  function cancelSeq() { if (seq) seq.cancel(); preparing = false; }
 
   function current() { return exercises[Math.min(idx, exercises.length - 1)]; }
   function fitText(el, maxSize) {
@@ -112,7 +118,8 @@
     countGuideEl.textContent = resting
       ? `휴식 후 다음 종목으로 이동합니다 (${restLeft}초)`
       : `삐! 신호음에 맞춰 힘차게! (${intervalSec.toFixed(1)}초 간격)`;
-    startBtn.textContent = running ? "일시정지" : (count > 0 || idx > 0 ? "계속" : "시작");
+    startBtn.textContent = preparing ? "준비 중…" : running ? "일시정지" : (hasStarted ? "계속" : "시작");
+    startBtn.disabled = preparing;
     startBtn.classList.toggle("running", running);
   }
   function clearTimers() {
@@ -125,7 +132,7 @@
     timer = setInterval(() => increment(true), intervalSec * 1000);
   }
   function increment(auto) {
-    if (resting) return;
+    if (resting || preparing) return;
     const ex = current();
     if (count >= ex.target) return;
     count += 1;
@@ -179,6 +186,8 @@
     doneView.style.display = "";
   }
   function resetAll() {
+    cancelSeq();
+    hasStarted = false;
     clearTimers();
     idx = 0; count = 0; running = false; resting = false; restLeft = 0;
     doneView.style.display = "none";
@@ -188,8 +197,23 @@
 
   startBtn.addEventListener("click", () => {
     if (resting) { showToast("전환 휴식 중입니다"); return; }
-    running = !running;
-    if (running) beep();
+    if (preparing) return;
+    if (running) { running = false; schedule(); render(); return; }
+    if (!hasStarted && seq) {
+      preparing = true;
+      render();
+      seq.run({ delay: startDelay, onStart: () => {
+        preparing = false;
+        hasStarted = true;
+        running = true;
+        schedule();
+        render();
+      } });
+      return;
+    }
+    hasStarted = true;
+    running = true;
+    beep();
     schedule();
     render();
   });
@@ -197,6 +221,7 @@
   $("countArea").addEventListener("click", () => increment(false));
   $("nextBtn").addEventListener("click", () => {
     if (idx + 1 >= exercises.length) { showToast("마지막 종목입니다"); return; }
+    cancelSeq();
     clearTimers();
     resting = false;
     idx += 1; count = 0;
@@ -205,8 +230,8 @@
   });
   $("resetBtn").addEventListener("click", resetAll);
   $("againBtn").addEventListener("click", resetAll);
-  $("exitBtn").addEventListener("click", () => { location.href = "../../index.html"; });
-  $("doneExitBtn").addEventListener("click", () => { location.href = "../../index.html"; });
+  $("exitBtn").addEventListener("click", () => { cancelSeq(); location.href = "../../index.html"; });
+  $("doneExitBtn").addEventListener("click", () => { cancelSeq(); location.href = "../../index.html"; });
   addEventListener("keydown", (e) => {
     if ($("settingsModal").style.display !== "none") return;
     if (e.code === "Space") { e.preventDefault(); increment(false); }
@@ -215,6 +240,7 @@
   // ── 세팅 모달 ──
   const modal = $("settingsModal");
   function openSettings() {
+    cancelSeq();
     running = false;
     clearTimers();
     render();
@@ -284,6 +310,17 @@
       btn.addEventListener("click", () => { restSec = v; save(); renderSettings(); });
       restRow.appendChild(btn);
     });
+    // 시작 대기 시간
+    const delayRow = $("startDelayRow");
+    delayRow.innerHTML = "";
+    [0.5, 1, 1.5, 2].forEach((v) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "option-btn" + (startDelay === v ? " selected" : "");
+      btn.textContent = v.toFixed(1) + "초";
+      btn.addEventListener("click", () => { startDelay = v; save(); renderSettings(); });
+      delayRow.appendChild(btn);
+    });
     // 빠른 추가 칩
     const chipRow = $("chipRow");
     chipRow.innerHTML = "";
@@ -346,7 +383,7 @@
   }
   function applyPreset(p) {
     exercises = JSON.parse(JSON.stringify(p.exercises));
-    idx = 0; count = 0; running = false; resting = false;
+    idx = 0; count = 0; running = false; resting = false; hasStarted = false; cancelSeq();
     clearTimers();
     save(); renderSettings(); render();
     showToast(`'${p.name}' 프리셋을 적용했습니다`);

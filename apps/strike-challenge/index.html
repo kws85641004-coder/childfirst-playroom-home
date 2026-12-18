@@ -60,6 +60,13 @@
               <button type="button" class="ctrl-btn step-btn" data-teams="1">+</button>
             </div>
           </div>
+          <div class="setting-label">시작 대기 시간</div>
+          <div class="preset-row" id="startDelayRow">
+            <button type="button" class="ctrl-btn preset-btn start-delay-btn" data-delay="0.5">0.5초</button>
+            <button type="button" class="ctrl-btn preset-btn start-delay-btn selected" data-delay="1.0">1.0초</button>
+            <button type="button" class="ctrl-btn preset-btn start-delay-btn" data-delay="1.5">1.5초</button>
+            <button type="button" class="ctrl-btn preset-btn start-delay-btn" data-delay="2.0">2.0초</button>
+          </div>
           <div class="setting-label">연령별 보정 프리셋</div>
           <div class="preset-row" id="presetRow">
             <button type="button" class="ctrl-btn preset-btn" data-preset="유치부">유치부</button>
@@ -125,6 +132,7 @@
 
 <script src="../../assets/live/qrcode.js"></script>
 <script src="../../assets/live/live-client.js"></script>
+<script src="../../assets/start-sequence.js"></script>
 <script src="app.js"></script>
 <script src="../../assets/fs-keep.js"></script>
 </body>

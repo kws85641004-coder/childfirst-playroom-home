@@ -169,7 +169,7 @@
     showToast._t = setTimeout(() => toastEl.classList.remove("show"), 1600);
   }
 
-  let duration = 60, teamCount = 4, mode = "count";
+  let duration = 60, teamCount = 4, mode = "count", startDelay = 1.0;
   let calibrations = {};
   for (let i = 1; i <= 10; i++) calibrations[i] = { ...DEFAULT_CALIB };
   try {
@@ -177,12 +177,21 @@
     if (Number.isFinite(s.duration)) duration = Math.min(600, Math.max(5, s.duration));
     if (Number.isFinite(s.teamCount)) teamCount = Math.min(10, Math.max(1, s.teamCount));
     if (s.mode === "power" || s.mode === "count") mode = s.mode;
+    if ([0.5, 1.0, 1.5, 2.0].includes(Number(s.startDelay))) startDelay = Number(s.startDelay);
     if (s.calibrations) for (let i = 1; i <= 10; i++) {
       if (s.calibrations[i]) calibrations[i] = { ...DEFAULT_CALIB, ...s.calibrations[i] };
     }
   } catch (e) {}
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ duration, teamCount, mode, calibrations })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ duration, teamCount, mode, startDelay, calibrations })); } catch (e) {}
+  }
+  const seq = window.StartSequence
+    ? StartSequence.create({ soundOn: function () { return soundOn; } })
+    : { run: function (o) { if (o && o.onStart) o.onStart(); return true; }, cancel: function () {}, isRunning: function () { return false; } };
+  let preparing = false;
+  function cancelStartSequence() {
+    seq.cancel();
+    if (preparing) { preparing = false; syncTop(); }
   }
 
   let phase = "idle"; // idle | running | paused | finished
@@ -238,7 +247,9 @@
     const box = $("timerBox");
     box.textContent = fmt(remainMs);
     box.classList.toggle("urgent", phase === "running" && remainMs <= 10000);
-    $("startBtn").textContent = phase === "running" ? "일시정지" : phase === "paused" ? "계속" : "시작";
+    const startBtn = $("startBtn");
+    startBtn.textContent = preparing ? "준비 중…" : phase === "running" ? "일시정지" : phase === "paused" ? "계속" : "시작";
+    startBtn.disabled = preparing;
     $("modeCountBtn").classList.toggle("selected", mode === "count");
     $("modePowerBtn").classList.toggle("selected", mode === "power");
   }
@@ -299,21 +310,40 @@
     }
     syncTop();
   }
+  function beginRunning(playTone) {
+    lastTick = Date.now();
+    timerId = setInterval(tick, 100);
+    setPhase("running");
+    if (playTone) tone(880, 200, 0, 0.12);
+  }
   $("startBtn").addEventListener("click", () => {
+    if (preparing) return;
     if (phase === "running") {
+      seq.cancel();
       clearInterval(timerId); timerId = null;
       setPhase("paused");
+    } else if (phase === "paused") {
+      // 일시정지 후 계속은 시퀀스 없이 즉시 재개
+      beginRunning(true);
     } else {
-      if (phase === "finished" || phase === "idle") {
-        if (phase === "finished") { resetTeams(); remainMs = duration * 1000; renderTeams(); }
-      }
-      lastTick = Date.now();
-      timerId = setInterval(tick, 100);
-      setPhase("running");
-      tone(880, 200, 0, 0.12);
+      preparing = true;
+      syncTop();
+      const started = seq.run({
+        delay: startDelay,
+        onPhase: function (p) {
+          if (p === "ready" || p === "wait") { preparing = true; syncTop(); }
+        },
+        onStart: function () {
+          preparing = false;
+          if (phase === "finished") { resetTeams(); remainMs = duration * 1000; renderTeams(); }
+          beginRunning(false); // 삐 신호음은 시퀀스가 냄
+        }
+      });
+      if (!started) { preparing = false; syncTop(); }
     }
   });
   $("resetBtn").addEventListener("click", () => {
+    cancelStartSequence();
     clearInterval(timerId); timerId = null;
     resetTeams();
     remainMs = duration * 1000;
@@ -323,7 +353,7 @@
   });
   $("modeCountBtn").addEventListener("click", () => { mode = "count"; save(); syncTop(); renderTeams(); });
   $("modePowerBtn").addEventListener("click", () => { mode = "power"; save(); syncTop(); renderTeams(); });
-  $("exitBtn").addEventListener("click", () => { location.href = "../../index.html"; });
+  $("exitBtn").addEventListener("click", () => { cancelStartSequence(); location.href = "../../index.html"; });
   $("rankBtn").addEventListener("click", showResult);
 
   // ---- 결과창 ----
@@ -414,10 +444,16 @@
       wrap.appendChild(btn);
     }
   }
+  function renderStartDelay() {
+    document.querySelectorAll("#startDelayRow [data-delay]").forEach((btn) => {
+      btn.classList.toggle("selected", Number(btn.dataset.delay) === startDelay);
+    });
+  }
   function openSetting() {
+    cancelStartSequence();
     $("durationInput").value = duration;
     $("teamCountInput").value = teamCount;
-    renderSlots(); renderCalibList(); renderTeamChecks(); renderServerStatus();
+    renderSlots(); renderCalibList(); renderTeamChecks(); renderServerStatus(); renderStartDelay();
     if (host && host.room()) {
       $("roomCode").textContent = host.room();
       try { if (window.drawQrToCanvas) drawQrToCanvas($("qrCanvas"), host.joinUrl()); } catch (e) {}
@@ -428,10 +464,15 @@
   $("settingCloseBtn").addEventListener("click", () => $("settingModal").classList.remove("open"));
   $("resetAllBtn").addEventListener("click", () => {
     if (!confirm("모든 기기 연결을 초기화할까요?")) return;
+    cancelStartSequence();
     if (host) host.reset();
     showToast("전체 초기화했습니다");
   });
 
+  document.querySelectorAll("#startDelayRow [data-delay]").forEach((btn) => btn.addEventListener("click", () => {
+    startDelay = Number(btn.dataset.delay);
+    save(); renderStartDelay();
+  }));
   document.querySelectorAll("[data-dur]").forEach((btn) => btn.addEventListener("click", () => {
     duration = Math.min(600, Math.max(5, duration + Number(btn.dataset.dur)));
     $("durationInput").value = duration;
@@ -495,5 +536,6 @@
   syncTop();
   renderTeams();
   renderServerStatus();
+  renderStartDelay();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("../../sw.js").catch(() => {});
 })();

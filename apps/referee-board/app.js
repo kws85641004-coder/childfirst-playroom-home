@@ -280,7 +280,7 @@
 
   // ---- 상태 ----
   const settings = {
-    roundSec: 90, voiceCount: false, courtCount: 10, allowRefTimer: false,
+    roundSec: 90, voiceCount: false, courtCount: 10, allowRefTimer: false, startDelay: 1.0,
     blueName: "청", redName: "홍", judgeCount: 1, rounds: 1,
     scoreRule: "", penaltyRule: ""
   };
@@ -297,8 +297,14 @@
   } catch (e) {}
   settings.roundSec = Math.min(3600, Math.max(10, settings.roundSec | 0 || 90));
   settings.courtCount = Math.min(10, Math.max(1, settings.courtCount | 0 || 10));
+  if ([0.5, 1.0, 1.5, 2.0].indexOf(Number(settings.startDelay)) < 0) settings.startDelay = 1.0;
+  else settings.startDelay = Number(settings.startDelay);
 
   let phase = "idle"; // idle | running | paused | finished
+  let seqPreparing = false; // 시작 시퀀스(준비 음성→대기) 진행 중
+  const seq = window.StartSequence
+    ? StartSequence.create({ soundOn: function () { return soundOn; } })
+    : { run: function (o) { if (o && o.onStart) o.onStart(); return true; }, cancel: function () {}, isRunning: function () { return false; } };
   let remainSec = settings.roundSec;
   let endAt = 0;
   let tickTimer = null;
@@ -474,7 +480,12 @@
     hugeTimer.textContent = fmt(remainSec);
     hugeTimer.classList.toggle("warn", phase === "running" && remainSec <= 10 && remainSec > 0);
     hugeTimer.classList.toggle("finished", phase === "finished");
-    timerToggleBtn.textContent = phase === "running" ? "⏸ 일시정지" : phase === "paused" ? "▶ 계속" : "▶ 시작";
+    timerToggleBtn.disabled = seqPreparing;
+    timerToggleBtn.textContent = seqPreparing ? "준비 중…" : phase === "running" ? "⏸ 일시정지" : phase === "paused" ? "▶ 계속" : "▶ 시작";
+  }
+  function cancelSequence() {
+    if (seqPreparing || (seq.isRunning && seq.isRunning())) seq.cancel();
+    if (seqPreparing) { seqPreparing = false; renderTimer(); }
   }
   function stopTick() { if (tickTimer) clearInterval(tickTimer); tickTimer = null; }
   let lastPushedSec = null;
@@ -497,25 +508,46 @@
     }
     renderTimer();
   }
-  function toggleTimer() {
-    if (phase === "running") {
-      phase = "paused";
-      remainSec = Math.max(0, (endAt - Date.now()) / 1000);
-      stopTick();
-    } else {
-      if (phase === "finished" || remainSec <= 0) remainSec = settings.roundSec;
-      phase = "running";
-      lastSpoken = null;
-      endAt = Date.now() + remainSec * 1000;
-      stopTick();
-      tickTimer = setInterval(tick, 100);
-      tone(880, 140, 0, 0.1);
-    }
+  function startTimerNow(withTone) {
+    if (phase === "finished" || remainSec <= 0) remainSec = settings.roundSec;
+    phase = "running";
+    lastSpoken = null;
+    endAt = Date.now() + remainSec * 1000;
+    stopTick();
+    tickTimer = setInterval(tick, 100);
+    if (withTone) tone(880, 140, 0, 0.1);
     renderTimer();
     pushState();
   }
+  function toggleTimer() {
+    if (seqPreparing) return; // 준비 단계 중 중복 시작(호스트·심판 폰) 무시
+    if (phase === "running") {
+      cancelSequence();
+      phase = "paused";
+      remainSec = Math.max(0, (endAt - Date.now()) / 1000);
+      stopTick();
+      renderTimer();
+      pushState();
+    } else if (phase === "paused") {
+      startTimerNow(true); // 일시정지 후 계속은 시퀀스 없이 즉시 재개
+    } else {
+      // idle·finished(초기화 후 포함) 시작은 준비 음성→대기→삐 신호음 후 시작
+      seqPreparing = true;
+      renderTimer();
+      const started = seq.run({
+        delay: settings.startDelay,
+        onPhase: function () { if (seqPreparing) renderTimer(); },
+        onStart: function () {
+          seqPreparing = false;
+          startTimerNow(false); // 삐 신호음이 출발음이라 기존 시작음은 겹치지 않게 생략
+        }
+      });
+      if (!started) { seqPreparing = false; renderTimer(); }
+    }
+  }
   timerToggleBtn.addEventListener("click", toggleTimer);
   function resetTimer() {
+    cancelSequence();
     stopTick();
     phase = "idle";
     remainSec = settings.roundSec;
@@ -525,11 +557,12 @@
     pushState();
   }
   $("timerResetBtn").addEventListener("click", resetTimer);
-  $("exitBtn").addEventListener("click", () => { location.href = "../../index.html"; });
+  $("exitBtn").addEventListener("click", () => { cancelSequence(); location.href = "../../index.html"; });
 
   // ---- 세팅 모달 ----
   const settingsModal = $("settingsModal");
   $("settingsBtn").addEventListener("click", () => {
+    cancelSequence();
     syncSettingsUI();
     drawQr();
     renderSlotList();
@@ -560,6 +593,14 @@
     });
     courtCountRow.appendChild(btn);
   }
+
+  const startDelayRow = $("startDelayRow");
+  startDelayRow.querySelectorAll(".option-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      settings.startDelay = Number(btn.dataset.delay) || 1.0;
+      save(); syncSettingsUI();
+    });
+  });
 
   function setRoundSec(v) {
     settings.roundSec = Math.min(3600, Math.max(10, Math.round(v) || 90));
@@ -612,6 +653,8 @@
     $("roundSecInput").value = settings.roundSec;
     courtCountRow.querySelectorAll(".option-btn").forEach((b) =>
       b.classList.toggle("selected", Number(b.dataset.count) === settings.courtCount));
+    startDelayRow.querySelectorAll(".option-btn").forEach((b) =>
+      b.classList.toggle("selected", Number(b.dataset.delay) === settings.startDelay));
     const vt = $("voiceToggleBtn");
     vt.textContent = settings.voiceCount ? "숫자 음성 켜짐" : "숫자 음성 꺼짐";
     vt.classList.toggle("selected", settings.voiceCount);

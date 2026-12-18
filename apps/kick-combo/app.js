@@ -93,6 +93,8 @@
   let autoSec = 0; // 0 = 꺼짐
   let signalDelay = 1; // 0 = 끄기(딜레이 없이 바로)
   let noRepeat = true;
+  let startSeqOn = false; // 시작 시퀀스(준비 음성) 기본 꺼짐
+  let startDelay = 1.0;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (Array.isArray(s.kicks) && s.kicks.length) kicks = s.kicks.filter((k) => typeof k === "string" && k.trim());
@@ -100,9 +102,11 @@
     if (Number.isFinite(s.autoSec) && (s.autoSec === 0 || (s.autoSec >= 2 && s.autoSec <= 10))) autoSec = s.autoSec;
     if ([0, 0.5, 1, 1.5, 2].includes(s.signalDelay)) signalDelay = s.signalDelay;
     if (typeof s.noRepeat === "boolean") noRepeat = s.noRepeat;
+    if (typeof s.startSeqOn === "boolean") startSeqOn = s.startSeqOn;
+    if ([0.5, 1, 1.5, 2].includes(s.startDelay)) startDelay = s.startDelay;
   } catch (e) {}
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ kicks, autoSec, signalDelay, noRepeat })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ kicks, autoSec, signalDelay, noRepeat, startSeqOn, startDelay })); } catch (e) {}
   }
 
   // ===== 등급 =====
@@ -121,7 +125,8 @@
   function gradeOf(combo) { return GRADES.find((g) => combo >= g.min); }
 
   // ===== 상태 =====
-  let started = false, paused = false;
+  let started = false, paused = false, preparing = false;
+  const seq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
   let combo = 0;
   let currentKick = null, nextKick = null;
   let whistleTimer = null, whistleDeadline = 0, whistleRemain = null;
@@ -301,6 +306,10 @@
     advance();
   }
   function resetGame() {
+    if (seq) seq.cancel();
+    preparing = false;
+    $("startBtn").disabled = false;
+    $("startBtn").textContent = "시작";
     started = false;
     paused = false;
     combo = 0;
@@ -316,6 +325,7 @@
     render();
   }
   function setPaused(value) {
+    if (value && seq) seq.cancel();
     if (!started || paused === value) return;
     paused = value;
     if (paused) {
@@ -336,11 +346,27 @@
   }
 
   // ===== 입력 =====
-  $("startBtn").addEventListener("click", (e) => { e.stopPropagation(); startGame(); });
+  $("startBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (preparing) return;
+    if (!startSeqOn || !seq) { startGame(); return; }
+    preparing = true;
+    $("startBtn").disabled = true;
+    $("startBtn").textContent = "준비 중…";
+    seq.run({
+      delay: startDelay,
+      onStart: () => {
+        preparing = false;
+        $("startBtn").disabled = false;
+        $("startBtn").textContent = "시작";
+        startGame();
+      }
+    });
+  });
   $("kickArea").addEventListener("click", () => { if (started && !paused) advance(); });
   $("pauseBtn").addEventListener("click", () => setPaused(!paused));
   $("resetBtn").addEventListener("click", resetGame);
-  $("exitBtn").addEventListener("click", () => { location.href = "../../index.html"; });
+  $("exitBtn").addEventListener("click", () => { if (seq) seq.cancel(); location.href = "../../index.html"; });
   addEventListener("keydown", (e) => {
     if ($("settingModal").style.display !== "none") return;
     if (e.code === "Space") {
@@ -398,11 +424,21 @@
       btn.addEventListener("click", () => { signalDelay = sec; save(); buildOptions(); });
       delayRow.appendChild(btn);
     });
+    const ss = $("startSeqBtn");
+    ss.textContent = startSeqOn ? "켜짐 (준비 음성 후 시작)" : "꺼짐";
+    ss.classList.toggle("selected", startSeqOn);
+    document.querySelectorAll("#startDelayRow [data-start-delay]").forEach((btn) => {
+      btn.classList.toggle("selected", Number(btn.dataset.startDelay) === startDelay);
+    });
     const nr = $("noRepeatBtn");
     nr.textContent = noRepeat ? "켜짐 (같은 동작 연속 방지)" : "꺼짐";
     nr.classList.toggle("selected", noRepeat);
   }
   $("noRepeatBtn").addEventListener("click", () => { noRepeat = !noRepeat; save(); buildOptions(); });
+  $("startSeqBtn").addEventListener("click", () => { startSeqOn = !startSeqOn; save(); buildOptions(); });
+  document.querySelectorAll("#startDelayRow [data-start-delay]").forEach((btn) => {
+    btn.addEventListener("click", () => { startDelay = Number(btn.dataset.startDelay); save(); buildOptions(); });
+  });
   $("addKickBtn").addEventListener("click", () => {
     const input = $("kickInput");
     const name = input.value.trim();

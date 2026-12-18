@@ -18,7 +18,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .huge-timer.finished{color:var(--red);animation:blink .5s step-end infinite alternate}
 @keyframes blink{from{opacity:1}to{opacity:.25}}
 .timer-btn{height:64px;padding:0 30px;font-size:26px;font-weight:900;border-radius:14px}
-.timer-btn.start{background:#2563eb;border-color:#3b82f6;color:#fff;min-width:150px}
+.timer-btn.start{background:#2563eb;border-color:#3b82f6;color:#fff;min-width:196px}
+.timer-btn:disabled{background:#475569;border-color:#64748b;color:#e2e8f0;cursor:default;opacity:.85}
 .top-actions{width:240px;display:flex;justify-content:flex-end;gap:10px}
 .top-btn{height:56px;padding:0 22px;font-size:22px;font-weight:900;border-radius:13px}
 .court-grid{flex:1;min-height:0;display:grid;gap:14px}

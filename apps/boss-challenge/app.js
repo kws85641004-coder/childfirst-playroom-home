@@ -63,7 +63,7 @@
   const KEY = "ifirst_boss_challenge_v1";
   const settings = {
     bossIdx: 0, maxHp: 3000, timeSec: 120, mode: "normal",
-    cutline: 120, crit1: 150, crit2: 200, teamCount: 4, calibrations: {}
+    cutline: 120, crit1: 150, crit2: 200, teamCount: 4, startDelay: 1.0, calibrations: {}
   };
   for (let i = 1; i <= 10; i++) settings.calibrations[i] = { ...DEFAULT_CAL };
   try {
@@ -76,6 +76,7 @@
     if (s.crit1 > 0) settings.crit1 = s.crit1;
     if (s.crit2 > 0) settings.crit2 = s.crit2;
     if (s.teamCount >= 1 && s.teamCount <= 10) settings.teamCount = s.teamCount;
+    if ([0.5, 1.0, 1.5, 2.0].includes(Number(s.startDelay))) settings.startDelay = Number(s.startDelay);
     if (s.calibrations) for (let i = 1; i <= 10; i++) {
       const c = s.calibrations[i];
       if (c) settings.calibrations[i] = {
@@ -227,6 +228,14 @@
   let recentHits = []; // {slot, at}
   let lastComboAt = 0;
   let calTarget = 0; // 0 = 전체
+  let startPending = false; // 준비 시퀀스 진행 중 (phase는 idle 유지 → 타격·응원 차단)
+  const seq = window.StartSequence
+    ? StartSequence.create({ soundOn: function () { return soundOn; } })
+    : { run: function (o) { if (o && o.onStart) o.onStart(); return true; }, cancel: function () {} };
+  function cancelStartSequence() {
+    seq.cancel();
+    if (startPending) { startPending = false; renderBattle(); }
+  }
 
   function freshStats() {
     stats = {};
@@ -303,10 +312,12 @@
       ratio <= 0.2 ? "🔥 마지막 일격 찬스!" :
       ratio <= 0.5 ? "😡 보스가 분노했어요!" :
       settings.mode === "hard" ? "🛡️ 방어막! 커트라인 " + settings.cutline + " 이상만 관통" : "";
-    $("startBtn").textContent =
+    const startBtn = $("startBtn");
+    startBtn.textContent = startPending ? "준비 중…" :
       phase === "running" ? "⏸ 일시정지" :
       phase === "paused" ? "▶ 계속" :
       phase === "finished" ? "▶ 다시 시작" : "▶ 시작";
+    startBtn.disabled = startPending;
   }
   function renderTeamDots() {
     const wrap = $("teamDots");
@@ -359,7 +370,7 @@
     }
   }
   function applyHit(slot, power) {
-    if (phase !== "running" || hp <= 0) return;
+    if (startPending || phase !== "running" || hp <= 0) return;
     power = Math.max(0, Math.round(power));
     totalHits++;
     const st = stats[slot];
@@ -399,6 +410,7 @@
   }
 
   function resetBattle() {
+    cancelStartSequence();
     phase = "idle";
     hp = settings.maxHp;
     remainSec = settings.timeSec;
@@ -432,23 +444,44 @@
   }
   function stopTick() { if (tickTimer) clearInterval(tickTimer); tickTimer = null; }
 
+  function beginBattleWithSequence() {
+    if (startPending) return;
+    resetBattle(); // phase=idle로 초기화·전파 (준비 중 타격·응원 차단)
+    startPending = true;
+    renderBattle();
+    const started = seq.run({
+      delay: settings.startDelay,
+      onPhase: function () {},
+      onStart: function () {
+        startPending = false;
+        phase = "running";
+        startTick();
+        renderBattle();
+        pushState();
+      }
+    });
+    if (started === false) { startPending = false; renderBattle(); }
+  }
   $("startBtn").addEventListener("click", () => {
+    if (startPending) return;
     if (phase === "running") {
+      cancelStartSequence();
       phase = "paused";
+      renderBattle();
+      pushState();
     } else if (phase === "paused") {
+      // 일시정지 후 계속은 시퀀스 없이 즉시 재개
       phase = "running";
       lastTickAt = Date.now();
+      renderBattle();
+      pushState();
     } else {
-      resetBattle();
-      phase = "running";
-      startTick();
+      beginBattleWithSequence();
     }
-    renderBattle();
-    pushState();
   });
-  $("resetBtn").addEventListener("click", () => { resetBattle(); showToast("초기화했어요"); });
+  $("resetBtn").addEventListener("click", () => { cancelStartSequence(); resetBattle(); showToast("초기화했어요"); });
   $("cheerBtn").addEventListener("click", () => {
-    if (phase !== "running" || hp <= 0) { showToast("전투 중에만 응원 타격할 수 있어요"); return; }
+    if (startPending || phase !== "running" || hp <= 0) { showToast("전투 중에만 응원 타격할 수 있어요"); return; }
     totalHits++;
     popup("⚡ 30", "cheer");
     shakeBoss();
@@ -456,7 +489,7 @@
     dealDamage(30);
     renderBattle();
   });
-  $("exitBtn").addEventListener("click", () => { location.href = "../../index.html"; });
+  $("exitBtn").addEventListener("click", () => { cancelStartSequence(); location.href = "../../index.html"; });
 
   function finish(cleared) {
     phase = "finished";
@@ -490,11 +523,7 @@
   $("resultCloseBtn").addEventListener("click", () => { $("resultModal").style.display = "none"; });
   $("resultAgainBtn").addEventListener("click", () => {
     $("resultModal").style.display = "none";
-    resetBattle();
-    phase = "running";
-    startTick();
-    renderBattle();
-    pushState();
+    beginBattleWithSequence();
   });
 
   // ================= 세팅 =================
@@ -592,6 +621,9 @@
     $("crit2Input").value = settings.crit2;
     $("modeNormalBtn").classList.toggle("selected", settings.mode === "normal");
     $("modeHardBtn").classList.toggle("selected", settings.mode === "hard");
+    document.querySelectorAll(".start-delay-btn").forEach((btn) => {
+      btn.classList.toggle("selected", Number(btn.dataset.delay) === settings.startDelay);
+    });
   }
   function readSettingInputs() {
     settings.maxHp = Math.min(99999, Math.max(100, Number($("hpInput").value) || 3000));
@@ -611,8 +643,16 @@
   });
   $("modeNormalBtn").addEventListener("click", () => { settings.mode = "normal"; saveSettings(); syncSettingInputs(); renderBattle(); });
   $("modeHardBtn").addEventListener("click", () => { settings.mode = "hard"; saveSettings(); syncSettingInputs(); renderBattle(); });
+  document.querySelectorAll(".start-delay-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      settings.startDelay = Number(btn.dataset.delay) || 1.0;
+      saveSettings();
+      syncSettingInputs();
+    });
+  });
 
   $("settingBtn").addEventListener("click", () => {
+    cancelStartSequence();
     buildBossGrid();
     syncSettingInputs();
     renderSlotGrid();
