@@ -255,7 +255,7 @@
     segmentRemain = currentExercise().sec;
     lastSpokenSec = null;
     showName(currentExercise().name);
-    if (window.FxSound && soundOn) FxSound.whistle(); else tone(1046, 180, 0, 0.12);
+    
     speak(currentExercise().name);
     endAt = Date.now() + segmentRemain * 1000;
     syncRun();
