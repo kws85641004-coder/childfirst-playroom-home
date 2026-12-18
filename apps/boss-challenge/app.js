@@ -120,7 +120,7 @@
       else if (phase === "finished") el.textContent = "🏁 종료! 수고했어요 (측정 잠금)";
       else el.textContent = "대기 중… TV에서 시작하면 측정해요";
     }
-    const dev = (window.LiveSync && room) ? LiveSync.createDevice("boss", room, {
+    const dev = (window.LiveSync && room) ? LiveSync.createDevice("strike", room, {
       onHostState(state) {
         if (!state) return;
         if (state.phase) phase = state.phase;
@@ -243,7 +243,7 @@
   }
   freshStats();
 
-  const host = window.LiveSync ? LiveSync.createHost("boss", {
+  const host = window.LiveSync ? LiveSync.createHost("strike", {
     onEvent(slot, event) {
       if (event && event.type === "hit" && Number.isFinite(event.power)) applyHit(slot, event.power);
     },
