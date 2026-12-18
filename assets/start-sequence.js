@@ -37,6 +37,19 @@
     osc.stop(t + 0.4);
   }
   function speakReady(done) {
+    var preTick = true;
+    try {
+      var h = JSON.parse(localStorage.getItem("ifirst_playroom_home_v1") || "{}");
+      preTick = h.preTickOn !== false;
+    } catch (e) {}
+    if (preTick && window.FxSound) {
+      FxSound.tone(1500, 90, 0, 0.12);
+      setTimeout(function () { speakReadyVoice(done); }, 290);
+      return;
+    }
+    speakReadyVoice(done);
+  }
+  function speakReadyVoice(done) {
     if (window.FxSound && window.ReadyVoiceDataUri) {
       var called = false;
       var once = function () { if (!called) { called = true; done(); } };

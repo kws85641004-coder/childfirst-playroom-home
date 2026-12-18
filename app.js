@@ -39,7 +39,9 @@
       tvPad: false,
       cardFontSize: 16,
       fxVolume: 2.0,
-      wakeLockOn: true
+      wakeLockOn: true,
+      preTickOn: true,
+      btNoiseOn: true
     };
   }
 
@@ -119,7 +121,9 @@
         tvPad: Boolean(parsed.tvPad),
         cardFontSize: Number.isFinite(fontSize) ? Math.min(24, Math.max(13, Math.round(fontSize))) : 16,
         fxVolume: Number.isFinite(Number(parsed.fxVolume)) ? Math.min(2, Math.max(1, Number(parsed.fxVolume))) : 2.0,
-        wakeLockOn: parsed.wakeLockOn !== false
+        wakeLockOn: parsed.wakeLockOn !== false,
+        preTickOn: parsed.preTickOn !== false,
+        btNoiseOn: parsed.btNoiseOn !== false
       };
     } catch (e) {
       return buildDefaultState();
@@ -1171,6 +1175,20 @@
   }
   var fxMinus = document.getElementById("fxMinusBtn");
   var fxPlus = document.getElementById("fxPlusBtn");
+  function syncSoundToggles() {
+    var pt = document.getElementById("preTickBtn");
+    var bn = document.getElementById("btNoiseBtn");
+    if (pt) { pt.textContent = state.preTickOn ? "켬" : "끔"; pt.classList.toggle("active", state.preTickOn); }
+    if (bn) { bn.textContent = state.btNoiseOn ? "켬" : "끔"; bn.classList.toggle("active", state.btNoiseOn); }
+  }
+  syncSoundToggles();
+  var preTickBtn = document.getElementById("preTickBtn");
+  if (preTickBtn) preTickBtn.addEventListener("click", () => { state.preTickOn = !state.preTickOn; saveState(); syncSoundToggles(); });
+  var btNoiseBtn = document.getElementById("btNoiseBtn");
+  if (btNoiseBtn) btNoiseBtn.addEventListener("click", () => {
+    state.btNoiseOn = !state.btNoiseOn; saveState(); syncSoundToggles();
+    if (window.FxSoundNoise) { if (state.btNoiseOn) FxSoundNoise.start(); else FxSoundNoise.stop(); }
+  });
   if (fxMinus) fxMinus.addEventListener("click", () => setFxVolume(state.fxVolume - 0.1));
   if (fxPlus) fxPlus.addEventListener("click", () => setFxVolume(state.fxVolume + 0.1));
   syncFxVolume();

@@ -86,6 +86,12 @@
           <span class="font-size-value" id="fxVolumeValue">200%</span>
           <button type="button" class="ctrl-btn" id="fxPlusBtn" aria-label="효과음 크게">+</button>
         </div>
+        <div class="settings-row">
+          <span class="field-label">예비 틱음</span>
+          <button type="button" class="ctrl-btn active" id="preTickBtn">켬</button>
+          <span class="field-label">블루투스 절전 방지</span>
+          <button type="button" class="ctrl-btn active" id="btNoiseBtn">켬</button>
+        </div>
       </div>
       <button type="button" class="ctrl-btn" id="installAppBtn" style="height: 42px;">웹앱 설치하기</button>
       <div class="modal-actions">
@@ -185,8 +191,9 @@
 
   <div class="toast" id="toast"></div>
 
+  <script src="assets/bt-noise.js?v=42"></script>
+<script src="assets/sound.js?v=42"></script>
   <script src="app.js"></script>
-<script src="./assets/sound.js"></script>
 <script src="./assets/fs-keep.js"></script>
 <div id="appOverlay" style="position:fixed;inset:0;background:#090c12;z-index:9999;display:none"><div id="appLoading" style="position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#9aa5b5;font-size:22px;font-weight:800">불러오는 중…</div><iframe id="appFrame" title="앱" style="width:100%;height:100%;border:0;display:block" allow="camera; microphone; fullscreen; autoplay"></iframe></div>
 <style>#appOverlay.open{display:block !important}</style>
