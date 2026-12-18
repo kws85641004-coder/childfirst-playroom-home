@@ -25,91 +25,35 @@
     showToast._t = setTimeout(() => toastEl.classList.remove("show"), 1600);
   }
 
-  // ===== 소리 (Web Audio 합성) =====
-  function audioCtx() {
-    if (!soundOn) return null;
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      const ctx = audioCtx._ctx || (audioCtx._ctx = new AC());
-      if (ctx.state === "suspended") ctx.resume();
-      return ctx;
-    } catch (e) { return null; }
-  }
-  function tone(freq, durMs, delayMs, vol, type) {
-    const ctx = audioCtx();
-    if (!ctx) return;
-    try {
-      const t0 = ctx.currentTime + (delayMs || 0) / 1000;
-      const osc = ctx.createOscillator(), gain = ctx.createGain();
-      osc.type = type || "sine";
-      osc.frequency.setValueAtTime(freq, t0);
-      gain.gain.setValueAtTime(vol || 0.1, t0);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durMs / 1000);
-      osc.connect(gain); gain.connect(ctx.destination);
-      osc.start(t0); osc.stop(t0 + durMs / 1000 + 0.02);
-    } catch (e) {}
-  }
-  function transitionSound() { // 띠링
-    tone(1568, 160, 0, 0.09);
-    tone(2093, 220, 70, 0.09);
-  }
-  function whistleSound() { // 휘슬 합성: 고음 + 빠른 비브라토
-    const ctx = audioCtx();
-    if (!ctx) return;
-    try {
-      const t0 = ctx.currentTime;
-      const dur = 0.42;
-      const osc = ctx.createOscillator(), gain = ctx.createGain();
-      const lfo = ctx.createOscillator(), lfoGain = ctx.createGain();
-      osc.type = "square";
-      osc.frequency.setValueAtTime(2350, t0);
-      lfo.type = "sine";
-      lfo.frequency.setValueAtTime(32, t0);
-      lfoGain.gain.setValueAtTime(320, t0);
-      lfo.connect(lfoGain); lfoGain.connect(osc.frequency);
-      const filter = ctx.createBiquadFilter();
-      filter.type = "bandpass";
-      filter.frequency.setValueAtTime(2350, t0);
-      filter.Q.setValueAtTime(2.2, t0);
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.exponentialRampToValueAtTime(0.16, t0 + 0.03);
-      gain.gain.setValueAtTime(0.16, t0 + dur - 0.07);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      osc.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
-      osc.start(t0); lfo.start(t0);
-      osc.stop(t0 + dur + 0.02); lfo.stop(t0 + dur + 0.02);
-    } catch (e) {}
-  }
-  function fanfare() {
-    [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 340, i * 150, 0.13, "triangle"));
-    tone(1319, 700, 900, 0.13, "triangle");
-  }
+  // ===== 소리: 출발/종료 휘슬만 =====
+  function whistle() { try { if (soundOn && window.FxSound) FxSound.whistle(); } catch (e) {} }
+  function endWhistle() { try { if (soundOn && window.FxSound) FxSound.longAlarm(); } catch (e) {} }
+  function preTick() { try { if (soundOn && window.FxSound) FxSound.tone(1500, 90, 0, 0.12); } catch (e) {} }
 
   // ===== 설정 =====
   const KEY = "ifirst_kick_combo_v1";
   const DEFAULT_KICKS = ["앞차기", "돌려차기", "옆차기", "뒤차기", "내려차기", "후려차기", "이단 앞차기", "뛰어 앞차기", "회전 돌려차기", "가위차기", "뛰어 돌려차기", "밀어차기"];
   let kicks = DEFAULT_KICKS.slice();
-  let autoSec = 0; // 0 = 꺼짐
-  let signalDelay = 1; // 0 = 끄기(딜레이 없이 바로)
+  let mode = "auto"; // auto | manual
+  let autoSec = 8;
   let noRepeat = true;
-  let startSeqOn = false; // 시작 시퀀스(준비 음성) 기본 꺼짐
-  let startDelay = 1.5;
+  let totalSets = 0; // 0 = 무한
+  let fixedThird = "";
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (Array.isArray(s.kicks) && s.kicks.length) kicks = s.kicks.filter((k) => typeof k === "string" && k.trim());
     if (!kicks.length) kicks = DEFAULT_KICKS.slice();
-    if (Number.isFinite(s.autoSec) && (s.autoSec === 0 || (s.autoSec >= 2 && s.autoSec <= 10))) autoSec = s.autoSec;
-    if ([0, 0.5, 1, 1.5, 2].includes(s.signalDelay)) signalDelay = s.signalDelay;
+    if (s.mode === "manual" || s.mode === "auto") mode = s.mode;
+    if (Number.isFinite(s.autoSec) && s.autoSec >= 4 && s.autoSec <= 20) autoSec = s.autoSec;
     if (typeof s.noRepeat === "boolean") noRepeat = s.noRepeat;
-    if (typeof s.startSeqOn === "boolean") startSeqOn = s.startSeqOn;
-    if ([1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
+    if ([0, 5, 10].includes(s.totalSets)) totalSets = s.totalSets;
+    if (typeof s.fixedThird === "string") fixedThird = s.fixedThird;
   } catch (e) {}
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ kicks, autoSec, signalDelay, noRepeat, startSeqOn, startDelay })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ kicks, mode, autoSec, noRepeat, totalSets, fixedThird })); } catch (e) {}
   }
 
-  // ===== 등급 =====
+  // ===== 등급 (색상 유지용) =====
   const GRADES = [
     { min: 300, name: "KICK GOD", color: "#ffd700", deep: "#402a00" },
     { min: 250, name: "MYTHIC", color: "#a3e635", deep: "#263a08" },
@@ -126,148 +70,73 @@
 
   // ===== 상태 =====
   let started = false, paused = false, preparing = false;
-  const seq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
-  let combo = 0;
-  let currentKick = null, nextKick = null;
-  let whistleTimer = null, whistleDeadline = 0, whistleRemain = null;
+  let setCount = 0;
+  let currentSet = [];
   let autoRaf = null, autoDeadline = 0, autoRemain = null;
+  let prepTimers = [];
 
   const comboBadge = $("comboBadge"), gradeBadge = $("gradeBadge"), nextPreview = $("nextPreview");
-  const kickNum = $("kickNum"), kickName = $("kickName");
+  const nameEls = [$("kickName1"), $("kickName2"), $("kickName3")];
   const gaugeTrack = $("gaugeTrack"), gaugeFill = $("gaugeFill");
 
-  function pickKick(exclude) {
-    let pool = kicks;
-    if (noRepeat && kicks.length > 1 && exclude) pool = kicks.filter((k) => k !== exclude);
-    return pool[Math.floor(Math.random() * pool.length)];
-  }
-  function fitName() {
-    let size = 210;
-    kickName.style.fontSize = size + "px";
-    while (kickName.scrollWidth > 1160 && size > 60) {
-      size -= 10;
-      kickName.style.fontSize = size + "px";
+  function pickSet() {
+    const third = fixedThird && kicks.includes(fixedThird) ? fixedThird : null;
+    const result = [];
+    for (let i = 0; i < 3; i++) {
+      if (i === 2 && third) { result.push(third); continue; }
+      let pool = kicks;
+      if (noRepeat && kicks.length > 1) {
+        const excluded = new Set(result);
+        if (third) excluded.add(third);
+        const filtered = kicks.filter((k) => !excluded.has(k));
+        if (filtered.length) pool = filtered;
+      }
+      result.push(pool[Math.floor(Math.random() * pool.length)]);
     }
+    return result;
+  }
+  function fitNames() {
+    nameEls.forEach((el) => {
+      let size = 110;
+      el.style.fontSize = size + "px";
+      while (el.scrollWidth > 900 && size > 44) {
+        size -= 6;
+        el.style.fontSize = size + "px";
+      }
+    });
   }
   function render() {
-    const grade = gradeOf(combo);
+    const grade = gradeOf(setCount * 3);
     document.documentElement.style.setProperty("--grade", grade.color);
     document.documentElement.style.setProperty("--grade-deep", grade.deep);
-    comboBadge.textContent = `콤보 ${combo}`;
+    comboBadge.textContent = totalSets > 0 ? `세트 ${setCount} / ${totalSets}` : `세트 ${setCount}`;
     gradeBadge.textContent = grade.name;
-    nextPreview.textContent = started && nextKick ? `다음: ${nextKick}` : "다음: -";
-    if (started) {
-      kickNum.textContent = `${combo}번`;
-      kickName.textContent = currentKick || "";
-      fitName();
+    nextPreview.textContent = started ? (mode === "auto" ? `자동 ${autoSec}초` : "수동 넘기기") : "다음: -";
+    if (started && currentSet.length === 3) {
+      nameEls.forEach((el, i) => { el.textContent = currentSet[i]; });
+      fitNames();
     }
     $("pauseBtn").disabled = !started;
     $("pauseBtn").textContent = paused ? "계속" : "일시정지";
     $("pausedLabel").style.display = started && paused ? "" : "none";
-    gaugeTrack.style.display = started && autoSec > 0 ? "" : "none";
+    $("nextBtn").style.display = started && mode === "manual" ? "" : "none";
+    gaugeTrack.style.display = started && mode === "auto" ? "" : "none";
   }
-
-  // ===== 효과 =====
   function flashFrame() {
     const el = $("flashFrame");
     el.classList.remove("flash");
     void el.offsetWidth;
     el.classList.add("flash");
   }
-  function sparkles() {
-    const layer = $("sparkleLayer");
-    const icons = ["⭐", "✨", "💫", "🌟"];
-    for (let i = 0; i < 26; i++) {
-      const s = document.createElement("span");
-      s.className = "sparkle";
-      s.textContent = icons[Math.floor(Math.random() * icons.length)];
-      s.style.left = 60 + Math.random() * 1140 + "px";
-      s.style.top = 300 + Math.random() * 380 + "px";
-      s.style.animationDelay = Math.random() * 0.25 + "s";
-      layer.appendChild(s);
-      setTimeout(() => s.remove(), 1500);
-    }
-  }
-  let fxParticles = [], fxRaf = null;
-  function fireworks() {
-    const canvas = $("fxCanvas"), ctx = canvas.getContext("2d");
-    const colors = ["#ffd166", "#ef476f", "#4ea8de", "#52b788", "#a78bfa", "#f77f00", "#ffffff"];
-    for (let burst = 0; burst < 5; burst++) {
-      const cx = 180 + Math.random() * 920, cy = 140 + Math.random() * 300;
-      const color = colors[Math.floor(Math.random() * colors.length)];
-      for (let i = 0; i < 46; i++) {
-        const angle = (Math.PI * 2 * i) / 46 + Math.random() * 0.15;
-        const speed = 2.4 + Math.random() * 4.6;
-        fxParticles.push({
-          x: cx, y: cy,
-          vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-          life: 1, decay: 0.008 + Math.random() * 0.01,
-          color, delay: burst * 14
-        });
-      }
-    }
-    if (fxRaf) return;
-    const step = () => {
-      ctx.clearRect(0, 0, 1280, 800);
-      fxParticles = fxParticles.filter((p) => p.life > 0);
-      fxParticles.forEach((p) => {
-        if (p.delay > 0) { p.delay--; return; }
-        p.x += p.vx; p.y += p.vy; p.vy += 0.055; p.life -= p.decay;
-        ctx.globalAlpha = Math.max(0, p.life);
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      ctx.globalAlpha = 1;
-      if (fxParticles.length) fxRaf = requestAnimationFrame(step);
-      else { fxRaf = null; ctx.clearRect(0, 0, 1280, 800); }
-    };
-    fxRaf = requestAnimationFrame(step);
-  }
-  function gradePopup(text) {
-    const el = $("gradePopup");
-    el.textContent = text;
-    el.classList.remove("show");
-    void el.offsetWidth;
-    el.classList.add("show");
-  }
-  function milestoneEffects() {
-    if (combo <= 0) return;
-    const big = combo === 50 || combo === 100 || combo === 200 || (combo >= 300 && combo % 50 === 0);
-    if (big) {
-      fireworks();
-      fanfare();
-      gradePopup(`${combo} 콤보! ${gradeOf(combo).name}`);
-    } else if (combo % 10 === 0) {
-      sparkles();
-      tone(1175, 200, 0, 0.1);
-      tone(1568, 260, 110, 0.1);
-    }
-  }
 
-  // ===== 타이밍 (전환음 → 딜레이 → 휘슬 / 자동 넘기기) =====
-  function clearWhistle() {
-    if (whistleTimer) clearTimeout(whistleTimer);
-    whistleTimer = null;
-  }
-  function scheduleWhistle(delayMs) {
-    clearWhistle();
-    whistleDeadline = performance.now() + delayMs;
-    whistleTimer = setTimeout(() => {
-      whistleTimer = null;
-      whistleRemain = null;
-      whistleSound();
-      flashFrame();
-    }, delayMs);
-  }
+  // ===== 자동 전환 =====
   function stopAuto() {
     if (autoRaf) cancelAnimationFrame(autoRaf);
     autoRaf = null;
   }
   function startAuto(remainMs) {
     stopAuto();
-    if (!started || paused || autoSec <= 0) return;
+    if (!started || paused || mode !== "auto") return;
     const total = autoSec * 1000;
     autoDeadline = performance.now() + (remainMs == null ? total : remainMs);
     const step = () => {
@@ -279,66 +148,70 @@
     autoRaf = requestAnimationFrame(step);
   }
 
+  function finishAll() {
+    started = false;
+    paused = false;
+    stopAuto();
+    endWhistle();
+    $("doneSub").textContent = `${totalSets}세트 완료했습니다`;
+    $("doneModal").style.display = "flex";
+    render();
+  }
   function advance() {
     if (!started || paused) return;
-    combo += 1;
-    currentKick = nextKick || pickKick(null);
-    nextKick = pickKick(currentKick);
+    if (totalSets > 0 && setCount >= totalSets) { finishAll(); return; }
+    setCount += 1;
+    currentSet = pickSet();
     render();
-    kickName.classList.remove("pop");
-    void kickName.offsetWidth;
-    kickName.classList.add("pop");
-    transitionSound();
-    let delayMs = signalDelay * 1000;
-    if (autoSec > 0) delayMs = Math.min(delayMs, Math.max(0, autoSec * 1000 - 180));
-    scheduleWhistle(delayMs);
-    milestoneEffects();
+    const wrap = $("kickWrap");
+    wrap.classList.remove("pop");
+    void wrap.offsetWidth;
+    wrap.classList.add("pop");
+    whistle();
+    flashFrame();
     startAuto();
   }
   function startGame() {
     started = true;
     paused = false;
-    combo = 0;
-    currentKick = null;
-    nextKick = pickKick(null);
+    setCount = 0;
+    currentSet = [];
     $("waitWrap").style.display = "none";
     $("kickWrap").style.display = "";
     advance();
   }
-  function resetGame() {
-    if (seq) seq.cancel();
+  function cancelPrep() {
+    prepTimers.forEach(clearTimeout);
+    prepTimers = [];
     preparing = false;
+    if ("speechSynthesis" in window) { try { speechSynthesis.cancel(); } catch (e) {} }
     $("startBtn").disabled = false;
     $("startBtn").textContent = "시작";
+  }
+  function resetGame() {
+    cancelPrep();
     started = false;
     paused = false;
-    combo = 0;
-    currentKick = null;
-    nextKick = null;
-    clearWhistle();
+    setCount = 0;
+    currentSet = [];
     stopAuto();
-    whistleRemain = null;
     autoRemain = null;
+    $("doneModal").style.display = "none";
     $("waitWrap").style.display = "";
     $("kickWrap").style.display = "none";
+    $("nextBtn").style.display = "none";
     gaugeFill.style.width = "100%";
     render();
   }
   function setPaused(value) {
-    if (value && seq) seq.cancel();
     if (!started || paused === value) return;
     paused = value;
     if (paused) {
-      if (whistleTimer) {
-        whistleRemain = Math.max(0, whistleDeadline - performance.now());
-        clearWhistle();
-      }
       if (autoRaf) {
         autoRemain = Math.max(0, autoDeadline - performance.now());
         stopAuto();
       }
     } else {
-      if (whistleRemain != null) { scheduleWhistle(whistleRemain); whistleRemain = null; }
       startAuto(autoRemain);
       autoRemain = null;
     }
@@ -348,31 +221,48 @@
   // ===== 입력 =====
   $("startBtn").addEventListener("click", (e) => {
     e.stopPropagation();
-    if (preparing) return;
-    if (!startSeqOn || !seq) { startGame(); return; }
+    if (preparing || started) return;
     preparing = true;
     $("startBtn").disabled = true;
     $("startBtn").textContent = "준비 중…";
-    seq.run({
-      delay: startDelay,
-      onStart: () => {
+    preTick();
+    const begin = () => {
+      if (!preparing) return;
+      prepTimers.push(setTimeout(() => {
+        if (!preparing) return;
         preparing = false;
         $("startBtn").disabled = false;
         $("startBtn").textContent = "시작";
-        startGame();
-      }
-    });
+        startGame(); // advance()에서 출발 휘슬 재생
+      }, 1000));
+    };
+    prepTimers.push(setTimeout(() => {
+      if (!preparing) return;
+      if (!soundOn || !("speechSynthesis" in window)) { begin(); return; }
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance("준비");
+        u.lang = "ko-KR"; u.rate = 1.0; u.volume = 1.0;
+        let done = false;
+        const finish = () => { if (!done) { done = true; begin(); } };
+        u.onend = finish;
+        u.onerror = finish;
+        speechSynthesis.speak(u);
+        prepTimers.push(setTimeout(finish, 2500));
+      } catch (err) { begin(); }
+    }, 300));
   });
-  $("kickArea").addEventListener("click", () => { if (started && !paused) advance(); });
+  $("nextBtn").addEventListener("click", (e) => { e.stopPropagation(); if (started && !paused) advance(); });
+  $("kickArea").addEventListener("click", () => { if (started && !paused && mode === "manual") advance(); });
   $("pauseBtn").addEventListener("click", () => setPaused(!paused));
   $("resetBtn").addEventListener("click", resetGame);
-  $("exitBtn").addEventListener("click", () => { if (seq) seq.cancel(); location.href = "../../index.html"; });
+  $("exitBtn").addEventListener("click", () => { cancelPrep(); location.href = "../../index.html"; });
+  $("doneCloseBtn").addEventListener("click", resetGame);
   addEventListener("keydown", (e) => {
     if ($("settingModal").style.display !== "none") return;
     if (e.code === "Space") {
       e.preventDefault();
-      if (!started) startGame();
-      else if (!paused) advance();
+      if (started && !paused && mode === "manual") advance();
     } else if (e.code === "KeyP") setPaused(!paused);
   });
 
@@ -393,9 +283,10 @@
       del.addEventListener("click", () => {
         if (kicks.length <= 1) { showToast("발차기는 최소 1개 이상 있어야 합니다"); return; }
         kicks.splice(i, 1);
+        if (fixedThird && !kicks.includes(fixedThird)) fixedThird = "";
         save();
         buildKickList();
-        if (nextKick && !kicks.includes(nextKick)) nextKick = pickKick(currentKick);
+        buildOptions();
         render();
       });
       chip.appendChild(label);
@@ -403,42 +294,41 @@
       list.appendChild(chip);
     });
   }
-  function buildOptions() {
-    const autoRow = $("autoRow");
-    autoRow.innerHTML = "";
-    [0, 2, 3, 4, 5, 6, 7, 8, 9, 10].forEach((sec) => {
+  function optionButtons(rowId, items, current, onPick) {
+    const row = $(rowId);
+    row.innerHTML = "";
+    items.forEach(([value, label]) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "option-btn" + (autoSec === sec ? " selected" : "");
-      btn.textContent = sec === 0 ? "꺼짐" : sec + "초";
-      btn.addEventListener("click", () => { autoSec = sec; save(); buildOptions(); render(); });
-      autoRow.appendChild(btn);
-    });
-    const delayRow = $("delayRow");
-    delayRow.innerHTML = "";
-    [[0, "끄기"], [0.5, "0.5초"], [1, "1초"], [1.5, "1.5초"], [2, "2초"]].forEach(([sec, label]) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "option-btn" + (signalDelay === sec ? " selected" : "");
+      btn.className = "option-btn" + (current === value ? " selected" : "");
       btn.textContent = label;
-      btn.addEventListener("click", () => { signalDelay = sec; save(); buildOptions(); });
-      delayRow.appendChild(btn);
+      btn.addEventListener("click", () => { onPick(value); save(); buildOptions(); render(); });
+      row.appendChild(btn);
     });
-    const ss = $("startSeqBtn");
-    ss.textContent = startSeqOn ? "켜짐 (준비 음성 후 시작)" : "꺼짐";
-    ss.classList.toggle("selected", startSeqOn);
-    document.querySelectorAll("#startDelayRow [data-start-delay]").forEach((btn) => {
-      btn.classList.toggle("selected", Number(btn.dataset.startDelay) === startDelay);
+  }
+  function buildOptions() {
+    optionButtons("modeRow", [["auto", "자동 전환"], ["manual", "수동 넘기기"]], mode, (v) => { mode = v; });
+    optionButtons("autoRow", [4, 6, 8, 10, 12, 15, 20].map((s) => [s, s + "초"]), autoSec, (v) => { autoSec = v; });
+    optionButtons("setRow", [[0, "무한"], [5, "5세트"], [10, "10세트"]], totalSets, (v) => { totalSets = v; });
+    const sel = $("fixedThirdSelect");
+    sel.innerHTML = "";
+    const randomOpt = document.createElement("option");
+    randomOpt.value = "";
+    randomOpt.textContent = "랜덤";
+    sel.appendChild(randomOpt);
+    kicks.forEach((kick) => {
+      const opt = document.createElement("option");
+      opt.value = kick;
+      opt.textContent = kick;
+      sel.appendChild(opt);
     });
+    sel.value = fixedThird && kicks.includes(fixedThird) ? fixedThird : "";
     const nr = $("noRepeatBtn");
-    nr.textContent = noRepeat ? "켜짐 (같은 동작 연속 방지)" : "꺼짐";
+    nr.textContent = noRepeat ? "켜짐 (세트 안 중복 방지)" : "꺼짐";
     nr.classList.toggle("selected", noRepeat);
   }
   $("noRepeatBtn").addEventListener("click", () => { noRepeat = !noRepeat; save(); buildOptions(); });
-  $("startSeqBtn").addEventListener("click", () => { startSeqOn = !startSeqOn; save(); buildOptions(); });
-  document.querySelectorAll("#startDelayRow [data-start-delay]").forEach((btn) => {
-    btn.addEventListener("click", () => { startDelay = Number(btn.dataset.startDelay); save(); buildOptions(); });
-  });
+  $("fixedThirdSelect").addEventListener("change", (e) => { fixedThird = e.target.value; save(); });
   $("addKickBtn").addEventListener("click", () => {
     const input = $("kickInput");
     const name = input.value.trim();
@@ -448,14 +338,16 @@
     input.value = "";
     save();
     buildKickList();
+    buildOptions();
     showToast(`"${name}" 추가했습니다`);
   });
   $("kickInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("addKickBtn").click(); });
   $("restoreKicksBtn").addEventListener("click", () => {
     kicks = DEFAULT_KICKS.slice();
+    if (fixedThird && !kicks.includes(fixedThird)) fixedThird = "";
     save();
     buildKickList();
-    if (nextKick && !kicks.includes(nextKick)) nextKick = pickKick(currentKick);
+    buildOptions();
     render();
     showToast("기본 발차기 목록으로 복원했습니다");
   });

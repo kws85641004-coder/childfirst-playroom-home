@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>발차기 콤보 · 아이퍼스트 플레이룸</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=65" />
   <link rel="manifest" href="../../manifest.json" />
   <meta name="theme-color" content="#090c12" />
 </head>
@@ -35,14 +35,15 @@
         <div class="kick-area" id="kickArea">
           <div class="wait-wrap" id="waitWrap">
             <div class="wait-title">발차기 콤보</div>
-            <div class="wait-guide">화면을 터치하면 다음 동작으로 넘어갑니다</div>
+            <div class="wait-guide">시작하면 3동작이 한 번에 나옵니다</div>
             <button type="button" class="start-btn" id="startBtn">시작</button>
           </div>
           <div class="kick-wrap" id="kickWrap" style="display:none;">
-            <div class="kick-num" id="kickNum">1번</div>
-            <div class="kick-name" id="kickName">앞차기</div>
-            <div class="kick-guide" id="kickGuide">신호음이 울리면 발차기!</div>
+            <div class="kick-row"><div class="kick-num">1</div><div class="kick-name" id="kickName1">앞차기</div></div>
+            <div class="kick-row"><div class="kick-num">2</div><div class="kick-name" id="kickName2">돌려차기</div></div>
+            <div class="kick-row"><div class="kick-num">3</div><div class="kick-name" id="kickName3">옆차기</div></div>
           </div>
+          <button type="button" class="next-btn" id="nextBtn" style="display:none;">3동작 콤보 뽑기 (다음)</button>
           <div class="paused-label" id="pausedLabel" style="display:none;">일시정지 중</div>
         </div>
       </section>
@@ -62,28 +63,21 @@
           </div>
 
           <div class="setting-block">
-            <div class="setting-label">자동 넘기기</div>
+            <div class="setting-label">진행 방식</div>
+            <div class="option-row" id="modeRow"></div>
+          </div>
+          <div class="setting-block">
+            <div class="setting-label">자동 전환 간격</div>
             <div class="option-row" id="autoRow"></div>
           </div>
-
           <div class="setting-block">
-            <div class="setting-label">신호음 딜레이 (전환음 후 휘슬까지)</div>
-            <div class="option-row" id="delayRow"></div>
+            <div class="setting-label">총 세트 수</div>
+            <div class="option-row" id="setRow"></div>
           </div>
-
           <div class="setting-block">
-            <div class="setting-label">시작 시퀀스 (준비 음성)</div>
-            <div class="option-row">
-              <button type="button" class="option-btn" id="startSeqBtn">꺼짐</button>
-            </div>
-            <div class="option-row" id="startDelayRow" style="margin-top:10px;">
-              <button type="button" class="option-btn" data-start-delay="0.5">대기 0.5초</button>
-              <button type="button" class="option-btn" data-start-delay="1.0">대기 1.0초</button>
-              <button type="button" class="option-btn" data-start-delay="1.5">대기 1.5초</button>
-              <button type="button" class="option-btn" data-start-delay="2.0">대기 2.0초</button>
-            </div>
+            <div class="setting-label">3번 마무리 발차기 고정</div>
+            <select class="field-input" id="fixedThirdSelect"></select>
           </div>
-
           <div class="setting-block" style="margin-bottom:0;">
             <div class="setting-label">연속 중복 방지</div>
             <div class="option-row">
@@ -96,6 +90,13 @@
           </div>
         </div>
       </div>
+      <div class="modal-backdrop" id="doneModal" style="display:none;">
+        <div class="modal-box done-box">
+          <div class="done-title">완료!</div>
+          <div class="done-sub" id="doneSub"></div>
+          <div class="modal-actions"><button type="button" class="ctrl-btn save-btn" id="doneCloseBtn">닫기</button></div>
+        </div>
+      </div>
     </div>
   </div>
   <div class="toast" id="toast"></div>
@@ -103,7 +104,7 @@
 <script src="../../assets/start-sound.js"></script>
 <script src="../../assets/end-sound.js"></script>
 <script src="../../assets/start-sequence.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=65"></script>
 <script src="../../assets/fs-keep.js"></script>
 </body>
 </html>
