@@ -71,8 +71,9 @@
   window.FxSound = {
     tone: tone,
     /* 시작 신호음: 2.4kHz 더블 펄스 */
-    /* 출발음: 높은 부저 (1100Hz + 배음, 0.6초) */
+    /* 출발음: 사용자 녹음 삐 소리 (없으면 높은 부저) */
     whistle: function () {
+      if (window.StartSoundDataUri) { this.playDataUri(window.StartSoundDataUri); return; }
       tone(1100, 600, 0, 0.30); tone(2200, 600, 0, 0.11); tone(3300, 600, 0, 0.05);
     },
     /* 카운트 부저 */
