@@ -8,9 +8,9 @@
     try {
       var s = JSON.parse(localStorage.getItem("ifirst_playroom_home_v1") || "{}");
       var v = Number(s.fxVolume);
-      if (v >= 1.0 && v <= 2.0) return v;
+      if (v >= 0.5 && v <= 2.0) return v;
     } catch (e) {}
-    return 2.0;
+    return 1.2;
   }
   function ensure() {
     if (!ctx) {
@@ -102,28 +102,4 @@
     tickBeep: function () { tone(2000, 140, 0, 0.3); }
   };
 
-  /* 블루투스 절전 방지 노이즈: HTML5 audio loop, MediaSession 미등록 */
-  var noiseAudio = null;
-  function homeState() {
-    try { return JSON.parse(localStorage.getItem("ifirst_playroom_home_v1") || "{}"); } catch (e) { return {}; }
-  }
-  function noiseWanted() {
-    var h = homeState();
-    return h.soundOn !== false && h.btNoiseOn !== false;
-  }
-  function startNoise() {
-    if (!window.BtNoiseDataUri || !noiseWanted() || document.visibilityState !== "visible") return;
-    if (!noiseAudio) {
-      noiseAudio = new Audio(window.BtNoiseDataUri);
-      noiseAudio.loop = true;
-      noiseAudio.volume = 1.0;
-    }
-    if (noiseAudio.paused) noiseAudio.play().catch(function () {});
-  }
-  function stopNoise() { if (noiseAudio && !noiseAudio.paused) noiseAudio.pause(); }
-  document.addEventListener("pointerdown", startNoise, { capture: true });
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible") startNoise(); else stopNoise();
-  });
-  window.FxSoundNoise = { start: startNoise, stop: stopNoise };
 })();

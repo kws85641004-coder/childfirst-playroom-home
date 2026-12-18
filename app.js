@@ -38,7 +38,7 @@
       soundOn: true,
       tvPad: false,
       cardFontSize: 16,
-      fxVolume: 2.0,
+      fxVolume: 1.2,
       wakeLockOn: true,
       preTickOn: true,
       btNoiseOn: true
@@ -120,7 +120,7 @@
         soundOn: parsed.soundOn !== false,
         tvPad: Boolean(parsed.tvPad),
         cardFontSize: Number.isFinite(fontSize) ? Math.min(24, Math.max(13, Math.round(fontSize))) : 16,
-        fxVolume: Number.isFinite(Number(parsed.fxVolume)) ? Math.min(2, Math.max(1, Number(parsed.fxVolume))) : 2.0,
+        fxVolume: Number.isFinite(Number(parsed.fxVolume)) ? Math.min(2, Math.max(0.5, Number(parsed.fxVolume))) : 1.2,
         wakeLockOn: parsed.wakeLockOn !== false,
         preTickOn: parsed.preTickOn !== false,
         btNoiseOn: parsed.btNoiseOn !== false
@@ -1168,7 +1168,7 @@
     if (el) el.textContent = Math.round(state.fxVolume * 100) + "%";
   }
   function setFxVolume(next) {
-    state.fxVolume = Math.min(2, Math.max(1, Math.round(next * 10) / 10));
+    state.fxVolume = Math.min(2, Math.max(0.5, Math.round(next * 10) / 10));
     saveState();
     syncFxVolume();
     if (window.FxSound) FxSound.whistle();
@@ -1184,11 +1184,6 @@
   syncSoundToggles();
   var preTickBtn = document.getElementById("preTickBtn");
   if (preTickBtn) preTickBtn.addEventListener("click", () => { state.preTickOn = !state.preTickOn; saveState(); syncSoundToggles(); });
-  var btNoiseBtn = document.getElementById("btNoiseBtn");
-  if (btNoiseBtn) btNoiseBtn.addEventListener("click", () => {
-    state.btNoiseOn = !state.btNoiseOn; saveState(); syncSoundToggles();
-    if (window.FxSoundNoise) { if (state.btNoiseOn) FxSoundNoise.start(); else FxSoundNoise.stop(); }
-  });
   if (fxMinus) fxMinus.addEventListener("click", () => setFxVolume(state.fxVolume - 0.1));
   if (fxPlus) fxPlus.addEventListener("click", () => setFxVolume(state.fxVolume + 0.1));
   syncFxVolume();
