@@ -632,7 +632,7 @@
       return;
     }
     if (item.id === "card_default_9" || item.title === "타격 챌린지") {
-      openApp("./apps/strike-challenge/index.html");
+      openApp("./apps/strike-challenge/index.html?v=59");
       return;
     }
     if (item.id === "card_default_10" || item.title === "심판 전광판") {
