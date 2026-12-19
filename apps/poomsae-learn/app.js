@@ -53,7 +53,7 @@
   stage.appendChild(toastEl);
   const setupView = $("setupView"), runView = $("runView");
   const chapterGrid = $("chapterGrid"), chapterBar = $("chapterBar");
-  const runStatus = $("runStatus"), motionName = $("motionName"), motionImage = $("motionImage");
+  const runStatus = $("runStatus"), motionName = $("motionName"), motionImages = $("motionImages");
   const thumbBar = $("thumbBar");
   let motions = [];
   let currentIdx = 0;
@@ -76,12 +76,15 @@
     try { localStorage.setItem(KEY, JSON.stringify({ chapter })); } catch (e) {}
   }
 
-  const BOOKEND = /^(차렷|준비|바로|쉬어)/;
+  /* 공식 번호(국기원 품수) 기준: 차렷·준비와 바로·쉬어는 번호 없는 앞뒤 화면으로 두고,
+     실제 동작은 assets.officialEntries()의 공식 묶음(연결 동작은 사진 여러 장 한 번호)으로 보여준다. */
   function loadChapter() {
     const set = assets.sets["taegeuk-" + chapter] || { cards: [] };
-    let n = 0;
-    motions = set.cards.map((c) => ({ ...c, actionNumber: BOOKEND.test((c.label||"").replace(/\s/g,"")) ? 0 : ++n }));
-    motions.totalActions = n;
+    const cards = set.cards || [];
+    const entries = typeof assets.officialEntries === "function" ? assets.officialEntries(chapter) : [];
+    const bookend = (card) => card ? { actionNumber: 0, cards: [card], label: card.label, stance: card.stance || "" } : null;
+    motions = [bookend(cards[0]), bookend(cards[1]), ...entries, bookend(cards[cards.length - 2]), bookend(cards[cards.length - 1])].filter(Boolean);
+    motions.totalActions = entries.length;
     currentIdx = 0;
   }
 
@@ -115,7 +118,7 @@
   function syncSetup() {
     buildChapterButtons();
     loadChapter();
-    $("chapterGuide").textContent = `태극 ${chapter}장 · 동작 ${motions.length}개`;
+    $("chapterGuide").textContent = `태극 ${chapter}장 · 공식 동작 ${motions.totalActions}개`;
     save();
   }
 
@@ -129,7 +132,7 @@
       btn.className = "thumb" + (idx === currentIdx ? " selected" : "");
       btn.title = motion.actionNumber ? `${motion.actionNumber}번 ${motion.label}` : motion.label;
       const img = document.createElement("img");
-      img.src = imageUrl(motion);
+      img.src = imageUrl(motion.cards[0]);
       img.alt = motion.label;
       img.loading = "lazy";
       btn.appendChild(img);
@@ -143,10 +146,37 @@
     currentIdx = (idx + motions.length) % motions.length;
     const motion = motions[currentIdx];
     motionName.textContent = motion.label;
-    motionName.style.fontSize =
-      (motion.label.length <= 8 ? 92 : motion.label.length <= 13 ? 76 : motion.label.length <= 18 ? 62 : 50) + "px";
-    motionImage.src = imageUrl(motion);
-    motionImage.alt = motion.label;
+    let nameSize = motion.label.length <= 8 ? 92 : motion.label.length <= 13 ? 76 : motion.label.length <= 20 ? 62 : motion.label.length <= 28 ? 52 : 44;
+    motionName.style.fontSize = nameSize + "px";
+    while (nameSize > 28 && motionName.scrollWidth > motionName.clientWidth) {
+      nameSize -= 2;
+      motionName.style.fontSize = nameSize + "px";
+    }
+    motionImages.innerHTML = "";
+    motionImages.dataset.count = String(motion.cards.length);
+    motion.cards.forEach((card, i) => {
+      if (i > 0) {
+        const arrow = document.createElement("span");
+        arrow.className = "motion-arrow";
+        arrow.textContent = "→";
+        arrow.setAttribute("aria-hidden", "true");
+        motionImages.appendChild(arrow);
+      }
+      const figure = document.createElement("figure");
+      figure.className = "motion-figure";
+      const img = document.createElement("img");
+      img.className = "motion-image";
+      img.src = imageUrl(card);
+      img.alt = card.label;
+      figure.appendChild(img);
+      if (motion.cards.length > 1) {
+        const caption = document.createElement("figcaption");
+        caption.className = "motion-caption";
+        caption.textContent = card.stance ? `${card.label} · ${card.stance}` : card.label;
+        figure.appendChild(caption);
+      }
+      motionImages.appendChild(figure);
+    });
     runStatus.textContent = motion.actionNumber ? `태극 ${chapter}장 · ${motion.actionNumber}번 동작 / 총 ${motions.totalActions}동작` : `태극 ${chapter}장 · ${motion.label}`;
     thumbBar.querySelectorAll(".thumb").forEach((thumb, i) => {
       thumb.classList.toggle("selected", i === currentIdx);

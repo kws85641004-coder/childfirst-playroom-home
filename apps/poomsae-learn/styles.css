@@ -40,3 +40,13 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 
 .thumb-bar{scrollbar-width:none}
 .thumb-bar::-webkit-scrollbar{display:none}
+
+.motion-images{display:flex;align-items:center;justify-content:center;gap:10px;max-width:1180px;min-height:0}
+.motion-figure{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.motion-arrow{font-size:44px;font-weight:900;color:var(--accent-gold);flex:0 0 auto}
+.motion-caption{font-size:19px;font-weight:800;color:var(--text-sub);white-space:nowrap}
+.motion-images[data-count="2"] .motion-image{max-height:420px;max-width:520px}
+.motion-images[data-count="3"] .motion-image{max-height:380px;max-width:340px}
+.motion-images[data-count="4"] .motion-image{max-height:340px;max-width:255px}
+.motion-images[data-count="5"] .motion-image{max-height:320px;max-width:205px}
+.motion-name{max-width:1180px;overflow:hidden}

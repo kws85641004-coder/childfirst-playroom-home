@@ -124,8 +124,9 @@
     $("rangeGuide").textContent = `선택한 범위: ${[...selected].sort().map((n) => n + "장").join(", ")}`;
   }
 
-  /* 옛 앱 규칙: 차렷·준비·바로·쉬어는 번호·출제에서 제외하고 실제 동작만 1번부터 센다.
-     연결 동작은 원본 번호(step) 앞자리가 같은 카드(예: 6a·6b, 13.1·13.2)를 한 번호로 묶는다. */
+  /* 공식 번호(국기원 품수) 기준: 차렷·준비·바로·쉬어는 번호·출제에서 제외하고,
+     실제 동작은 assets.officialEntries()의 공식 묶음으로 출제한다(연결 동작은 한 번호).
+     아래 step 앞자리 묶기는 공식 매핑이 없을 때만 쓰는 폴백이다. */
   function isActionCard(card) {
     const isBookend = (v) =>
       /^(?:차렷(?:자세|동작|서기)?|.*준비(?:자세|동작|서기)?|바로(?:자세|동작)?|쉬어|돌아(?:가기|오기)?|복귀(?:동작)?|끝|종료|마무리(?:동작)?|ready|return|end)(?:\([^)]*\))?$/i.test(
@@ -148,6 +149,10 @@
   const entriesCache = {};
   function chapterEntries(chapter) {
     if (entriesCache[chapter]) return entriesCache[chapter];
+    if (typeof assets.officialEntries === "function") {
+      const official = assets.officialEntries(chapter);
+      if (official.length) { entriesCache[chapter] = official; return official; }
+    }
     const raw = (assets.sets["taegeuk-" + chapter] || {}).cards || [];
     const entries = [];
     for (let i = 0; i < raw.length; i++) {
