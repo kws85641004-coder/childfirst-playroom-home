@@ -90,7 +90,7 @@
   } catch (e) {}
   const setupView = $("setupView"), questionView = $("questionView"), answerView = $("answerView");
   let questionNo = 0;
-  let current = null; // {chapter, idx, card}
+  let current = null; // {chapter, actionNumber, cards, label, stance}
 
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify({ selected: [...selected] })); } catch (e) {}
@@ -124,19 +124,76 @@
     $("rangeGuide").textContent = `선택한 범위: ${[...selected].sort().map((n) => n + "장").join(", ")}`;
   }
 
+  /* 옛 앱 규칙: 차렷·준비·바로·쉬어는 번호·출제에서 제외하고 실제 동작만 1번부터 센다.
+     연결 동작은 원본 번호(step) 앞자리가 같은 카드(예: 6a·6b, 13.1·13.2)를 한 번호로 묶는다. */
+  function isActionCard(card) {
+    const isBookend = (v) =>
+      /^(?:차렷(?:자세|동작|서기)?|.*준비(?:자세|동작|서기)?|바로(?:자세|동작)?|쉬어|돌아(?:가기|오기)?|복귀(?:동작)?|끝|종료|마무리(?:동작)?|ready|return|end)(?:\([^)]*\))?$/i.test(
+        String(v || "").replace(/\s+/g, "")
+      );
+    return !!String(card.label || "").trim() && !isBookend(card.label) && !isBookend(card.step);
+  }
+  function leadingStepNumber(card) {
+    const m = /^(\d+)/.exec(String(card.step || "").trim());
+    return m ? m[1] : "";
+  }
+  function combinedText(cards, key) {
+    const parts = [];
+    cards.forEach((c) => {
+      const v = String(c[key] || "").trim();
+      if (v && parts[parts.length - 1] !== v) parts.push(v);
+    });
+    return parts.join(" → ");
+  }
+  const entriesCache = {};
+  function chapterEntries(chapter) {
+    if (entriesCache[chapter]) return entriesCache[chapter];
+    const raw = (assets.sets["taegeuk-" + chapter] || {}).cards || [];
+    const entries = [];
+    for (let i = 0; i < raw.length; i++) {
+      const card = raw[i];
+      if (!isActionCard(card)) continue;
+      const base = leadingStepNumber(card);
+      const group = [card];
+      while (
+        base &&
+        i + 1 < raw.length &&
+        isActionCard(raw[i + 1]) &&
+        leadingStepNumber(raw[i + 1]) === base
+      ) {
+        i++;
+        group.push(raw[i]);
+      }
+      entries.push({
+        chapter,
+        actionNumber: entries.length + 1,
+        cards: group,
+        label: combinedText(group, "label"),
+        stance: combinedText(group, "stance"),
+      });
+    }
+    entriesCache[chapter] = entries;
+    return entries;
+  }
+
   function newQuestion() {
-    const chapters = [...selected];
-    let chapter, cards, idx, guard = 0;
+    const pool = [...selected].flatMap((chapter) => chapterEntries(chapter));
+    if (!pool.length) { showToast("품새 자료를 불러오는 중이에요"); return; }
+    let next, guard = 0;
     do {
-      chapter = chapters[Math.floor(Math.random() * chapters.length)];
-      cards = (assets.sets["taegeuk-" + chapter] || {}).cards || [];
-      idx = Math.floor(Math.random() * cards.length);
+      next = pool[Math.floor(Math.random() * pool.length)];
       guard++;
-    } while (current && chapter === current.chapter && idx === current.idx && guard < 20);
-    current = { chapter, idx, card: cards[idx] };
+    } while (
+      pool.length > 1 &&
+      current &&
+      next.chapter === current.chapter &&
+      next.actionNumber === current.actionNumber &&
+      guard < 20
+    );
+    current = next;
     questionNo++;
     $("questionCount").textContent = `${questionNo}번째 문제`;
-    $("questionText").textContent = `태극 ${chapter}장 ${idx + 1}번 동작은?`;
+    $("questionText").textContent = `태극 ${current.chapter}장 ${current.actionNumber}번 동작은?`;
     setupView.style.display = "none";
     answerView.style.display = "none";
     questionView.style.display = "flex";
@@ -145,16 +202,48 @@
 
   function showAnswer() {
     if (!current) return;
-    const stance = current.card.stance ? ` · ${current.card.stance}` : "";
-    $("answerTop").textContent = `태극 ${current.chapter}장 ${current.idx + 1}번 동작 정답${stance}`;
-    const name = $("answerName");
-    name.textContent = current.card.label;
-    name.style.fontSize =
-      (current.card.label.length <= 8 ? 92 : current.card.label.length <= 13 ? 76 : 62) + "px";
-    $("answerImage").src = assets.base + current.card.image;
-    $("answerImage").alt = current.card.label;
+    const linked = current.cards.length > 1;
+    const stance = current.stance ? ` · ${current.stance}` : "";
+    const linkedNote = linked ? ` · 연결 ${current.cards.length}동작` : "";
+    $("answerTop").textContent =
+      `태극 ${current.chapter}장 ${current.actionNumber}번 동작 정답${stance}${linkedNote}`;
     questionView.style.display = "none";
     answerView.style.display = "flex";
+    const name = $("answerName");
+    name.textContent = current.label;
+    const len = current.label.length;
+    let size = len <= 8 ? 92 : len <= 13 ? 76 : len <= 20 ? 62 : len <= 28 ? 52 : 44;
+    name.style.fontSize = size + "px";
+    while (size > 28 && name.scrollWidth > name.clientWidth) {
+      size -= 2;
+      name.style.fontSize = size + "px";
+    }
+    const box = $("answerImages");
+    box.innerHTML = "";
+    box.dataset.count = String(current.cards.length);
+    current.cards.forEach((card, index) => {
+      if (index > 0) {
+        const arrow = document.createElement("span");
+        arrow.className = "answer-arrow";
+        arrow.textContent = "→";
+        arrow.setAttribute("aria-hidden", "true");
+        box.appendChild(arrow);
+      }
+      const figure = document.createElement("figure");
+      figure.className = "answer-figure";
+      const img = document.createElement("img");
+      img.className = "motion-image";
+      img.src = assets.base + card.image;
+      img.alt = card.label;
+      figure.appendChild(img);
+      if (linked) {
+        const caption = document.createElement("figcaption");
+        caption.className = "answer-caption";
+        caption.textContent = card.stance ? `${card.label} · ${card.stance}` : card.label;
+        figure.appendChild(caption);
+      }
+      box.appendChild(figure);
+    });
     tone(880, 220, 0, 0.1);
     tone(1174, 380, 240, 0.1);
     playSoundEndWhistle();
