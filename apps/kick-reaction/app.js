@@ -43,53 +43,104 @@
     return fmtSec(rec.score) + "초";
   }
 
-  // ================= 모바일 센서 뷰 (기존 strike 패턴 재사용) =================
-  // 공용 센서 방("strike")을 타격·보스·릴레이와 공유한다.
-  // - 호스트가 반응 대결이면(app="kick-reaction") 판마다 임계값을 넘는 순간 1회만 즉시 전송
-  // - 다른 앱 호스트면(phase="running") strike식 피크 수집 후 파워 전송으로 호환
+  // ================= 모바일 센서 뷰 =================
+  // 폰은 순수 센서다. phase/종료 여부로 전송을 막지 않고(판정은 태블릿),
+  // 화면 문구·숫자는 태블릿 패킷(phoneStatus)만 표시한다.
+  // 현재 앱이 반응 대결일 때만 피크 대기 없이 임계값에서 즉시 전송한다.
   if (isDevice) {
     viewportWrap.style.display = "none";
     $("mobileView").style.display = "block";
     var room = params.get("room") || "";
     var mySlot = null;
-    var hostPhase = "idle";   // idle | running | paused | finished
-    var kickPhase = null;     // ready | signal | roundEnd (반응 대결 호스트일 때만)
-    var kickRound = 0, kickTotal = 0;
-    var sensitivity = DEFAULT_CAL.sensitivity;
-    var calib = { sensitivity: DEFAULT_CAL.sensitivity, multiplier: 1.0, cooldownMs: 300 };
-    var sentForRound = 0;
+    var currentApp = null;
+    var lastHostState = null;
+    var lastResetSeq = null, lastSyncReset = false;
+    var calib = { sensitivity: DEFAULT_CAL.sensitivity, multiplier: 1.0, cooldownMs: DEFAULT_CAL.cooldownMs };
     var peak = 0, peakAt = 0, lastSentAt = 0;
+    var titleEl = document.querySelector(".mobile-title");
+
+    function resetCalib() {
+      calib = { sensitivity: DEFAULT_CAL.sensitivity, multiplier: 1.0, cooldownMs: DEFAULT_CAL.cooldownMs };
+    }
+    function clearMobileDisplay() {
+      if (titleEl) titleEl.textContent = "미트 센서";
+      $("mobileRound").textContent = "";
+      var el = $("mobilePhase");
+      el.className = "mobile-phase";
+      el.textContent = "대기 중";
+      $("myLast").textContent = "—";
+      $("myAvg").textContent = "—";
+    }
+    function phoneStatusOf(state) {
+      if (window.SharedSensor && SharedSensor.phoneStatus) {
+        try { return SharedSensor.phoneStatus(state, mySlot) || {}; } catch (e) {}
+      }
+      var team = (state && mySlot && state.teams && state.teams[mySlot]) || {};
+      return {
+        app: state && state.app, appLabel: state && state.appLabel,
+        phase: state && state.phase, statusText: team.statusText,
+        count: team.count, target: team.target, remaining: team.remaining,
+        finished: team.finished, syncReset: state && state.syncReset,
+        resetSeq: state && state.resetSeq
+      };
+    }
+    function renderMobile(status) {
+      status = status || {};
+      if (titleEl) titleEl.textContent = status.appLabel || "미트 센서";
+      $("mobileRound").textContent = status.appLabel
+        ? status.appLabel + (status.phase === "running" ? " 진행 중"
+          : (status.finished || status.phase === "finished") ? " 종료" : "")
+        : "";
+      var el = $("mobilePhase");
+      var cls = "mobile-phase";
+      if (status.finished || status.phase === "finished") cls += " finished";
+      else if (status.phase === "running") {
+        cls += (status.app === "kick-reaction" && status.statusText &&
+          status.statusText.indexOf("준비") === 0) ? " ready" : " signal";
+      }
+      el.className = cls;
+      el.textContent = status.statusText ||
+        (status.phase === "running" ? "측정 중"
+          : status.phase === "paused" ? "일시정지"
+          : status.phase === "finished" ? "종료" : "대기 중");
+      $("myLast").textContent = (!mySlot || status.count == null) ? "—" : String(status.count);
+      var remain = status.remaining != null ? status.remaining : status.target;
+      $("myAvg").textContent = (!mySlot || remain == null) ? "—" : String(remain);
+    }
+    function applyHostState(state) {
+      if (!state) return;
+      lastHostState = state;
+      var status = phoneStatusOf(state);
+      if (!status.app && state.sensorApp) status.app = state.sensorApp;
+      var isReset = Boolean(status.syncReset) &&
+        (status.resetSeq != null ? status.resetSeq !== lastResetSeq : !lastSyncReset);
+      if (status.resetSeq != null) lastResetSeq = status.resetSeq;
+      lastSyncReset = Boolean(status.syncReset);
+      if (isReset || (status.app && currentApp && status.app !== currentApp)) {
+        peak = 0; peakAt = 0; lastSentAt = 0;
+        resetCalib();
+        clearMobileDisplay();
+      }
+      if (status.app) currentApp = status.app;
+      if (mySlot && state.calibrations && state.calibrations[mySlot]) {
+        var c = state.calibrations[mySlot];
+        calib = {
+          sensitivity: Number(c.sensitivity) > 0 ? Number(c.sensitivity) : DEFAULT_CAL.sensitivity,
+          multiplier: Number(c.multiplier) > 0 ? Number(c.multiplier) : 1.0,
+          cooldownMs: Number.isFinite(Number(c.cooldownMs)) ? Number(c.cooldownMs) : DEFAULT_CAL.cooldownMs
+        };
+      } else if (Number(state.sensitivity) > 0) {
+        calib.sensitivity = Number(state.sensitivity);
+      }
+      renderMobile(status);
+    }
 
     var dev = (window.SharedSensor && room) ? SharedSensor.createDevice("kick-reaction", room, {
-      onHostState: function (state) {
-        if (!state) return;
-        hostPhase = state.phase || "idle";
-        if (state.app === "kick-reaction") {
-          kickPhase = state.kickPhase || null;
-          kickRound = Number(state.round) || 0;
-          kickTotal = Number(state.totalRounds) || 0;
-          if (Number(state.sensitivity) > 0) sensitivity = Number(state.sensitivity);
-          if (hostPhase === "idle" || hostPhase === "finished") sentForRound = 0;
-        } else {
-          kickPhase = null;
-          if (mySlot && state.calibrations && state.calibrations[mySlot]) {
-            calib = {
-              sensitivity: Number(state.calibrations[mySlot].sensitivity) || DEFAULT_CAL.sensitivity,
-              multiplier: Number(state.calibrations[mySlot].multiplier) || 1.0,
-              cooldownMs: Number(state.calibrations[mySlot].cooldownMs) || 300
-            };
-            sensitivity = calib.sensitivity;
-          }
-        }
-        if (mySlot && state.results && state.results[mySlot]) {
-          $("myLast").textContent = state.results[mySlot].last || "—";
-          $("myAvg").textContent = state.results[mySlot].avg || "—";
-        }
-        syncMobile();
-      },
+      onHostState: applyHostState,
       onKicked: function (reason) {
         mySlot = null;
-        sentForRound = 0;
+        peak = 0; peakAt = 0;
+        clearMobileDisplay();
         $("sensorScreen").style.display = "none";
         $("touchLock").style.display = "none";
         var reconnect = function () {
@@ -101,21 +152,6 @@
       }
     }) : null;
     if (!dev) $("mobileMsg").textContent = "방 정보가 없어요. TV 화면의 QR을 다시 스캔해 주세요.";
-
-    function syncMobile() {
-      var el = $("mobilePhase");
-      var cls = "mobile-phase", text = "대기 중";
-      if (kickPhase === "ready") { cls += " ready"; text = "준비… 차지 마세요!"; }
-      else if (kickPhase === "signal") { cls += " signal"; text = "차! 지금!"; }
-      else if (kickPhase === "roundEnd") { text = "판 종료"; }
-      else if (hostPhase === "running") { cls += " signal"; text = "🔥 측정 중!"; }
-      else if (hostPhase === "paused") { text = "일시정지"; }
-      else if (hostPhase === "finished") { cls += " finished"; text = "종료 (잠금)"; }
-      el.className = cls;
-      el.textContent = text;
-      $("mobileRound").textContent =
-        (kickPhase && kickTotal) ? kickRound + " / " + kickTotal + "판" : "";
-    }
 
     var grid = $("mobileTeamGrid");
     for (var i = 1; i <= 10; i++) {
@@ -130,13 +166,12 @@
             $("mobileMsg").textContent = "연결 중…";
             dev.join(slot).then(function () {
               mySlot = slot;
-              sentForRound = 0;
-              $("myLast").textContent = "—";
-              $("myAvg").textContent = "—";
+              peak = 0; peakAt = 0; lastSentAt = 0;
+              clearMobileDisplay();
               $("mobileTeamLabel").textContent = slot + "팀";
               $("teamSelectScreen").style.display = "none";
               $("sensorScreen").style.display = "flex";
-              syncMobile();
+              if (lastHostState) applyHostState(lastHostState);
               if (typeof DeviceMotionEvent !== "undefined" &&
                   typeof DeviceMotionEvent.requestPermission === "function") {
                 $("motionPermBtn").style.display = "block";
@@ -179,24 +214,25 @@
       var impact = Math.abs(mag - 9.8);
       var now = Date.now();
 
-      if (kickPhase === "ready" || kickPhase === "signal") {
-        // 반응 대결: 임계값을 넘는 순간 즉시 1회 전송 (피크 대기는 반응속도를 늦춘다)
-        if (impact >= sensitivity && sentForRound !== kickRound) {
-          sentForRound = kickRound;
+      if (currentApp === "kick-reaction") {
+        // 반응 대결: 임계값을 넘는 순간 즉시 전송 (피크 대기는 반응속도를 늦춘다).
+        // 판당 1회 판정은 태블릿이 하며, 폰은 짧은 하드웨어 쿨다운만 둔다.
+        if (impact >= calib.sensitivity && now - lastSentAt >= 150) {
+          lastSentAt = now;
           if (navigator.vibrate) navigator.vibrate(40);
           dev.send({
             type: "hit",
-            power: Math.min(300, Math.round(impact * 10))
+            power: Math.min(300, Math.round(impact * 10 * calib.multiplier))
           }).catch(function () {});
         }
         return;
       }
 
-      // 다른 앱(타격·보스·릴레이) 호스트 호환: strike식 피크 수집 전송
-      if (hostPhase !== "running" || kickPhase) return;
+      // 다른 앱 호스트 호환: 피크 수집 전송 (phase와 무관하게 항상 전송)
       if (impact > peak) { peak = impact; peakAt = now; }
       var settled = now - peakAt > 120 || impact < calib.sensitivity * 0.4;
-      if (peak >= calib.sensitivity && settled && now - lastSentAt >= calib.cooldownMs) {
+      if (peak >= calib.sensitivity && settled &&
+          now - lastSentAt >= Math.max(150, calib.cooldownMs)) {
         var power = Math.min(300, Math.round(peak * 10 * calib.multiplier));
         lastSentAt = now;
         peak = 0;
@@ -280,26 +316,54 @@
     }
   }) : null;
 
-  // 다른 앱 페이지에 머문 미트 폰도 동작하도록 phase는 공용 규약(idle/running/paused/finished)으로,
-  // 반응 대결 전용 상태는 app/kickPhase로 함께 방송한다.
-  function broadcastState() {
-    if (!host) return;
+  // 태블릿이 유일한 정답: 팀별 현황(teams)을 매 판정·종료마다 방송한다.
+  // phase는 공용 규약(idle/running/paused/finished)으로 맞춘다.
+  var lastHitAt = {}; // 슬롯별 중복 방지 (폰 하드웨어 쿨다운 150ms와 동일)
+  function buildState() {
     var calibrations = {};
+    var teams = {};
+    var results = {};
     for (var i = 1; i <= 10; i++) {
       calibrations[i] = { sensitivity: cfg.sensitivity, multiplier: 1.0, cooldownMs: 300 };
-    }
-    var results = {};
-    participants.forEach(function (slot) {
-      var list = records[slot] || [];
-      var last = current[slot] || list[list.length - 1] || null;
-      var avg = avgOf(slot);
-      results[slot] = {
-        last: recordText(last),
-        avg: avg == null ? "—" : fmtSec(avg) + "초"
+      var inGame = participants.indexOf(i) >= 0;
+      var list = records[i] || [];
+      var completed = (inGame && phase !== "lobby") ? list.length : 0;
+      var last = inGame ? (current[i] || list[list.length - 1] || null) : null;
+      var avg = inGame ? avgOf(i) : null;
+      var detail = last
+        ? "직전 " + recordText(last) + (avg == null ? "" : " · 평균 " + fmtSec(avg) + "초")
+        : "";
+      var statusText;
+      if (phase === "lobby") statusText = "대기 중 · TV에서 시작하면 측정해요";
+      else if (!inGame) statusText = "대기 중 · 다음 경기부터 참가해요";
+      else if (phase === "ready") {
+        statusText = current[i]
+          ? "판정 완료 · " + recordText(current[i])
+          : "준비… 차지 마세요! (" + (round + 1) + "/" + cfg.rounds + "판)";
+      } else if (phase === "signal") {
+        statusText = current[i]
+          ? "판정 완료 · " + recordText(current[i])
+          : "차! 지금! (" + (round + 1) + "/" + cfg.rounds + "판)";
+      } else if (phase === "roundEnd") {
+        statusText = (round + 1) + "판 종료" + (detail ? " · " + detail : "");
+      } else {
+        statusText = "경기 종료" + (avg == null ? "" : " · 평균 " + fmtSec(avg) + "초");
+      }
+      teams[i] = {
+        count: completed,
+        target: cfg.rounds,
+        remaining: Math.max(0, cfg.rounds - completed),
+        finished: phase === "finished",
+        statusText: statusText
       };
-    });
-    host.setState({
-      app: "kick-reaction",
+      if (inGame) {
+        results[i] = {
+          last: recordText(last),
+          avg: avg == null ? "—" : fmtSec(avg) + "초"
+        };
+      }
+    }
+    return {
       phase: phase === "lobby" ? "idle"
         : (phase === "ready" || phase === "signal") ? "running"
         : phase === "roundEnd" ? "paused" : "finished",
@@ -310,8 +374,17 @@
       totalRounds: cfg.rounds,
       sensitivity: cfg.sensitivity,
       calibrations: calibrations,
+      teams: teams,
       results: results
-    });
+    };
+  }
+  function broadcastState() {
+    if (host) host.setState(buildState());
+  }
+  function syncResetState() {
+    if (!host) return;
+    if (host.syncReset) host.syncReset(buildState());
+    else host.setState(buildState());
   }
 
   function renderServerStatus() {
@@ -330,7 +403,7 @@
     }
   }
   if (host) {
-    host.ready.then(function () { drawQr(); broadcastState(); }).catch(function () {});
+    host.ready.then(function () { drawQr(); syncResetState(); }).catch(function () {});
   }
 
   // ---- 로비 ----
@@ -382,6 +455,7 @@
   $("resetAllBtn").addEventListener("click", function () {
     if (!confirm("모든 기기 연결을 초기화할까요?")) return;
     if (host) host.reset();
+    syncResetState();
     showToast("전체 초기화했습니다");
   });
 
@@ -406,7 +480,7 @@
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setStatus("로비");
     showView("lobby");
-    broadcastState();
+    syncResetState();
   }
   $("lobbyBtn").addEventListener("click", goLobby);
   $("resultLobbyBtn").addEventListener("click", goLobby);
@@ -442,7 +516,7 @@
     setStatus((round + 1) + " / " + cfg.rounds + "판 · 준비");
     renderBanner();
     renderTeams();
-    broadcastState();
+    syncResetState(); // 새 판 시작마다 폰 표시·쿨다운 초기화
     speak("준비");
     var delay = 1500 + Math.random() * 3000; // 1.5~4.5초 랜덤
     signalTimer = setTimeout(fireSignal, delay);
@@ -464,7 +538,10 @@
   function onHit(slot) {
     if (phase !== "ready" && phase !== "signal") return;
     if (participants.indexOf(slot) < 0) return;
-    if (current[slot]) return; // 판마다 첫 타격만 기록
+    if (current[slot]) return; // 판마다 첫 타격만 기록 (태블릿 판정)
+    var nowMs = Date.now();
+    if (lastHitAt[slot] && nowMs - lastHitAt[slot] < 150) return; // 중복 방지
+    lastHitAt[slot] = nowMs;
     if (phase === "ready") {
       current[slot] = { score: PENALTY, kind: "false" };
       tone(180, 320, 0.22, 0);

@@ -43,24 +43,94 @@
   function whistle() { tone(2200, 500, 0, 0.12, "square"); tone(2200, 500, 130, 0.08, "square"); }
 
   // ================= 모바일 센서 뷰 =================
+  // 폰은 순수 센서다. phase/종료 여부로 전송을 막지 않고(판정은 태블릿),
+  // 화면 문구·숫자는 태블릿 패킷(phoneStatus)만 표시한다.
+  // 현재 앱이 반응 대결일 때만 피크 대기 없이 임계값에서 즉시 전송한다.
   if (isDevice) {
     viewportWrap.style.display = "none";
     $("mobileView").style.display = "block";
     const room = params.get("room") || "";
-    let mySlot = null, phase = "idle", calib = { ...DEFAULT_CALIB };
-    let myBest = 0, myCount = 0, lastSentAt = 0, peak = 0, peakAt = 0;
+    let mySlot = null, calib = { ...DEFAULT_CALIB };
+    let currentApp = null, lastHostState = null;
+    let lastResetSeq = null, lastSyncReset = false;
+    let lastSentAt = 0, peak = 0, peakAt = 0;
+    const titleEl = document.querySelector(".mobile-title");
+
+    function clearMobileDisplay() {
+      if (titleEl) titleEl.textContent = "미트 센서";
+      const el = $("mobilePhase");
+      el.className = "mobile-phase";
+      el.textContent = "대기 중";
+      $("myBest").textContent = "—";
+      $("myCount").textContent = "—";
+    }
+    function phoneStatusOf(state) {
+      if (window.SharedSensor && SharedSensor.phoneStatus) {
+        try { return SharedSensor.phoneStatus(state, mySlot) || {}; } catch (e) {}
+      }
+      const team = (state && mySlot && state.teams && state.teams[mySlot]) || {};
+      return {
+        app: state && state.app, appLabel: state && state.appLabel,
+        phase: state && state.phase, statusText: team.statusText,
+        count: team.count, target: team.target, remaining: team.remaining,
+        finished: team.finished, syncReset: state && state.syncReset,
+        resetSeq: state && state.resetSeq
+      };
+    }
+    function renderMobile(status) {
+      status = status || {};
+      if (titleEl) {
+        titleEl.textContent = status.appLabel
+          ? status.appLabel + (status.phase === "running" ? " 진행 중"
+            : (status.finished || status.phase === "finished") ? " 종료" : "")
+          : "미트 센서";
+      }
+      const el = $("mobilePhase");
+      el.className = "mobile-phase" +
+        (status.phase === "running" ? " running"
+          : (status.finished || status.phase === "finished") ? " finished" : "");
+      el.textContent = status.statusText ||
+        (status.phase === "running" ? "측정 중"
+          : status.phase === "paused" ? "일시정지"
+          : status.phase === "finished" ? "종료" : "대기 중");
+      $("myBest").textContent = (!mySlot || status.count == null) ? "—" : String(status.count);
+      const remain = status.remaining != null ? status.remaining : status.target;
+      $("myCount").textContent = (!mySlot || remain == null) ? "—" : String(remain);
+    }
+    function applyHostState(state) {
+      if (!state) return;
+      lastHostState = state;
+      const status = phoneStatusOf(state);
+      if (!status.app && state.sensorApp) status.app = state.sensorApp;
+      const isReset = Boolean(status.syncReset) &&
+        (status.resetSeq != null ? status.resetSeq !== lastResetSeq : !lastSyncReset);
+      if (status.resetSeq != null) lastResetSeq = status.resetSeq;
+      lastSyncReset = Boolean(status.syncReset);
+      if (isReset || (status.app && currentApp && status.app !== currentApp)) {
+        peak = 0; peakAt = 0; lastSentAt = 0;
+        calib = { ...DEFAULT_CALIB };
+        clearMobileDisplay();
+      }
+      if (status.app) currentApp = status.app;
+      if (mySlot && state.calibrations && state.calibrations[mySlot]) {
+        const c = state.calibrations[mySlot];
+        calib = {
+          sensitivity: Number(c.sensitivity) > 0 ? Number(c.sensitivity) : DEFAULT_CALIB.sensitivity,
+          multiplier: Number(c.multiplier) > 0 ? Number(c.multiplier) : DEFAULT_CALIB.multiplier,
+          cooldownMs: Number.isFinite(Number(c.cooldownMs)) ? Number(c.cooldownMs) : DEFAULT_CALIB.cooldownMs
+        };
+      } else if (Number(state.sensitivity) > 0) {
+        calib.sensitivity = Number(state.sensitivity);
+      }
+      renderMobile(status);
+    }
 
     const dev = window.SharedSensor ? SharedSensor.createDevice("strike", room, {
-      onHostState(state) {
-        if (!state) return;
-        if (state.phase) phase = state.phase;
-        if (mySlot && state.calibrations && state.calibrations[mySlot]) {
-          calib = { ...DEFAULT_CALIB, ...state.calibrations[mySlot] };
-        }
-        syncMobile();
-      },
+      onHostState: applyHostState,
       onKicked(reason) {
         mySlot = null;
+        peak = 0; peakAt = 0;
+        clearMobileDisplay();
         $("sensorScreen").style.display = "none";
         $("touchLock").style.display = "none";
         const reconnect = () => {
@@ -72,14 +142,6 @@
       }
     }) : null;
 
-    function syncMobile() {
-      const el = $("mobilePhase");
-      el.className = "mobile-phase" + (phase === "running" ? " running" : phase === "finished" ? " finished" : "");
-      el.textContent = phase === "running" ? "🔥 측정 중!" : phase === "paused" ? "일시정지" : phase === "finished" ? "종료 (잠금)" : "대기 중";
-      $("myBest").textContent = myBest + "점";
-      $("myCount").textContent = myCount + "회";
-    }
-
     const grid = $("mobileTeamGrid");
     for (let i = 1; i <= 10; i++) {
       const btn = document.createElement("button");
@@ -90,11 +152,12 @@
         if (!dev) { $("mobileMsg").textContent = "서버에 연결할 수 없어요."; return; }
         SharedSensor.joinConfirm(i+"팀으로 입장할까요?\n이미 다른 기기가 연결돼 있으면 그 기기는 나가고 이 기기가 대신 연결돼요.",()=>{ $("mobileMsg").textContent = "연결 중…"; dev.join(i).then(() => {
           mySlot = i;
-          myBest = 0; myCount = 0;
+          peak = 0; peakAt = 0; lastSentAt = 0;
+          clearMobileDisplay();
           $("mobileTeamLabel").textContent = i + "팀";
           $("teamSelectScreen").style.display = "none";
           $("sensorScreen").style.display = "flex";
-          syncMobile();
+          if (lastHostState) applyHostState(lastHostState);
           maybeShowPermBtn();
         }).catch(() => {
           $("mobileMsg").textContent = "입장에 실패했어요. 잠시 후 다시 눌러 주세요.";
@@ -125,23 +188,31 @@
     ["pointerup", "pointercancel", "pointerleave"].forEach((ev) =>
       lockEl.addEventListener(ev, () => { if (lockTimer) clearTimeout(lockTimer); }));
 
-    // 가속도 측정: 피크를 모아 쿨다운마다 전송
+    // 가속도 측정: phase와 무관하게 항상 전송한다 (판정은 태블릿).
+    // 반응 대결일 때만 임계값 즉시 전송, 그 외에는 피크를 모아 쿨다운마다 전송.
     addEventListener("devicemotion", (e) => {
-      if (!mySlot || phase !== "running") return;
+      if (!mySlot || !dev) return;
       const a = e.accelerationIncludingGravity;
       if (!a || a.x == null) return;
       const mag = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
       const impact = mag - 9.8;
       const now = Date.now();
+      if (currentApp === "kick-reaction") {
+        const absImpact = Math.abs(impact);
+        if (absImpact >= calib.sensitivity && now - lastSentAt >= 150) {
+          lastSentAt = now;
+          if (navigator.vibrate) navigator.vibrate(40);
+          dev.send({ type: "hit", power: Math.min(300, Math.round(absImpact * 10 * calib.multiplier)) }).catch(() => {});
+        }
+        return;
+      }
       if (impact > peak) { peak = impact; peakAt = now; }
       const settled = now - peakAt > 120 || impact < calib.sensitivity * 0.4;
-      if (peak >= calib.sensitivity && settled && now - lastSentAt >= calib.cooldownMs) {
+      if (peak >= calib.sensitivity && settled &&
+          now - lastSentAt >= Math.max(150, calib.cooldownMs)) {
         const power = Math.min(300, Math.round(peak * 10 * calib.multiplier));
         lastSentAt = now;
         peak = 0;
-        myCount++;
-        if (power > myBest) myBest = power;
-        syncMobile();
         if (navigator.vibrate) navigator.vibrate(40);
         dev.send({ type: "hit", power }).catch(() => {});
       } else if (peak > 0 && now - peakAt > 400) {
@@ -191,7 +262,7 @@
   let preparing = false;
   function cancelStartSequence() {
     seq.cancel();
-    if (preparing) { preparing = false; syncTop(); }
+    if (preparing) { preparing = false; syncTop(); broadcastState(); }
   }
 
   let phase = "idle"; // idle | running | paused | finished
@@ -206,11 +277,15 @@
   for (let i = 1; i <= 10; i++) slots.push({ slot: i, connected: false });
   let serverOnline = null;
 
+  const lastHitAt = {}; // 슬롯별 중복 방지 (폰 하드웨어 쿨다운 하한 150ms와 동일)
   const host = window.SharedSensor ? SharedSensor.createHost("strike", {
     onEvent(slot, event) {
       if (!event || event.type !== "hit" || phase !== "running") return;
       const t = teams[slot];
       if (!t) return;
+      const now = Date.now();
+      if (lastHitAt[slot] && now - lastHitAt[slot] < 150) return;
+      lastHitAt[slot] = now;
       const power = Math.max(0, Math.min(300, Math.round(Number(event.power) || 0)));
       const isNew = power > t.best && t.best > 0;
       t.count++;
@@ -218,6 +293,7 @@
       if (power > t.best) t.best = power;
       hitSound(power);
       renderTeams(slot, isNew);
+      broadcastState();
     },
     onSlots(next) { slots = next; renderTeams(); renderSlots(); },
     onStatus(online) { serverOnline = online; renderServerStatus(); },
@@ -227,8 +303,35 @@
     }
   }) : null;
 
+  // 태블릿이 유일한 정답: 팀별 현황(teams)을 점수 변경·종료마다 방송한다.
+  function buildState() {
+    const remainSec = Math.max(0, Math.ceil(remainMs / 1000));
+    const teamStatus = {};
+    for (let i = 1; i <= 10; i++) {
+      const t = teams[i];
+      const detail = t.count + "회 · 최고 " + t.best + "점";
+      const statusText = preparing ? "준비 중… · " + detail
+        : phase === "running" ? "측정 중 · " + detail + " · 남은 " + remainSec + "초"
+        : phase === "paused" ? "일시정지 · " + detail + " · 남은 " + remainSec + "초"
+        : phase === "finished" ? "종료 · " + detail
+        : "대기 중 · TV에서 시작하면 측정해요";
+      teamStatus[i] = {
+        count: mode === "count" ? t.count : t.best,
+        target: null,
+        remaining: remainSec,
+        finished: phase === "finished",
+        statusText
+      };
+    }
+    return { phase, calibrations, mode, remainSec, teams: teamStatus };
+  }
   function broadcastState() {
-    if (host) host.setState({ phase, calibrations });
+    if (host) host.setState(buildState());
+  }
+  function syncResetState() {
+    if (!host) return;
+    if (host.syncReset) host.syncReset(buildState());
+    else host.setState(buildState());
   }
   function renderServerStatus() {
     const el = $("serverStatus");
@@ -239,7 +342,7 @@
     host.ready.then(() => {
       $("roomCode").textContent = host.room() || "----";
       try { if (window.drawQrToCanvas) drawQrToCanvas($("qrCanvas"), host.joinUrl()); } catch (e) {}
-      broadcastState();
+      syncResetState();
     }).catch(() => {});
   }
 
@@ -300,6 +403,7 @@
     syncTop();
     broadcastState();
   }
+  let lastBroadcastRemainSec = null;
   function tick() {
     const now = Date.now();
     remainMs -= now - lastTick;
@@ -313,11 +417,20 @@
       return;
     }
     syncTop();
+    const remainSec = Math.ceil(remainMs / 1000);
+    if (remainSec !== lastBroadcastRemainSec) {
+      lastBroadcastRemainSec = remainSec;
+      broadcastState(); // 폰의 남은 시간 갱신 (초 단위)
+    }
   }
-  function beginRunning(playTone) {
+  function beginRunning(playTone, useSyncReset) {
     lastTick = Date.now();
     timerId = setInterval(tick, 100);
-    setPhase("running");
+    phase = "running";
+    lastBroadcastRemainSec = Math.ceil(remainMs / 1000);
+    syncTop();
+    if (useSyncReset) syncResetState();
+    else broadcastState();
     if (playTone) tone(880, 200, 0, 0.12);
   }
   $("startBtn").addEventListener("click", () => {
@@ -332,6 +445,7 @@
     } else {
       preparing = true;
       syncTop();
+      broadcastState(); // 폰에 "준비 중" 표시
       const started = seq.run({
         delay: startDelay,
         onPhase: function (p) {
@@ -340,23 +454,27 @@
         onStart: function () {
           preparing = false;
           if (phase === "finished") { resetTeams(); remainMs = duration * 1000; renderTeams(); }
-          beginRunning(false); // 삐 신호음은 시퀀스가 냄
+          for (const k in lastHitAt) delete lastHitAt[k];
+          beginRunning(false, true); // 시작 시 syncReset (삐 신호음은 시퀀스가 냄)
         }
       });
-      if (!started) { preparing = false; syncTop(); }
+      if (!started) { preparing = false; syncTop(); broadcastState(); }
     }
   });
   $("resetBtn").addEventListener("click", () => {
     cancelStartSequence();
     clearInterval(timerId); timerId = null;
     resetTeams();
+    for (const k in lastHitAt) delete lastHitAt[k];
     remainMs = duration * 1000;
     renderTeams();
-    setPhase("idle");
+    phase = "idle";
+    syncTop();
+    syncResetState();
     showToast("초기화했습니다");
   });
-  $("modeCountBtn").addEventListener("click", () => { mode = "count"; save(); syncTop(); renderTeams(); });
-  $("modePowerBtn").addEventListener("click", () => { mode = "power"; save(); syncTop(); renderTeams(); });
+  $("modeCountBtn").addEventListener("click", () => { mode = "count"; save(); syncTop(); renderTeams(); broadcastState(); });
+  $("modePowerBtn").addEventListener("click", () => { mode = "power"; save(); syncTop(); renderTeams(); broadcastState(); });
   $("exitBtn").addEventListener("click", () => { cancelStartSequence(); location.href = "../../index.html"; });
   $("rankBtn").addEventListener("click", showResult);
 
@@ -485,6 +603,7 @@
     if (!confirm("모든 기기 연결을 초기화할까요?")) return;
     cancelStartSequence();
     if (host) host.reset();
+    syncResetState();
     showToast("전체 초기화했습니다");
   });
   $("newRoomBtn").addEventListener("click", () => {
@@ -496,7 +615,7 @@
     const restore = () => { btn.disabled = false; btn.textContent = "새 QR 만들기 (기존 연결 해제)"; };
     host.newRoom().then(() => {
       restore();
-      broadcastState();
+      syncResetState();
       showToast("새 QR을 만들었어요. 폰으로 다시 스캔해 주세요");
     }, () => {
       restore();
@@ -512,23 +631,23 @@
     duration = Math.min(600, Math.max(5, duration + Number(btn.dataset.dur)));
     $("durationInput").value = duration;
     if (phase === "idle" || phase === "finished") remainMs = duration * 1000;
-    save(); syncTop();
+    save(); syncTop(); broadcastState();
   }));
   $("durationInput").addEventListener("change", () => {
     duration = Math.min(600, Math.max(5, Math.round(Number($("durationInput").value) || 60)));
     $("durationInput").value = duration;
     if (phase === "idle" || phase === "finished") remainMs = duration * 1000;
-    save(); syncTop();
+    save(); syncTop(); broadcastState();
   });
   document.querySelectorAll("[data-teams]").forEach((btn) => btn.addEventListener("click", () => {
     teamCount = Math.min(10, Math.max(1, teamCount + Number(btn.dataset.teams)));
     $("teamCountInput").value = teamCount;
-    save(); renderTeams();
+    save(); renderTeams(); broadcastState();
   }));
   $("teamCountInput").addEventListener("change", () => {
     teamCount = Math.min(10, Math.max(1, Math.round(Number($("teamCountInput").value) || 4)));
     $("teamCountInput").value = teamCount;
-    save(); renderTeams();
+    save(); renderTeams(); broadcastState();
   });
 
   $("scopeAllBtn").addEventListener("click", () => {

@@ -49,27 +49,23 @@
     viewportWrap.style.display = "none";
     $("mobileView").style.display = "block";
     const room = params.get("room") || "";
-    let mySlot = null, phase = "idle", calib = { ...DEFAULT_CALIB };
-    let goal = 30, hostCount = null, completed = [];
-    let myCount = 0, lastSentAt = 0, peak = 0, peakAt = 0;
+    // 폰=순수 센서: 자체 카운트/완료 판단 없이 태블릿 패킷만 표시하고, 충격은 무조건 전송한다.
+    let mySlot = null, calib = { ...DEFAULT_CALIB };
+    let lastState = null;
+    let lastSentAt = 0, peak = 0, peakAt = 0;
 
     const dev = (window.SharedSensor && room) ? SharedSensor.createDevice("kick-target", room, {
       onHostState(state) {
         if (!state) return;
-        if (state.phase && state.phase !== phase) {
-          if (state.phase === "countdown" || state.phase === "idle") { myCount = 0; hostCount = null; completed = []; }
-          phase = state.phase;
-        }
-        if (Number.isFinite(state.goal)) goal = state.goal;
-        if (Array.isArray(state.completed)) completed = state.completed;
-        if (mySlot && state.counts && Number.isFinite(state.counts[mySlot])) hostCount = state.counts[mySlot];
+        lastState = state; // syncReset 포함: 이전 앱 배지/숫자를 패킷 값으로 즉시 덮어쓴다
         if (mySlot && state.calibrations && state.calibrations[mySlot]) {
           calib = { ...DEFAULT_CALIB, ...state.calibrations[mySlot] };
         }
         syncMobile();
       },
       onKicked(reason) {
-        mySlot = null; hostCount = null; completed = [];
+        mySlot = null; lastState = null;
+        syncMobile();
         $("sensorScreen").style.display = "none";
         $("touchLock").style.display = "none";
         const reconnect = () => {
@@ -82,21 +78,36 @@
     }) : null;
     if (!dev) $("mobileMsg").textContent = "방 정보가 없어요. TV 화면의 QR을 다시 스캔해 주세요.";
 
-    function myDone() {
-      const count = hostCount != null ? hostCount : myCount;
-      return (mySlot && completed.includes(mySlot)) || count >= goal;
+    function packetStatus() {
+      if (!lastState || !mySlot) return null;
+      if (window.SharedSensor && SharedSensor.phoneStatus) {
+        try { return SharedSensor.phoneStatus(lastState, mySlot); } catch (e) {}
+      }
+      const t = (lastState.teams && lastState.teams[mySlot]) || {};
+      return {
+        app: lastState.app, appLabel: lastState.appLabel, phase: lastState.phase,
+        statusText: t.statusText, count: t.count, target: t.target,
+        remaining: t.remaining, finished: t.finished
+      };
     }
     function syncMobile() {
-      const count = hostCount != null ? hostCount : myCount;
+      const st = packetStatus() || {};
       const el = $("mobilePhase");
-      const done = myDone() && (phase === "running" || phase === "finished");
-      el.className = "mobile-phase" + (done ? " done" : phase === "running" ? " running" : phase === "finished" ? " finished" : "");
-      el.textContent = done ? "✅ 목표 완료!"
-        : phase === "countdown" ? "준비하세요!"
-        : phase === "running" ? "🔥 측정 중!"
-        : phase === "finished" ? "종료 (잠금)" : "대기 중";
-      $("myCount").textContent = count + "회";
-      $("myRemain").textContent = Math.max(0, goal - count) + "개";
+      const statusText = st.statusText || "";
+      el.className = "mobile-phase"
+        + (st.finished ? " done" : statusText.includes("🟢") ? " running"
+          : statusText.includes("🔴") ? " finished"
+          : st.phase === "running" ? " running" : st.phase === "finished" ? " finished" : "");
+      el.textContent = statusText || (st.appLabel ? st.appLabel + (st.phase === "running" ? " 진행 중" : "") : "대기 중");
+      $("myCount").textContent = (Number.isFinite(st.count) ? st.count : 0) + "회";
+      $("myRemain").textContent = Number.isFinite(st.remaining) ? st.remaining + "개" : "-";
+      if (st.appLabel && $("mobileTitle")) $("mobileTitle").textContent = st.appLabel;
+      if ($("mobileGuide")) {
+        $("mobileGuide").textContent = st.appLabel
+          ? st.appLabel + (st.phase === "running" ? " 진행 중" : "") + " · 미트에 폰을 단단히 붙이세요."
+          : "미트에 폰을 단단히 붙이세요.";
+      }
+      if (mySlot) $("mobileTeamLabel").textContent = mySlot + (st.app && st.app !== "kick-target" ? "번" : "팀");
     }
 
     const grid = $("mobileTeamGrid");
@@ -111,7 +122,6 @@
           $("mobileMsg").textContent = "연결 중…";
           dev.join(i).then(() => {
             mySlot = i;
-            myCount = 0; hostCount = null;
             $("mobileTeamLabel").textContent = i + "팀";
             $("teamSelectScreen").style.display = "none";
             $("sensorScreen").style.display = "flex";
@@ -150,23 +160,30 @@
     ["pointerup", "pointercancel", "pointerleave"].forEach((ev) =>
       lockEl.addEventListener(ev, () => { if (lockTimer) clearTimeout(lockTimer); }));
 
-    // 가속도 측정: 피크를 모아 쿨다운마다 전송 (strike와 동일)
+    // 가속도 측정: phase/완료 여부와 무관하게 민감도+쿨다운만 보고 무조건 전송 (판정은 태블릿)
     addEventListener("devicemotion", (e) => {
-      if (!mySlot || phase !== "running" || myDone()) return;
+      if (!mySlot || !dev) return;
       const a = e.accelerationIncludingGravity;
       if (!a || a.x == null) return;
       const mag = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
       const impact = mag - 9.8;
       const now = Date.now();
+      // 현재 앱이 반응 대결이면 피크 대기 없이 임계값 즉시 전송 (반응속도 보존, 판정은 태블릿)
+      const curApp = lastState && (lastState.app || lastState.sensorApp);
+      if (curApp === "kick-reaction") {
+        if (impact >= calib.sensitivity && now - lastSentAt >= 150) {
+          lastSentAt = now; peak = 0;
+          if (navigator.vibrate) navigator.vibrate(40);
+          dev.send({ type: "hit", power: Math.min(300, Math.round(impact * 10)) }).catch(() => {});
+        }
+        return;
+      }
       if (impact > peak) { peak = impact; peakAt = now; }
       const settled = now - peakAt > 120 || impact < calib.sensitivity * 0.4;
       if (peak >= calib.sensitivity && settled && now - lastSentAt >= calib.cooldownMs) {
         const power = Math.min(300, Math.round(peak * 10 * calib.multiplier));
         lastSentAt = now;
         peak = 0;
-        myCount++;
-        if (hostCount != null) hostCount++;
-        syncMobile();
         if (navigator.vibrate) navigator.vibrate(40);
         dev.send({ type: "hit", power }).catch(() => {});
       } else if (peak > 0 && now - peakAt > 400) {
@@ -223,9 +240,14 @@
   const elapsedMs = () => phase === "running" ? performance.now() - startAt : frozenMs;
   const doneCount = () => participants.filter((slot) => teams[slot] && teams[slot].doneAtMs != null).length;
 
+  const lastSeq = {}; // slot -> 마지막 seq (중복 패킷만 버림, 시간 쿨다운으로 legit 타격을 버리지 않음)
   const host = window.SharedSensor ? SharedSensor.createHost("kick-target", {
     onEvent(slot, event) {
       if (!event || event.type !== "hit") return;
+      if (Number.isFinite(event.seq)) {
+        if (lastSeq[slot] === event.seq) return;
+        lastSeq[slot] = event.seq;
+      }
       applyHit(slot);
     },
     onSlots(next) {
@@ -237,19 +259,42 @@
   }) : null;
 
   let broadcastTimer = null;
-  function broadcastState() {
-    if (!host) return;
+  function buildState() {
     const counts = {};
     participants.forEach((slot) => { counts[slot] = teams[slot] ? teams[slot].count : 0; });
-    host.setState({
-      phase, goal, counts,
+    const teamsState = {};
+    for (let slot = 1; slot <= 10; slot++) {
+      const t = teams[slot];
+      const count = t ? t.count : 0;
+      const finished = Boolean(t && t.doneAtMs != null);
+      teamsState[slot] = {
+        count, target: goal, remaining: Math.max(0, goal - count), finished,
+        statusText: finished ? "✅ 목표 완료!"
+          : phase === "countdown" ? "준비하세요!"
+          : phase === "running" ? "🔥 측정 중!"
+          : phase === "finished" ? "종료" : "대기 중"
+      };
+    }
+    return {
+      phase, goal, counts, teams: teamsState,
       completed: participants.filter((slot) => teams[slot] && teams[slot].doneAtMs != null),
       calibrations: calibrations()
-    });
+    };
   }
-  function broadcastSoon() { // 타격마다 보내지 않고 0.4초 단위로 묶어서 전송
+  function broadcastState() {
+    if (!host) return;
+    clearTimeout(broadcastTimer); broadcastTimer = null;
+    host.setState(buildState());
+  }
+  function syncResetState() { // 시작/초기화/재시작: 폰의 이전 앱 표시를 현재 상태로 강제 초기화
+    if (!host) return;
+    clearTimeout(broadcastTimer); broadcastTimer = null;
+    if (host.syncReset) host.syncReset(buildState());
+    else host.setState(buildState());
+  }
+  function broadcastSoon() { // 짧은 묶음 전송 (최종 상태는 타이머가 반드시 보냄)
     if (broadcastTimer) return;
-    broadcastTimer = setTimeout(() => { broadcastTimer = null; broadcastState(); }, 400);
+    broadcastTimer = setTimeout(() => { broadcastTimer = null; broadcastState(); }, 150);
   }
   function renderServerStatus() {
     const el = $("serverStatus");
@@ -442,9 +487,10 @@
     const gen = ++generation;
     phase = "countdown";
     frozenMs = 0;
+    Object.keys(lastSeq).forEach((k) => delete lastSeq[k]);
     showView("play");
     renderTeams();
-    broadcastState();
+    syncResetState(); // 시작/다시하기
     const overlay = $("countdown"), num = $("countdownNum");
     overlay.style.display = "flex";
     const steps = ["3", "2", "1"];
@@ -498,7 +544,7 @@
     $("countdown").style.display = "none";
     showView("lobby");
     renderLobby();
-    broadcastState();
+    syncResetState();
   });
 
   function stopToLobby() {
@@ -508,10 +554,11 @@
     frozenMs = 0;
     participants = [];
     teams = {};
+    Object.keys(lastSeq).forEach((k) => delete lastSeq[k]);
     $("countdown").style.display = "none";
     showView("lobby");
     renderLobby();
-    broadcastState();
+    syncResetState(); // 그만하기/로비로: 폰 숫자·배지 초기화
   }
   $("stopBtn").addEventListener("click", () =>
     armConfirm($("stopBtn"), "그만하기", () => {
