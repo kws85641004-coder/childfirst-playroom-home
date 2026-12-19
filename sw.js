@@ -1,4 +1,4 @@
-const CACHE_NAME = "ifirst-playroom-home-v102";
+const CACHE_NAME = "ifirst-playroom-home-v103";
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -110,6 +110,9 @@ const CORE_FILES = [
   "./apps/relay-battle/index.html",
   "./apps/relay-battle/styles.css",
   "./apps/relay-battle/app.js",
+  "./apps/safe-cracker/index.html",
+  "./apps/safe-cracker/styles.css",
+  "./apps/safe-cracker/app.js",
   "./apps/spec-records/index.html",
   "./apps/spec-records/styles.css",
   "./apps/spec-records/app.js",

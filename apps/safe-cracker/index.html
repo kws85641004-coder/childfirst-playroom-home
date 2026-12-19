@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>금고 털기 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="setupView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
+          <div class="brand-title">🔐 금고 털기</div>
+          <div class="top-spacer"></div>
+        </header>
+        <div class="setup-grid">
+          <div class="panel">
+            <div class="panel-title">게임 방식</div>
+            <div class="btn-row" id="modeRow">
+              <button type="button" class="ctrl-btn opt" data-mode="coop">반 전체 (협동)</button>
+              <button type="button" class="ctrl-btn opt" data-mode="same">팀 대결 · 같은 금고</button>
+              <button type="button" class="ctrl-btn opt" data-mode="each">팀 대결 · 각자 금고</button>
+            </div>
+            <div class="setting-row">
+              <span class="setting-label">팀 수</span>
+              <button type="button" class="ctrl-btn step" id="teamMinus">−</button>
+              <span class="setting-value" id="teamValue">4팀</span>
+              <button type="button" class="ctrl-btn step" id="teamPlus">+</button>
+              <span class="setting-label gap">기회 수</span>
+              <button type="button" class="ctrl-btn step" id="chanceMinus">−</button>
+              <span class="setting-value" id="chanceValue">10회</span>
+              <button type="button" class="ctrl-btn step" id="chancePlus">+</button>
+            </div>
+            <div class="panel-title">비밀번호</div>
+            <div class="btn-row" id="digitRow">
+              <button type="button" class="ctrl-btn opt" data-digits="3">3자리</button>
+              <button type="button" class="ctrl-btn opt" data-digits="4">4자리</button>
+              <button type="button" class="ctrl-btn opt" data-digits="5">5자리</button>
+              <button type="button" class="ctrl-btn opt" id="dupBtn">같은 숫자 허용 꺼짐</button>
+            </div>
+            <div class="btn-row" id="genRow">
+              <button type="button" class="ctrl-btn opt" data-gen="auto">자동 생성</button>
+              <button type="button" class="ctrl-btn opt" data-gen="manual">진행자 직접 입력</button>
+            </div>
+            <div id="manualArea"></div>
+            <div class="guide">초록 = 자리·숫자 일치 · 노랑 = 숫자만 포함 · 빨강 = 없음</div>
+          </div>
+          <div class="panel">
+            <div class="panel-title">경보 &amp; 운동 벌칙 (칸당 횟수)</div>
+            <div class="penalty-grid" id="penaltyGrid"></div>
+            <div class="btn-row" id="exerciseModeRow">
+              <button type="button" class="ctrl-btn opt" data-exmode="fixed">운동 하나로 정하기</button>
+              <button type="button" class="ctrl-btn opt" data-exmode="random">매번 무작위</button>
+              <select id="fixedExercise" class="field-select"></select>
+            </div>
+            <div class="panel-title">운동 목록</div>
+            <div class="exercise-list" id="exerciseList"></div>
+            <div class="btn-row">
+              <input type="text" id="newExercise" class="field-input grow" placeholder="새 운동 이름" maxlength="20" />
+              <button type="button" class="ctrl-btn" id="addExerciseBtn">+ 추가</button>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="switch-btn" id="startBtn">화면 전환 · 금고 털기 시작</button>
+      </section>
+
+      <section class="view" id="playView" style="display:none;">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="playHomeBtn">← 홈으로</button>
+          <div class="brand-title">🔐 금고 털기</div>
+          <button type="button" class="ctrl-btn" id="playSettingBtn">설정으로</button>
+        </header>
+        <div class="play-grid">
+          <div class="left-col">
+            <div class="turn-badge" id="turnBadge">차례</div>
+            <div class="alarm-row"><span id="alarmLabel">🟢 조용</span><div class="alarm-bar"><div class="alarm-fill" id="alarmFill"></div></div></div>
+            <div class="safe-box"><div class="safe-icon" id="safeIcon">🔐</div><div class="slots" id="slots"></div></div>
+            <div class="keypad" id="keypad"></div>
+          </div>
+          <div class="right-col">
+            <div class="panel-title" id="teamTitle">팀 현황</div>
+            <div class="team-grid" id="teamGrid"></div>
+            <div class="panel-title" id="historyTitle">추리 기록</div>
+            <div class="history" id="history"></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="modal-backdrop" id="modalBackdrop" style="display:none;">
+        <div class="modal-box">
+          <div class="modal-title" id="modalTitle"></div>
+          <div class="modal-body" id="modalBody"></div>
+          <div class="modal-btns" id="modalBtns"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="../../assets/sound.js"></script>
+  <script src="../../assets/end-sound.js"></script>
+  <script src="../../assets/tts.js"></script>
+  <script src="app.js"></script>
+  <script src="../../assets/fs-keep.js"></script>
+</body>
+</html>
