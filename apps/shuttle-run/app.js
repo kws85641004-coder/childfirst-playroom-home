@@ -288,4 +288,5 @@
   fitStage();
   syncSetup();
   resetRun();
+  document.addEventListener("visibilitychange",()=>{if(document.hidden&&phase==="running"){cancelSeq();pauseRun();}});
 })();

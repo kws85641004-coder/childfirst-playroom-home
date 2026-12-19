@@ -324,4 +324,5 @@
   buildChips();
   syncSetup();
   resetRun();
+  document.addEventListener("visibilitychange",()=>{if(document.hidden&&(running||startingWithVoice))pauseRun();});
 })();

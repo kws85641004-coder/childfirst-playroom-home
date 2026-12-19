@@ -420,4 +420,5 @@
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("../../sw.js").catch(() => {});
   }
+  document.addEventListener("visibilitychange",()=>{if(document.hidden&&running){running=false;schedule();render();}});
 })();

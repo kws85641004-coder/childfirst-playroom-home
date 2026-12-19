@@ -347,4 +347,5 @@
   buildActions();
   syncSetup();
   resetRun();
+  document.addEventListener("visibilitychange",()=>{if(document.hidden&&phase==="running")pauseRun();});
 })();

@@ -252,4 +252,5 @@
   syncSetup();
   syncRun();
   showView("setup");
+  document.addEventListener("visibilitychange",()=>{if(document.hidden&&running)pause();});
 })();

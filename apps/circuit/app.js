@@ -379,4 +379,5 @@
   buildPresetChips();
   syncSetup();
   resetRun();
+  document.addEventListener("visibilitychange",()=>{if(document.hidden&&running)pauseRun();});
 })();

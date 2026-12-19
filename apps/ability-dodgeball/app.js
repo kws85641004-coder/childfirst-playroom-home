@@ -55,6 +55,8 @@
   const DEFAULT_POWERS = [{"id": "p01", "name": "반대 손잡이", "desc": "모두 약한 손으로 던져요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p02", "name": "손이 시려워", "desc": "공 잡기를 잠시 쉬어요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p03", "name": "너도 같이 가자", "desc": "아웃될 때 함께 나설 친구 한 명을 골라요", "tier": "strategy", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p04", "name": "팅팅탱탱", "desc": "바닥에 튕긴 공도 잘 살피며 튕겨내요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p05", "name": "왕 vs 왕", "desc": "각 팀 대표끼리 정면 대결을 펼쳐요", "tier": "flip", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p06", "name": "공이 두 개라고?", "desc": "공을 두 개로 늘려 박진감 넘치게 진행해요", "tier": "strategy", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p07", "name": "헤딩 장인", "desc": "머리로 공을 쳐내며 방어해 봐요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p08", "name": "운명의 짝궁", "desc": "짝꿍과 함께 움직이며 서로를 지켜요", "tier": "strategy", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p09", "name": "잡았다 요놈!", "desc": "공을 잡으면 팀 분위기를 단숨에 끌어올려요", "tier": "strategy", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p10", "name": "한 번 더!!", "desc": "연속으로 한 번 더 기회를 얻어요", "tier": "strategy", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p11", "name": "띠용띠용", "desc": "탄력 있게 통통 튀며 공을 피해요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p12", "name": "티키타카", "desc": "짧고 빠른 패스로 호흡을 맞춰요", "tier": "strategy", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p13", "name": "목숨부자", "desc": "여유 목숨으로 든든하게 버텨요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p14", "name": "마음의 눈", "desc": "날아오는 공의 흐름을 집중해서 읽어요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p15", "name": "황금 몸통", "desc": "단단한 몸통 방어로 공을 막아내요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p16", "name": "깡총깡총", "desc": "가볍게 폴짝폴짝 뛰며 공을 피해요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p17", "name": "스파이크", "desc": "강하고 빠른 스파이크 공격을 날려요", "tier": "strategy", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p18", "name": "코끼리 좀비", "desc": "묵직하게 버티며 끝까지 살아남아요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p19", "name": "황금 엉덩이", "desc": "엉덩이까지 든든하게 방어해요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p20", "name": "황금 손바닥", "desc": "손바닥 감각으로 공을 안정적으로 막아내요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p21", "name": "황금 다리", "desc": "빠르고 튼튼한 다리 움직임으로 회피해요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p22", "name": "운동좀비", "desc": "지치지 않고 끝까지 움직여요", "tier": "strategy", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p23", "name": "깽깽이 피구", "desc": "한 발 깽깽이로 균형을 잡으며 피해요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p24", "name": "쉿! 도서관 피구", "desc": "조용하고 차분하게 집중해서 플레이해요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p25", "name": "두 손 공손히", "desc": "두 손을 공손히 모은 자세로 규칙을 지켜요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}, {"id": "p26", "name": "축구왕 슛돌이", "desc": "발기술과 스텝으로 재치 있게 움직여요", "tier": "fun", "scope": "team", "duration": "즉발", "enabled": true, "winCondition": ""}];
   const TIER_LABEL = { fun: "재미", strategy: "전략", flip: "판뒤집기" };
   const SCOPE_LABEL = { both: "양팀 공통", team: "팀 전체", solo: "개인" };
+  const DURATIONS = ["즉발", "한 턴", "한 라운드", "경기 내내"];
+  function normDuration(v) { if (v === "경기 전체") return "경기 내내"; return DURATIONS.includes(v) ? v : "즉발"; }
   let powers = JSON.parse(JSON.stringify(DEFAULT_POWERS));
   let matchSec = 90;
   let voiceOn = true;
@@ -65,7 +67,7 @@
     if (typeof s.voiceOn === "boolean") voiceOn = s.voiceOn;
   } catch (e) {}
   // 구버전 scope(team) 정규화
-  powers.forEach((p) => { if (!SCOPE_LABEL[p.scope]) p.scope = "both"; });
+  powers.forEach((p) => { if (!SCOPE_LABEL[p.scope]) p.scope = "both"; p.duration = normDuration(p.duration); });
 
   const setupView = $("setupView"), editorView = $("editorView"), pickView = $("pickView"), battleView = $("battleView");
   let editingIdx = 0;
@@ -172,7 +174,7 @@
       Object.entries(SCOPE_LABEL).map(([value, label]) => ({ value, label })),
       power.scope, (v) => { power.scope = v; });
     optionRow($("durationRow"),
-      [{ value: "즉발", label: "즉발" }, { value: "경기 전체", label: "경기 전체" }],
+      DURATIONS.map((v) => ({ value: v, label: v })),
       power.duration, (v) => { power.duration = v; });
     optionRow($("tierRow"),
       Object.entries(TIER_LABEL).map(([value, label]) => ({ value, label })),
@@ -193,6 +195,15 @@
     editingIdx = draft.length - 1;
     buildPowerList();
     syncEditorForm();
+  });
+  $("deletePowerBtn").addEventListener("click", () => {
+    if (draft.length <= 3) { showToast("능력은 최소 3개가 필요해요"); return; }
+    const deleted = draft[editingIdx].name || "선택한 능력";
+    draft.splice(editingIdx, 1);
+    editingIdx = Math.min(editingIdx, draft.length - 1);
+    buildPowerList();
+    syncEditorForm();
+    showToast(deleted + " 능력을 삭제했어요. 저장을 눌러야 적용돼요");
   });
   $("restoreBtn").addEventListener("click", () => {
     draft = JSON.parse(JSON.stringify(DEFAULT_POWERS));
@@ -231,7 +242,7 @@
         desc: String(p.desc || p.description || ""),
         tier: ["fun", "strategy", "flip"].includes(p.tier) ? p.tier : "fun",
         scope: SCOPE_LABEL[p.scope] ? p.scope : "both",
-        duration: String(p.duration || "즉발"),
+        duration: normDuration(p.duration),
         enabled: p.enabled !== false,
         winCondition: String(p.winCondition || p.win || "")
       }));
