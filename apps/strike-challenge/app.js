@@ -369,19 +369,32 @@
     const medals = { 1: "🥇", 2: "🥈", 3: "🥉" };
     const podium = $("podium"), list = $("rankList");
     podium.innerHTML = ""; list.innerHTML = "";
-    const top = rows.filter((r) => r.rank <= 3);
-    const order = [...top.filter((r) => r.rank === 2), ...top.filter((r) => r.rank === 1), ...top.filter((r) => r.rank === 3)];
-    (order.length ? order : top).forEach((r) => {
+    const top = rows.filter((r) => r.score > 0 && r.rank <= 3);
+    if (!top.length) {
+      const empty = document.createElement("div");
+      empty.className = "podium-empty";
+      empty.textContent = "아직 타격 기록이 없어요";
+      podium.appendChild(empty);
+    }
+    [2, 1, 3].forEach((rankNo) => {
+      const group = top.filter((r) => r.rank === rankNo);
+      if (!group.length) return;
+      const names = group.length >= 4
+        ? `${group[0].team}팀 외 ${group.length - 1}팀`
+        : group.map((r) => `${r.team}팀`).join(" · ");
+      const sub = group.length === 1
+        ? `${group[0].count}회 · 최고 ${group[0].best}점`
+        : `${group.length}팀 공동 ${rankNo}위`;
       const card = document.createElement("div");
-      card.className = "podium-card rank-" + r.rank;
-      card.innerHTML = `<div class="medal">${medals[r.rank]}</div>
-        <div class="p-team">${r.team}팀</div>
-        <div class="p-score">${r.score}${unit}</div>
-        <div class="team-sub">${r.count}회 · 최고 ${r.best}점</div>`;
+      card.className = "podium-card rank-" + rankNo;
+      card.innerHTML = `<div class="medal">${medals[rankNo]}</div>
+        <div class="p-team">${names}</div>
+        <div class="p-score">${group[0].score}${unit}</div>
+        <div class="team-sub">${sub}</div>`;
       podium.appendChild(card);
     });
     const maxScore = Math.max(1, ...rows.map((r) => r.score));
-    rows.filter((r) => r.rank > 3).forEach((r) => {
+    rows.filter((r) => !(r.score > 0 && r.rank <= 3)).forEach((r) => {
       const row = document.createElement("div");
       row.className = "rank-row";
       row.innerHTML = `<span class="rank-badge">${r.rank}위</span><span class="rank-team">${r.team}팀</span><span class="rank-gauge"><i style="width:${Math.round(r.score / maxScore * 100)}%"></i></span><span class="rank-score">${r.score}${unit}</span>`;
