@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>스펙쌓기 · 아이퍼스트 플레이룸</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=133" />
   <link rel="manifest" href="../../manifest.json" />
   <meta name="theme-color" content="#090c12" />
 </head>
@@ -70,7 +70,7 @@
               <label class="form-field"><span>날짜</span><input type="date" class="field-input" id="regDate" /></label>
               <label class="form-field"><span>분류</span>
                 <select class="field-input" id="regCategory">
-                  <option>행사</option><option>대회</option><option>심사</option><option>체험학습</option><option>기타</option>
+                  <option>행사</option><option>대회</option><option>심사</option><option>합숙</option><option>체험학습</option><option>기타</option>
                 </select>
               </label>
             </div>
@@ -90,11 +90,10 @@
             <div class="record-list" id="recordList"></div>
             <div class="manage-tools">
               <button type="button" class="ctrl-btn" id="csvBtn">CSV 내보내기</button>
-              <button type="button" class="ctrl-btn" id="sheetLoadBtn">시트에서 불러오기</button>
+              <button type="button" class="ctrl-btn" id="sheetLoadBtn">옛 서버에서 불러오기</button>
               <button type="button" class="ctrl-btn" id="pinChangeBtn">PIN 변경</button>
               <button type="button" class="ctrl-btn danger" id="semesterClearBtn">현재 학기 일괄 삭제</button>
             </div>
-            <label class="form-field"><span>구글 시트 Apps Script 주소 (선택)</span><input type="text" class="field-input small-input" id="scriptUrlInput" placeholder="비워 두면 기기 저장만 사용" /></label>
             <div class="sync-line" id="manageSyncLine"></div>
           </div>
         </div>
@@ -119,7 +118,7 @@
             <label class="form-field"><span>날짜</span><input type="date" class="field-input" id="editDate" /></label>
             <label class="form-field"><span>분류</span>
               <select class="field-input" id="editCategory">
-                <option>행사</option><option>대회</option><option>심사</option><option>체험학습</option><option>기타</option>
+                <option>행사</option><option>대회</option><option>심사</option><option>합숙</option><option>체험학습</option><option>기타</option>
               </select>
             </label>
           </div>
@@ -165,6 +164,6 @@
   </div>
   <script src="../../assets/fs-keep.js"></script>
   <script src="../../assets/coach-session.js" data-branch="1"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=133"></script>
 </body>
 </html>

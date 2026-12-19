@@ -3,7 +3,10 @@
   const HOME_KEY = "ifirst_playroom_home_v1";
   const KEY = "ifirst_spec_records_v1";
   const DEFAULT_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwpteq1It2MQ3cZ07YDR1mXUnZP2Vt2MXSxLExriM6ZcwGx7awb85EZ7dy6plqDamB7ow/exec";
-  const CATEGORIES = ["행사", "대회", "심사", "체험학습", "기타"];
+  const CATEGORIES = ["행사", "대회", "심사", "합숙", "체험학습", "기타"];
+  const API_BASE = "https://dojang-playroom.onrender.com";
+  let specToken = ""; try { specToken = sessionStorage.getItem("dojo-spec-session") || ""; } catch (e) {}
+  let serverYear = null, serverLoaded = false;
 
   let soundOn = true, tvPad = false;
   try {
@@ -59,6 +62,23 @@
     const yy = String(d.getFullYear()).slice(2);
     return yy + "년 " + (d.getMonth() + 1 <= 6 ? "1학기" : "2학기");
   }
+  function semesterOf(date, memo) {
+    const m = String(memo || "").match(/\[원본시기:(\d{2})년([12]학기)\]/);
+    if (m) return m[1] + "년 " + m[2];
+    const d = String(date || "");
+    if (/^\d{4}-\d{2}/.test(d)) return d.slice(2, 4) + "년 " + (Number(d.slice(5, 7)) <= 6 ? "1학기" : "2학기");
+    return suggestSemester();
+  }
+  const isServerId = (id) => /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(String(id || ""));
+  async function specFetch(path, options) {
+    options = options || {};
+    const headers = Object.assign({}, options.body ? { "Content-Type": "application/json" } : {}, specToken ? { "x-spec-session": specToken } : {});
+    const res = await fetch(API_BASE + path, Object.assign({}, options, { headers }));
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { specToken = ""; try { sessionStorage.removeItem("dojo-spec-session"); } catch (e) {} const err = new Error("unauthorized"); err.code = 401; throw err; }
+    if (!res.ok) throw new Error(data.error || ("요청 실패 (" + res.status + ")"));
+    return data;
+  }
   const uid = () => "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   // ---------- 상태 ----------
@@ -74,7 +94,7 @@
   if (!Array.isArray(state.students)) state.students = [];
 
   let syncText = "기기 저장 사용 중";
-  let unlocked = !!(window.CoachSession && CoachSession.has());
+  let unlocked = !!specToken;
   let minCount = 0;
   let detailCategory = "전체";
   let checkedNames = new Set();
@@ -86,27 +106,48 @@
   function saveLocal() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
   }
-  const sheetTimers = {};
-  function saveAll(sendSheet) {
-    saveLocal();
-    if (sendSheet === false) return;
-    if (!state.scriptUrl) { syncText = "기기 저장만 사용 중 (시트 주소 없음)"; renderSync(); return; }
-    const semester = state.current;
-    const snapshot = (state.data[semester] || []).slice();
-    clearTimeout(sheetTimers[semester]);
-    sheetTimers[semester] = setTimeout(() => {
-      fetch(state.scriptUrl, {
-        method: "POST", mode: "no-cors",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action: "spec-save", semester: semester, records: snapshot })
-      }).then(() => {
-        syncText = "🟢 시트 저장 전송 완료 · " + semester + " · 기록 " + snapshot.length + "건";
-        renderSync();
-      }).catch(() => {
-        syncText = "🟡 시트 전송 실패 · 기기에는 저장됨";
-        renderSync();
+  function saveAll() { saveLocal(); }
+  async function loadServerRecords() {
+    if (!specToken) return false;
+    try {
+      const data = await specFetch("/api/spec/records");
+      serverYear = data.year || null;
+      const serverIds = new Set();
+      const grouped = {};
+      (data.records || []).forEach((r) => {
+        serverIds.add(r.id);
+        const sem = semesterOf(r.date, r.memo);
+        (grouped[sem] = grouped[sem] || []).push({
+          id: r.id, date: String(r.date || "").slice(0, 10), event: r.title || "",
+          category: r.kind === "스펙" ? "기타" : (r.kind || "기타"), kind: r.kind || "",
+          name: r.studentName || "", group: groupOf(r.studentName), result: r.result || "",
+          memo: r.memo || "", sourceYear: r.sourceYear || null, server: true
+        });
       });
-    }, 600);
+      // 기기에만 있는 기록은 보존
+      Object.keys(state.data).forEach((sem) => {
+        (state.data[sem] || []).forEach((r) => {
+          if (!serverIds.has(r.id) && !r.server) (grouped[sem] = grouped[sem] || []).push(r);
+        });
+      });
+      state.data = grouped;
+      const sems = Object.keys(grouped).sort();
+      if (!sems.includes(suggestSemester())) sems.push(suggestSemester());
+      state.semesters = sems.sort();
+      if (!state.semesters.includes(state.current)) state.current = suggestSemester();
+      state.semesters.forEach((sem) => { if (!Array.isArray(state.data[sem])) state.data[sem] = []; });
+      serverLoaded = true;
+      syncText = "🟢 옛 서버 기록 연동됨 · 전체 " + (data.records || []).length + "건";
+      saveLocal(); renderSemesters(); renderSync();
+      const cur = Object.entries(views).find(([, el]) => el.style.display !== "none");
+      if (cur) showView(cur[0]);
+      return true;
+    } catch (e) {
+      if (e.code === 401) { unlocked = false; syncText = "🟡 인증 만료 · 관리에서 PIN을 다시 입력해 주세요"; }
+      else syncText = "🟡 옛 서버 연결 실패 · 기기 기록 사용 중";
+      renderSync();
+      return false;
+    }
   }
   function renderSync() {
     $("entrySyncLine").textContent = syncText + " · 명단 " + state.students.length + "명";
@@ -115,6 +156,13 @@
 
   // ---------- 명단 연동 ----------
   async function loadRoster() {
+    if (specToken) {
+      try {
+        const roster = await specFetch("/api/spec/roster");
+        const list = (roster.students || []).map((x) => ({ name: String(x.name || "").trim(), group: String(x.group || "미분류").trim() })).filter((x) => x.name);
+        if (list.length) { state.students = list; saveLocal(); }
+      } catch (e) {}
+    }
     try {
       const res = await fetch(DEFAULT_SCRIPT_URL + "?action=all&t=" + Date.now());
       const data = await res.json();
@@ -289,15 +337,22 @@
   })();
   function pinComplete() {
     if (pinMode === "unlock") {
-      if (pinInput === state.pin) {
-        unlocked = true;
-        $("pinModal").style.display = "none";
-        tone(1046, 120);
-        showView("manage");
-      } else {
-        showToast("PIN이 맞지 않습니다");
-        pinInput = ""; renderPinDots();
-      }
+      const entered = pinInput;
+      pinInput = ""; renderPinDots();
+      fetch(API_BASE + "/api/spec/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: entered }) })
+        .then((res) => res.json().catch(() => ({})).then((data) => ({ res, data })))
+        .then(async ({ res, data }) => {
+          if (!res.ok || !data.token) { showToast(data.error === "too_many_attempts" ? "입력을 여러 번 틀렸어요. 잠시 후 다시 시도해 주세요." : "PIN이 맞지 않습니다."); tone(220, 180); return; }
+          specToken = data.token;
+          try { sessionStorage.setItem("dojo-spec-session", specToken); } catch (e) {}
+          unlocked = true;
+          $("pinModal").style.display = "none";
+          tone(1046, 120);
+          showView("manage");
+          await loadRoster();
+          await loadServerRecords();
+        })
+        .catch(() => showToast("서버와 연결하지 못했어요."));
     } else if (pinMode === "change-new") {
       pinNew = pinInput; pinInput = "";
       pinMode = "change-confirm";
@@ -322,7 +377,7 @@
     if (unlocked) showView("manage");
     else openPin("unlock");
   });
-  $("pinChangeBtn").addEventListener("click", () => openPin("change-new"));
+  $("pinChangeBtn").addEventListener("click", () => showToast("PIN은 예전 웹앱 서버 설정을 따릅니다."));
 
   // ---------- 관리 ----------
   function renderGroupSelect() {
@@ -356,28 +411,46 @@
   $("checkAllBtn").addEventListener("click", () => { visibleStudents().forEach((s) => checkedNames.add(s.name)); renderStudentList(); });
   $("checkNoneBtn").addEventListener("click", () => { checkedNames.clear(); renderStudentList(); });
 
-  $("bulkSaveBtn").addEventListener("click", () => {
+  $("bulkSaveBtn").addEventListener("click", async () => {
     const date = $("regDate").value || todayStr();
     const event = $("regEvent").value.trim();
     const category = $("regCategory").value;
     if (!event) { showToast("행사명을 입력해 주세요"); return; }
     if (!checkedNames.size) { showToast("학생을 선택해 주세요"); return; }
+    const names = [...checkedNames];
+    if (specToken) {
+      try {
+        const batchId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ("batch-" + Date.now());
+        const resp = await specFetch("/api/spec/records/batch", { method: "POST", body: JSON.stringify({
+          batchId, year: serverYear || undefined,
+          records: names.map((name) => ({ date, studentName: name, kind: category, title: event, result: "", memo: "" }))
+        }) });
+        checkedNames.clear();
+        tone(1046, 140);
+        showToast(names.length + "명에게 스티커를 등록했습니다 ⭐");
+        await loadServerRecords();
+        state.current = semesterOf(date); renderSemesters(); showView("manage");
+        return;
+      } catch (e) {
+        if (e.code === 401) { unlocked = false; showToast("인증이 만료됐어요. PIN을 다시 입력해 주세요."); openPin("unlock"); }
+        else showToast("서버 저장 실패: " + e.message);
+        return;
+      }
+    }
     const recs = records();
-    checkedNames.forEach((name) => {
-      const st = state.students.find((s) => s.name === name);
+    names.forEach((name) => {
+      const st = state.students.find((x) => x.name === name);
       recs.push({ id: uid(), date, event, category, name, group: st ? st.group : "" });
     });
-    const n = checkedNames.size;
     checkedNames.clear();
     saveAll();
     tone(1046, 140);
-    showToast(n + "명에게 스티커를 등록했습니다 ⭐");
+    showToast(names.length + "명에게 스티커를 등록했습니다 ⭐ (기기 저장)");
     renderManage();
   });
 
   function renderManage() {
     if (!$("regDate").value) $("regDate").value = todayStr();
-    $("scriptUrlInput").value = state.scriptUrl || "";
     renderGroupSelect();
     renderStudentList();
     renderRecordList();
@@ -396,12 +469,6 @@
     $("recordList").querySelectorAll("[data-id]").forEach((b) => b.addEventListener("click", () => openEdit(b.dataset.id)));
   }
   $("manageSearch").addEventListener("input", renderRecordList);
-  $("scriptUrlInput").addEventListener("change", (e) => {
-    state.scriptUrl = e.target.value.trim();
-    saveLocal();
-    syncText = state.scriptUrl ? "시트 주소 저장됨 · 다음 저장 때 전송" : "기기 저장만 사용 중 (시트 주소 없음)";
-    renderSync();
-  });
 
   // ---------- 기록 수정 ----------
   function openEdit(id) {
@@ -417,7 +484,7 @@
   function sameEventRecords(r) {
     return records().filter((x) => x.date === r.date && x.event === r.event);
   }
-  function applyEdit(all) {
+  async function applyEdit(all) {
     const r = records().find((x) => x.id === editingId);
     if (!r) return;
     const date = $("editDate").value || r.date;
@@ -425,6 +492,25 @@
     const category = $("editCategory").value;
     if (!event) { showToast("행사명을 입력해 주세요"); return; }
     const targets = all ? sameEventRecords(r) : [r];
+    if (specToken && targets.some((t) => t.server)) {
+      try {
+        for (const t of targets.filter((x) => x.server)) {
+          await specFetch("/api/spec/records/" + encodeURIComponent(t.id), { method: "PUT", body: JSON.stringify({
+            date, studentName: all ? t.name : ($("editName").value.trim() || t.name),
+            kind: category, title: event, result: t.result || "", memo: t.memo || ""
+          }) });
+        }
+      } catch (e) {
+        showToast(e.code === 401 ? "인증이 만료됐어요. PIN을 다시 입력해 주세요." : "서버 수정 실패: " + e.message);
+        if (e.code === 401) { unlocked = false; openPin("unlock"); }
+        return;
+      }
+      $("editModal").style.display = "none";
+      showToast(targets.length + "건 수정했습니다");
+      await loadServerRecords();
+      state.current = semesterOf(date); renderSemesters(); showView("manage");
+      return;
+    }
     targets.forEach((t) => { t.date = date; t.event = event; t.category = category; });
     if (!all) r.name = $("editName").value.trim() || r.name;
     $("editModal").style.display = "none";
@@ -435,7 +521,16 @@
   $("editSaveBtn").addEventListener("click", () => applyEdit(false));
   $("editSaveAllBtn").addEventListener("click", () => applyEdit(true));
   $("editCancelBtn").addEventListener("click", () => { $("editModal").style.display = "none"; });
-  $("editDeleteBtn").addEventListener("click", () => {
+  $("editDeleteBtn").addEventListener("click", async () => {
+    const r = records().find((x) => x.id === editingId);
+    if (specToken && r && r.server) {
+      try { await specFetch("/api/spec/records/" + encodeURIComponent(r.id), { method: "DELETE" }); }
+      catch (e) { showToast("서버 삭제 실패: " + e.message); return; }
+      $("editModal").style.display = "none";
+      showToast("기록을 삭제했습니다");
+      await loadServerRecords(); showView("manage");
+      return;
+    }
     state.data[state.current] = records().filter((x) => x.id !== editingId);
     $("editModal").style.display = "none";
     saveAll();
@@ -448,10 +543,19 @@
     const n = sameEventRecords(r).length;
     $("editModal").style.display = "none";
     confirmBox("같은 행사 전체 삭제", r.date + " '" + r.event + "' 기록 " + n + "건을 모두 삭제할까요?", () => {
-      state.data[state.current] = records().filter((x) => !(x.date === r.date && x.event === r.event));
-      saveAll();
-      showToast(n + "건 삭제했습니다");
-      renderManage();
+      const targets = records().filter((x) => x.date === r.date && x.event === r.event);
+      (async () => {
+        if (specToken) {
+          for (const t of targets.filter((x) => x.server)) {
+            try { await specFetch("/api/spec/records/" + encodeURIComponent(t.id), { method: "DELETE" }); } catch (e) {}
+          }
+          await loadServerRecords(); showView("manage");
+        } else {
+          state.data[state.current] = records().filter((x) => !(x.date === r.date && x.event === r.event));
+          saveAll(); renderManage();
+        }
+        showToast(n + "건 삭제했습니다");
+      })();
     });
   });
 
@@ -474,10 +578,19 @@
     const n = records().length;
     confirmBox("현재 학기 일괄 삭제", state.current + " 기록 " + n + "건을 모두 삭제합니다. 계속할까요?", () => {
       confirmBox("정말 삭제할까요?", "삭제하면 되돌릴 수 없습니다. " + state.current + " 기록 " + n + "건을 삭제합니다.", () => {
-        state.data[state.current] = [];
-        saveAll();
-        showToast(state.current + " 기록을 모두 삭제했습니다");
-        renderManage();
+        const targets = records().slice();
+        (async () => {
+          if (specToken) {
+            for (const t of targets.filter((x) => x.server)) {
+              try { await specFetch("/api/spec/records/" + encodeURIComponent(t.id), { method: "DELETE" }); } catch (e) {}
+            }
+            await loadServerRecords(); showView("manage");
+          } else {
+            state.data[state.current] = [];
+            saveAll(); renderManage();
+          }
+          showToast(state.current + " 기록을 모두 삭제했습니다");
+        })();
       });
     });
   });
@@ -496,32 +609,16 @@
     showToast("CSV 파일을 내보냈습니다");
   });
   $("sheetLoadBtn").addEventListener("click", async () => {
-    if (!state.scriptUrl) { showToast("시트 주소가 없습니다. 기기 저장만 사용 중입니다"); return; }
-    syncText = "시트에서 불러오는 중…"; renderSync();
-    try {
-      const res = await fetch(state.scriptUrl + "?action=spec&semester=" + encodeURIComponent(state.current) + "&t=" + Date.now());
-      const data = await res.json();
-      const list = Array.isArray(data) ? data : (data && Array.isArray(data.records) ? data.records : null);
-      if (!list) throw new Error("bad response");
-      state.data[state.current] = list.filter((r) => r && r.name).map((r) => ({
-        id: r.id || uid(), date: String(r.date || todayStr()).slice(0, 10),
-        event: String(r.event || ""), category: CATEGORIES.includes(r.category) ? r.category : "기타",
-        name: String(r.name), group: String(r.group || "")
-      }));
-      saveLocal();
-      syncText = "🟢 시트에서 불러왔습니다 · " + records().length + "건";
-      showToast("시트 기록을 불러왔습니다");
-      renderManage();
-    } catch (e) {
-      syncText = "🟡 시트 불러오기 실패 · 기기 기록 유지 중";
-      showToast("시트에서 불러오지 못했습니다. 기기 기록은 그대로입니다");
-    }
-    renderSync();
+    if (!specToken) { showToast("먼저 관리 PIN으로 인증해 주세요"); openPin("unlock"); return; }
+    syncText = "옛 서버에서 불러오는 중…"; renderSync();
+    const ok = await loadServerRecords();
+    if (ok) { showToast("옛 서버 기록을 불러왔습니다"); showView("manage"); }
+    else showToast("불러오지 못했습니다. 기기 기록은 그대로입니다");
   });
 
   // ---------- 시작 ----------
   renderSemesters();
   saveLocal();
   showView("entry");
-  loadRoster();
+  loadRoster().then(() => { if (specToken) loadServerRecords(); });
 })();
