@@ -176,3 +176,5 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 
 .mobile-view button,.device-view button{white-space:nowrap;font-size:clamp(24px,6vw,38px)}
 .mobile-view h1,.mobile-view h2,.device-view h1,.device-view h2{word-break:keep-all}
+
+.slot-name,.slot-state,.slot-kick{white-space:nowrap}.slot-row{padding:6px 10px;gap:7px}.slot-name{font-size:18px}.slot-state{font-size:16px}.slot-kick{height:34px;padding:0 12px;font-size:15px}.slot-list{gap:6px}

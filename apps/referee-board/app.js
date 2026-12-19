@@ -853,11 +853,11 @@
       row.className = "slot-row";
       row.innerHTML =
         `<div class="slot-name">${court}경기장</div>` +
-        `<div class="slot-state${n ? " on" : ""}">${n ? "🟢" : "⚪"} 심판 ${n}/${total}명</div>`;
+        `<div class="slot-state${n ? " on" : ""}">${n ? "🟢" : "⚪"} ${n}/${total}</div>`;
       const kick = document.createElement("button");
       kick.type = "button";
       kick.className = "ctrl-btn slot-kick";
-      kick.textContent = "강제 해제";
+      kick.textContent = "해제";
       kick.disabled = !n;
       kick.addEventListener("click", () => {
         if (host) for (let seat = 1; seat <= 5; seat++) host.kick((court - 1) * 5 + seat);
