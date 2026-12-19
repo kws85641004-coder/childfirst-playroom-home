@@ -359,6 +359,17 @@
     const avg = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
     return { blue: avg(totals.blue), red: avg(totals.red), count: Math.max(totals.blue.length, totals.red.length) };
   }
+  function submittedCount() {
+    let count = 0;
+    for (let i = 1; i <= settings.judgeCount; i++) {
+      const js = judgeScores[i];
+      if (js && js.blue && js.red && js.blue.submitted && js.red.submitted) count++;
+    }
+    return count;
+  }
+  function allSubmitted() {
+    return submittedCount() >= settings.judgeCount;
+  }
   function renderBoard() {
     const m = matchAt(current);
     if (!m) return;
@@ -367,8 +378,9 @@
     $("boardBlueName").textContent = m.blue || "청";
     $("boardRedName").textContent = m.red || "홍";
     const avg = averages();
-    $("boardBlueFinal").textContent = avg.blue == null ? "-.--" : fmt2(avg.blue);
-    $("boardRedFinal").textContent = avg.red == null ? "-.--" : fmt2(avg.red);
+    const revealed = allSubmitted();
+    $("boardBlueFinal").textContent = !revealed ? "?.??" : avg.blue == null ? "-.--" : fmt2(avg.blue);
+    $("boardRedFinal").textContent = !revealed ? "?.??" : avg.red == null ? "-.--" : fmt2(avg.red);
     const table = $("judgeTable");
     table.innerHTML = "";
     for (let i = 1; i <= settings.judgeCount; i++) {
@@ -377,6 +389,7 @@
       const cell = (side) => {
         if (!js || !js[side]) return "대기 중";
         const d = js[side], ex = d.expression || {};
+        if (!revealed) return d.submitted ? "✓ 제출 완료 · 점수 숨김" : "채점 중 · 점수 숨김";
         const exSum = (ex.speed || 0) + (ex.harmony || 0) + (ex.ki || 0);
         return `정확성 ${fmt2(d.accuracy || 0)} · 표현성 ${fmt2(exSum)}${d.submitted ? " ✓" : ""} = <b>${fmt2(sideTotal(d))}</b>`;
       };
@@ -386,9 +399,9 @@
         `<div class="judge-cell blue">${cell("blue")}</div><div class="judge-cell red">${cell("red")}</div>`;
       table.appendChild(row);
     }
-    $("boardInfo").textContent = avg.count
-      ? `심판 ${avg.count}명 점수 수신 · 평균으로 승자 확정`
-      : "심판 점수를 기다리는 중…";
+    $("boardInfo").textContent = revealed
+      ? `전원 제출 완료 · 점수 공개 · 평균으로 승자 확정`
+      : `심판 제출 ${submittedCount()}/${settings.judgeCount} · 전원 제출 후 점수 공개`;
   }
   function syncPauseBtn() {
     $("pauseBtn").textContent = paused ? "▶ 재개" : "⏸ 일시정지";
@@ -475,6 +488,7 @@
     $("finishMatchBtn").addEventListener("click", () => {
       const m = matchAt(current);
       if (!m) return;
+      if (!allSubmitted()) { showToast(`아직 제출하지 않은 심판이 있습니다 (${submittedCount()}/${settings.judgeCount})`); return; }
       const avg = averages();
       if (avg.blue == null || avg.red == null) { showToast("심판 점수가 아직 없습니다"); return; }
       if (Math.abs(avg.blue - avg.red) < 0.005) { showToast("동점입니다. 심판 점수를 확인해 주세요"); return; }

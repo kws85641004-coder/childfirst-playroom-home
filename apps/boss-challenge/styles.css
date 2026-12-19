@@ -148,3 +148,23 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .award-card{border-color:rgba(255,209,102,.45);background:linear-gradient(180deg,#1a2130,#0e1118)}
 .team-dot{font-size:21px;padding:8px 18px}
 .huge-btn{font-size:36px}
+
+/* 보스 크기·타격감 강화 */
+.boss-area{gap:2px;overflow:hidden}
+.boss-ring{width:452px;height:452px;border-width:8px}
+.boss-emoji{font-size:352px}
+.boss-name{position:absolute;bottom:38px;left:50%;transform:translateX(-50%);font-size:54px;z-index:4;text-shadow:0 3px 0 rgba(0,0,0,.6),0 6px 22px rgba(0,0,0,.8)}
+.boss-state{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);z-index:4}
+.boss-emoji.shake{animation:bossShakeHard .38s ease}
+@keyframes bossShakeHard{0%{transform:translate(0,0) scale(1)}20%{transform:translate(-26px,10px) rotate(-4deg) scale(.94)}45%{transform:translate(22px,-14px) rotate(4deg) scale(1.03)}70%{transform:translate(-12px,6px) rotate(-2deg)}100%{transform:translate(0,0) scale(1)}}
+.boss-area.hit-shake{animation:stageShake .3s ease}
+@keyframes stageShake{0%,100%{transform:translate(0,0)}25%{transform:translate(-7px,4px)}55%{transform:translate(6px,-5px)}80%{transform:translate(-3px,2px)}}
+.hit-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:7;border-radius:24px}
+.hit-flash.go{animation:hitFlash .22s ease-out}
+@keyframes hitFlash{0%{opacity:.55}100%{opacity:0}}
+.impact-ring{position:absolute;left:50%;top:46%;width:120px;height:120px;margin:-60px 0 0 -60px;border:10px solid rgba(255,224,27,.9);border-radius:50%;pointer-events:none;z-index:6;animation:impactRing .45s ease-out forwards}
+@keyframes impactRing{0%{transform:scale(.4);opacity:1}100%{transform:scale(3.4);opacity:0}}
+.dmg-popup{font-size:92px;animation:dmgPop 1s ease-out forwards}
+.dmg-popup.crit{font-size:124px}.dmg-popup.super{font-size:152px}
+@keyframes dmgPop{0%{opacity:0;margin-top:30px;transform:translate(-50%,-50%) scale(.5)}18%{opacity:1;transform:translate(-50%,-50%) scale(1.18)}32%{transform:translate(-50%,-50%) scale(1)}100%{opacity:0;margin-top:-130px;transform:translate(-50%,-50%) scale(1.05)}}
+.hp-fill{transition:width .12s ease}

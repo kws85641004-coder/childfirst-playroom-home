@@ -43,9 +43,9 @@
     } catch (e) {}
   }
   const sfx = {
-    hit: () => tone(160, 140, 0, 0.16, "triangle"),
-    crit: () => { tone(880, 160, 0, 0.12); tone(1318, 220, 90, 0.12); },
-    super: () => { tone(880, 160, 0, 0.13); tone(1174, 160, 90, 0.13); tone(1760, 320, 180, 0.14); },
+    hit: () => { tone(160, 140, 0, 0.16, "triangle"); tone(72, 220, 0, 0.22, "sine"); tone(48, 300, 30, 0.18, "sine"); },
+    crit: () => { tone(880, 160, 0, 0.12); tone(1318, 220, 90, 0.12); tone(60, 320, 0, 0.26, "sine"); },
+    super: () => { tone(880, 160, 0, 0.13); tone(1174, 160, 90, 0.13); tone(1760, 320, 180, 0.14); tone(45, 450, 0, 0.3, "sine"); },
     shield: () => tone(720, 180, 0, 0.1, "square"),
     combo: () => { tone(659, 150, 0, 0.13); tone(988, 150, 110, 0.13); tone(1318, 300, 220, 0.14); },
     fanfare: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, 340, i * 170, 0.13)),
@@ -339,6 +339,16 @@
     setTimeout(() => el.remove(), 980);
     while (layer.children.length > 8) layer.firstChild.remove();
   }
+  function hitFx(big) {
+    const area = $("bossArea");
+    let flash = area.querySelector(".hit-flash");
+    if (!flash) { flash = document.createElement("div"); flash.className = "hit-flash"; area.appendChild(flash); }
+    flash.classList.remove("go"); void flash.offsetWidth; flash.classList.add("go");
+    const ring = document.createElement("div"); ring.className = "impact-ring";
+    if (big) ring.style.borderColor = "rgba(251,146,60,.95)";
+    area.appendChild(ring); setTimeout(() => ring.remove(), 480);
+    if (big) { const st = area; st.classList.remove("hit-shake"); void st.offsetWidth; st.classList.add("hit-shake"); }
+  }
   function shakeBoss() {
     const el = $("bossEmoji");
     el.classList.remove("shake");
@@ -398,7 +408,7 @@
       if (mult > 1 && damage > st.bestCrit) st.bestCrit = damage;
     }
     popup(label + damage, cls);
-    shakeBoss();
+    shakeBoss(); hitFx(cls !== "");
     if (cls === "super") sfx.super();
     else if (cls === "crit") sfx.crit();
     else sfx.hit();
@@ -482,7 +492,7 @@
     if (startPending || phase !== "running" || hp <= 0) { showToast("전투 중에만 응원 타격할 수 있어요"); return; }
     totalHits++;
     popup("⚡ 30", "cheer");
-    shakeBoss();
+    shakeBoss(); hitFx(false);
     sfx.crit();
     dealDamage(30);
     renderBattle();

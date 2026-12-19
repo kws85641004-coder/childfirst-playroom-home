@@ -1,14 +1,118 @@
 (function () {
   // ===== 추후 실제 지도·수신 서버 연결용 설정 =====
   const VEHICLE_TRACKER_CONFIG = {
-    telemetryServerUrl: "",        // 예: "https://example.com/api/vehicle-telemetry"
-    googleSheetUrl: "",            // 예: 구글 시트 연동 웹앱 URL
+    apiBase: "https://dojang-playroom.onrender.com", // 예전 서버 차량 API 재사용
+    pollMs: 2500,                  // SSE는 교차 출처 헤더가 없어 폴링 수신
     koreanTileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     satelliteTileUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     defaultCenter: { lat: 35.1855, lng: 126.8065 }, // 광주 광산구 수완·하남 권역
     defaultZoom: 16
   };
   window.VEHICLE_TRACKER_CONFIG = VEHICLE_TRACKER_CONFIG;
+
+
+  // ===== 공기계 송신 모드 =====
+  const _params = new URLSearchParams(location.search);
+  if (_params.get("send") === "1") {
+    const API = VEHICLE_TRACKER_CONFIG.apiBase;
+    let vid = _params.get("id") || "", vtoken = _params.get("token") || "";
+    try {
+      if (vid && vtoken) localStorage.setItem("ifirst_vehicle_tx_v1", JSON.stringify({ id: vid, token: vtoken }));
+      else { const sv = JSON.parse(localStorage.getItem("ifirst_vehicle_tx_v1") || "null"); if (sv) { vid = sv.id; vtoken = sv.token; } }
+    } catch (e) {}
+    document.body.innerHTML = `<div class="sender">
+      <div class="sender-title" id="sName">차량 GPS 송신</div>
+      <div class="sender-status" id="sStatus">연결 확인 중…</div>
+      <div class="sender-grid">
+        <div class="sender-box"><span>속도</span><b id="sSpeed">-</b></div>
+        <div class="sender-box"><span>배터리</span><b id="sBatt">-</b></div>
+        <div class="sender-box"><span>정확도</span><b id="sAcc">-</b></div>
+        <div class="sender-box"><span>전송</span><b id="sCount">0회</b></div>
+      </div>
+      <div class="sender-tags" id="sTags"></div>
+      <button type="button" class="sender-main" id="sToggle">송신 시작</button>
+      <div class="sender-hint" id="sHint">차량에 고정하고 화면을 켜 둔 채로 사용하세요.</div>
+    </div>`;
+    const $s = (id) => document.getElementById(id);
+    let sending = false, watchId = null, lastPos = null, lastSendAt = 0, count = 0;
+    let battery = null, charging = null, statusText = "운행 중", wakeLock = null, heartbeat = null;
+    ["운행 중", "정차 승차 중", "도장 복귀 중", "대기 중"].forEach((t) => {
+      const b = document.createElement("button"); b.type = "button"; b.textContent = t;
+      b.className = "sender-tag" + (t === statusText ? " on" : "");
+      b.onclick = () => { statusText = t; document.querySelectorAll(".sender-tag").forEach((x) => x.classList.toggle("on", x.textContent === t)); if (lastPos) sendPing(lastPos, true); };
+      $s("sTags").appendChild(b);
+    });
+    if (navigator.getBattery) navigator.getBattery().then((bat) => {
+      const paint = () => { battery = Math.round(bat.level * 100); charging = bat.charging; $s("sBatt").textContent = battery + "%" + (charging ? " ⚡" : ""); };
+      paint(); bat.addEventListener("levelchange", paint); bat.addEventListener("chargingchange", paint);
+    }).catch(() => {});
+    async function verify() {
+      if (!vid || !vtoken) { $s("sStatus").textContent = "QR 정보가 없어요. 태블릿에서 공기계 QR을 다시 스캔하세요."; return false; }
+      try {
+        const r = await fetch(`${API}/api/vehicles/${encodeURIComponent(vid)}/transmitter?token=${encodeURIComponent(vtoken)}`);
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || "연결 실패");
+        $s("sName").textContent = d.vehicle.name + " GPS 송신";
+        $s("sStatus").textContent = "연결됨 · 송신 시작을 누르세요";
+        return true;
+      } catch (e) { $s("sStatus").textContent = e.message || "서버 연결 실패"; return false; }
+    }
+    async function sendPing(pos, force) {
+      const now = Date.now();
+      if (!force && now - lastSendAt < 2000) return;
+      lastSendAt = now;
+      const c = pos.coords;
+      try {
+        const r = await fetch(`${API}/api/vehicles/${encodeURIComponent(vid)}/ping`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Vehicle-Token": vtoken },
+          body: JSON.stringify({ lat: c.latitude, lng: c.longitude,
+            accuracy: Number.isFinite(c.accuracy) ? c.accuracy : null,
+            speed: Number.isFinite(c.speed) && c.speed >= 0 ? c.speed : null,
+            heading: Number.isFinite(c.heading) && c.heading >= 0 ? c.heading : null,
+            battery, charging, statusText, source: "gps" })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || "전송 실패");
+        count++; $s("sCount").textContent = count + "회";
+        if (d.vehicle && d.vehicle.live) $s("sSpeed").textContent = d.vehicle.live.speedKmh + "km/h";
+        $s("sStatus").textContent = "실시간 송신 중 · " + new Date().toLocaleTimeString("ko-KR", { hour12: false });
+      } catch (e) { $s("sStatus").textContent = "전송 오류: " + (e.message || e); }
+    }
+    function onPos(pos) {
+      lastPos = pos;
+      const c = pos.coords;
+      if (Number.isFinite(c.speed) && c.speed >= 0) $s("sSpeed").textContent = Math.round(c.speed * 3.6) + "km/h";
+      $s("sAcc").textContent = Number.isFinite(c.accuracy) ? "±" + Math.round(c.accuracy) + "m" : "-";
+      sendPing(pos, false);
+    }
+    async function start() {
+      if (!(await verify())) return;
+      if (!navigator.geolocation) { $s("sStatus").textContent = "이 기기는 위치를 지원하지 않아요."; return; }
+      sending = true; $s("sToggle").textContent = "송신 중지"; $s("sToggle").classList.add("stop");
+      $s("sStatus").textContent = "위치 찾는 중…";
+      watchId = navigator.geolocation.watchPosition(onPos,
+        (e) => { $s("sStatus").textContent = "위치 오류: " + e.message; },
+        { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 });
+      heartbeat = setInterval(() => { if (lastPos) sendPing(lastPos, true); }, 4000);
+      try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+    }
+    function stop() {
+      sending = false; $s("sToggle").textContent = "송신 시작"; $s("sToggle").classList.remove("stop");
+      if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null;
+      clearInterval(heartbeat); heartbeat = null;
+      if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+      $s("sStatus").textContent = "송신 중지됨";
+    }
+    $s("sToggle").onclick = () => (sending ? stop() : start());
+    document.addEventListener("visibilitychange", async () => {
+      if (sending && document.visibilityState === "visible" && !wakeLock) {
+        try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+      }
+    });
+    verify();
+    return;
+  }
 
   const HOME_KEY = "ifirst_playroom_home_v1";
   const KEY = "ifirst_vehicle_tracker_v1";
@@ -24,7 +128,7 @@
   let dojang = { name: "아이퍼스트 태권도", lat: VEHICLE_TRACKER_CONFIG.defaultCenter.lat, lng: VEHICLE_TRACKER_CONFIG.defaultCenter.lng };
   let vehicles = [{
     id: "vehicle_1", name: "1호차", type: "스타렉스", status: "waiting",
-    lat: dojang.lat + 0.0018, lng: dojang.lng + 0.0022,
+    lat: null, lng: null,
     speedKmh: null, battery: null, lastSeenAt: null, path: []
   }];
   try {
@@ -52,6 +156,8 @@
   let virtualTimer = null;
   let virtualPrev = null;
   let virtualAngle = Math.random() * Math.PI * 2;
+  let serverOnline = false;
+  vehicles.forEach((v) => { if (!v.lastSeenAt) { v.lat = null; v.lng = null; } });
 
   function fitStage() {
     const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
@@ -72,8 +178,9 @@
     try { localStorage.setItem(KEY, JSON.stringify({ dojang, vehicles })); } catch (e) {}
   }
 
+  function isFresh(v) { return v.lastSeenAt && Date.now() - v.lastSeenAt < 30000; }
   function receivingCount() {
-    return vehicles.filter((v) => v.lastSeenAt).length;
+    return vehicles.filter(isFresh).length;
   }
 
   function distanceText(v) {
@@ -95,12 +202,14 @@
   }
 
   function renderList() {
-    connStatus.textContent =
-      `실시간 수신 서버 연결 대기 · 로컬 저장 · 수신 ${receivingCount()}/${vehicles.length}대`;
+    connStatus.textContent = serverOnline
+      ? `실시간 수신 중 · 수신 ${receivingCount()}/${vehicles.length}대`
+      : `서버 연결 재시도 중 · 수신 ${receivingCount()}/${vehicles.length}대`;
     dojangLine.textContent = `기준 도장: ${dojang.name} (설정됨)`;
     vehicleGrid.innerHTML = "";
     vehicles.forEach((v) => {
-      const driving = v.status === "driving";
+      const driving = isFresh(v) && v.status === "driving";
+      const stale = v.lastSeenAt && !isFresh(v);
       const card = document.createElement("div");
       card.className = "vehicle-card";
       card.innerHTML = `
@@ -108,7 +217,7 @@
           <div class="status-dot ${driving ? "driving" : ""}"></div>
           <div class="vehicle-name"></div>
           <div class="vehicle-type"></div>
-          <div class="status-badge ${driving ? "driving" : ""}">${driving ? "운행 중" : "대기 중"}</div>
+          <div class="status-badge ${driving ? "driving" : ""}">${driving ? "운행 중" : stale ? "신호 끊김" : "대기 중"}</div>
         </div>
         <div class="info-grid">
           <div class="info-box"><div class="info-label">현재 속도</div>
@@ -137,10 +246,16 @@
           else if (btn.dataset.act === "delete") {
             if (vehicles.length <= 1) { showToast("차량은 최소 1대 이상 있어야 합니다"); return; }
             if (!confirm(`"${v.name}" 차량을 삭제할까요?`)) return;
-            vehicles = vehicles.filter((x) => x.id !== v.id);
-            if (selectedId === v.id) selectedId = vehicles[0].id;
-            save(); renderList();
-            showToast(`"${v.name}" 차량을 삭제했습니다`);
+            const done = () => {
+              vehicles = vehicles.filter((x) => x.id !== v.id);
+              if (selectedId === v.id) selectedId = vehicles[0] ? vehicles[0].id : null;
+              save(); renderList(); renderMap();
+              showToast(`"${v.name}" 차량을 삭제했습니다`);
+            };
+            if (serverOnline && v.token) {
+              apiFetch("/api/vehicles/" + encodeURIComponent(v.id), { method: "DELETE" })
+                .then(done).catch((e) => showToast(e.message));
+            } else done();
           }
         });
       });
@@ -251,7 +366,7 @@
       filterId = focusId;
       selectedId = focusId;
       const v = vehicles.find((x) => x.id === focusId);
-      if (v && Number.isFinite(v.lat)) center = { lat: v.lat, lng: v.lng };
+      center = v && Number.isFinite(v.lat) ? { lat: v.lat, lng: v.lng } : { lat: dojang.lat, lng: dojang.lng };
     } else {
       filterId = "all";
       center = { lat: dojang.lat, lng: dojang.lng };
@@ -306,6 +421,11 @@
       save();
       renderMap();
       showToast("기준 도장 위치를 저장했습니다");
+      if (serverOnline) {
+        apiFetch("/api/vehicles/home", {
+          method: "POST", body: JSON.stringify({ lat: dojang.lat, lng: dojang.lng, name: dojang.name })
+        }).catch((e) => showToast("서버 저장 실패: " + e.message));
+      }
     }
   });
 
@@ -376,6 +496,54 @@
   }
   window.applyIncomingTelemetry = applyIncomingTelemetry;
 
+
+  // ===== 예전 서버 차량 API 연동 =====
+  async function apiFetch(path, options) {
+    const res = await fetch(VEHICLE_TRACKER_CONFIG.apiBase + path, {
+      ...(options || {}),
+      headers: { "Content-Type": "application/json", ...((options && options.headers) || {}) }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "요청 실패 (" + res.status + ")");
+    return data;
+  }
+  function mapSnapshot(data) {
+    if (data.home && Number.isFinite(data.home.lat)) {
+      dojang = { name: data.home.name || dojang.name, lat: data.home.lat, lng: data.home.lng };
+    }
+    if (!Array.isArray(data.vehicles)) return;
+    const virtual = vehicles.find((v) => v.virtual);
+    vehicles = data.vehicles.map((sv) => {
+      if (virtual && virtual.id === sv.id) return virtual;
+      const live = sv.live || null;
+      return {
+        id: sv.id, name: sv.name, type: sv.memo || "", color: sv.color, token: sv.token,
+        lat: live ? live.lat : null, lng: live ? live.lng : null,
+        speedKmh: live ? live.speedKmh : null,
+        battery: live ? live.battery : null,
+        status: live && live.speedKmh > 1 ? "driving" : "waiting",
+        statusText: live ? live.statusText : "",
+        lastSeenAt: live ? live.updatedAt : null,
+        path: (sv.trail || []).map((t) => ({ lat: t.lat, lng: t.lng }))
+      };
+    });
+    if (!vehicles.find((v) => v.id === selectedId)) selectedId = vehicles[0] ? vehicles[0].id : null;
+    if (filterId !== "all" && !vehicles.find((v) => v.id === filterId)) filterId = "all";
+  }
+  let syncing = false;
+  async function syncFromServer() {
+    if (syncing || document.hidden) return;
+    syncing = true;
+    try {
+      const data = await apiFetch("/api/vehicles");
+      serverOnline = true;
+      mapSnapshot(data);
+      save(); renderList(); renderMap();
+    } catch (e) {
+      if (serverOnline) { serverOnline = false; renderList(); }
+    } finally { syncing = false; }
+  }
+
   // ===== 차량 추가/수정 모달 =====
   const vehicleModal = $("vehicleModal");
   function openVehicleModal(v) {
@@ -387,24 +555,38 @@
     setTimeout(() => $("vehicleNameInput").focus(), 40);
   }
   $("cancelVehicleBtn").addEventListener("click", () => vehicleModal.classList.remove("open"));
-  $("saveVehicleBtn").addEventListener("click", () => {
+  $("saveVehicleBtn").addEventListener("click", async () => {
     const name = $("vehicleNameInput").value.trim();
     const type = $("vehicleTypeInput").value.trim();
     if (!name) { showToast("차량명을 입력해 주세요"); return; }
-    if (editingId) {
-      const v = vehicles.find((x) => x.id === editingId);
-      if (v) { v.name = name; v.type = type; }
-      showToast("차량 정보를 수정했습니다");
-    } else {
-      const v = {
-        id: "vehicle_" + Date.now(), name, type, status: "waiting",
-        lat: dojang.lat + 0.0018, lng: dojang.lng + 0.0022,
-        speedKmh: null, battery: null, lastSeenAt: null, path: []
-      };
-      vehicles.push(v);
-      selectedId = v.id;
-      showToast(`"${name}" 차량을 추가했습니다`);
-    }
+    try {
+      if (editingId) {
+        const v = vehicles.find((x) => x.id === editingId);
+        if (serverOnline && v && v.token) {
+          await apiFetch("/api/vehicles/" + encodeURIComponent(editingId), {
+            method: "PUT", body: JSON.stringify({ name, memo: type, color: v.color })
+          });
+        }
+        if (v) { v.name = name; v.type = type; }
+        showToast("차량 정보를 수정했습니다");
+      } else if (serverOnline) {
+        const d = await apiFetch("/api/vehicles", {
+          method: "POST", body: JSON.stringify({ name, memo: type })
+        });
+        selectedId = d.vehicle.id;
+        showToast(`"${name}" 차량을 추가했습니다`);
+        await syncFromServer();
+      } else {
+        const v = {
+          id: "vehicle_" + Date.now(), name, type, status: "waiting",
+          lat: null, lng: null,
+          speedKmh: null, battery: null, lastSeenAt: null, path: []
+        };
+        vehicles.push(v);
+        selectedId = v.id;
+        showToast(`"${name}" 차량을 추가했습니다`);
+      }
+    } catch (e) { showToast(e.message); return; }
     save();
     vehicleModal.classList.remove("open");
     renderList();
@@ -412,7 +594,9 @@
   });
 
   function openQr(v) {
-    const link = location.origin + location.pathname + "?vehicle=" + encodeURIComponent(v.id);
+    if (!v.token) { showToast("서버 연결 후 QR을 만들 수 있어요"); return; }
+    const link = location.origin + location.pathname + "?send=1&id=" + encodeURIComponent(v.id) +
+      "&token=" + encodeURIComponent(v.token);
     $("qrTitle").textContent = `${v.name} 공기계 QR`;
     $("qrLink").textContent = link;
     $("qrImage").src = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=8&data=" +
@@ -459,7 +643,13 @@
     if (pickingDojang) showToast("지도에서 기준 도장 위치를 눌러 주세요");
   });
   $("clearPathBtn").addEventListener("click", () => {
-    vehicles.forEach((v) => { v.path = []; });
+    vehicles.forEach((v) => {
+      v.path = v.lastSeenAt ? [{ lat: v.lat, lng: v.lng }] : [];
+      if (serverOnline && v.token) {
+        apiFetch("/api/vehicles/" + encodeURIComponent(v.id) + "/clear-trail",
+          { method: "POST", body: "{}" }).catch(() => {});
+      }
+    });
     save();
     renderMap();
     showToast("주행 경로를 지웠습니다");
@@ -471,4 +661,7 @@
   }
   fitStage();
   renderList();
+  syncFromServer();
+  setInterval(syncFromServer, VEHICLE_TRACKER_CONFIG.pollMs);
+  setInterval(renderList, 15000); // 신호 끊김 표시 갱신
 })();

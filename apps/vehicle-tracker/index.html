@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>차량 추적 · 아이퍼스트 플레이룸</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=83" />
   <link rel="manifest" href="../../manifest.json" />
   <meta name="theme-color" content="#090c12" />
 </head>
@@ -18,7 +18,7 @@
           <div class="top-spacer"></div>
         </header>
         <div class="tool-bar">
-          <div class="conn-status" id="connStatus">실시간 수신 서버 연결 대기 · 로컬 저장 · 수신 0/1대</div>
+          <div class="conn-status" id="connStatus">서버 연결 중…</div>
           <div class="tool-btns">
             <button type="button" class="ctrl-btn big green" id="allMapBtn">전체 차량 지도</button>
             <button type="button" class="ctrl-btn big" id="dojangSettingBtn">도장 위치 설정</button>
@@ -83,7 +83,7 @@
       <div class="modal-title" id="qrTitle">공기계 QR</div>
       <div class="qr-image-wrap"><img id="qrImage" alt="공기계 연결 QR" /></div>
       <div class="qr-link" id="qrLink"></div>
-      <div class="modal-desc">차량 공기계로 QR을 스캔해 연결 페이지에 접속하세요. 실제 GPS 수신 서버 연결 후 이 링크로 위치가 전송됩니다.</div>
+      <div class="modal-desc">차량 공기계로 QR을 스캔하고 송신 시작을 누르면 위치가 실시간으로 전송됩니다.</div>
       <div class="modal-actions">
         <button type="button" class="ctrl-btn primary" id="closeQrBtn">닫기</button>
       </div>
@@ -91,7 +91,7 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <script src="app.js"></script>
+  <script src="app.js?v=83"></script>
 <script src="../../assets/fs-keep.js"></script>
 </body>
 </html>
