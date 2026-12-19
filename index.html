@@ -56,61 +56,109 @@
 
   <!-- 설정 모달 -->
   <div class="modal-backdrop" id="settingsModal">
-    <div class="modal-box">
+    <div class="modal-box settings-modal-box">
       <div class="modal-title">플레이룸 설정</div>
       <div class="modal-desc">편집 모드를 켜면 카드 이름 수정, 새 카드 추가, 카드 숨김/복원, 드래그 순서 변경을 할 수 있습니다.</div>
-      <div style="display: flex; flex-direction: column; gap: 10px;">
-        <button type="button" class="ctrl-btn primary" id="enterEditModeBtn" style="height: 46px; font-size: 15px;">
-          편집 모드 켜기
-        </button>
-        <button type="button" class="ctrl-btn" id="modalHiddenBtn" style="height: 42px;">
-          숨긴 카드 관리
-        </button>
-        <button type="button" class="ctrl-btn danger" id="modalResetBtn" style="height: 42px;">
-          기본값 복원
-        </button>
-      </div>
-      <div>
-        <span class="field-label">카드명 글자크기</span>
-        <div class="font-size-row">
-          <button type="button" class="ctrl-btn" id="fontMinusBtn" aria-label="글자 작게">-</button>
-          <span class="font-size-value" id="fontSizeValue">16px</span>
-          <button type="button" class="ctrl-btn" id="fontPlusBtn" aria-label="글자 크게">+</button>
-          <button type="button" class="ctrl-btn" id="fontResetBtn">기본값 16px</button>
+      <div class="settings-columns">
+        <div class="settings-col">
+          <div style="display: flex; flex-direction: column; gap: 10px;">
+            <button type="button" class="ctrl-btn primary" id="enterEditModeBtn" style="height: 46px; font-size: 15px;">
+              편집 모드 켜기
+            </button>
+            <button type="button" class="ctrl-btn" id="modalHiddenBtn" style="height: 42px;">
+              숨긴 카드 관리
+            </button>
+            <button type="button" class="ctrl-btn danger" id="modalResetBtn" style="height: 42px;">
+              기본값 복원
+            </button>
+          </div>
+          <div>
+            <span class="field-label">카드명 글자크기</span>
+            <div class="font-size-row">
+              <button type="button" class="ctrl-btn" id="fontMinusBtn" aria-label="글자 작게">-</button>
+              <span class="font-size-value" id="fontSizeValue">16px</span>
+              <button type="button" class="ctrl-btn" id="fontPlusBtn" aria-label="글자 크게">+</button>
+              <button type="button" class="ctrl-btn" id="fontResetBtn">기본값 16px</button>
+            </div>
+          </div>
+          <div>
+            <span class="field-label">효과음 볼륨</span>
+            <div class="font-size-row">
+              <button type="button" class="ctrl-btn" id="fxMinusBtn" aria-label="효과음 작게">-</button>
+              <span class="font-size-value" id="fxVolumeValue">120%</span>
+              <button type="button" class="ctrl-btn" id="fxPlusBtn" aria-label="효과음 크게">+</button>
+            </div>
+          </div>
+          <div>
+            <span class="field-label">음성 안내 목소리</span>
+            <select class="text-input" id="ttsVoiceSelect" aria-label="음성 안내 목소리">
+              <option value="">기기 기본 목소리</option>
+            </select>
+            <div class="font-size-row">
+              <span class="field-label">말하기 속도</span>
+              <button type="button" class="ctrl-btn" id="ttsRateMinusBtn" aria-label="말하기 속도 느리게">-</button>
+              <span class="font-size-value" id="ttsRateValue">1.0배</span>
+              <button type="button" class="ctrl-btn" id="ttsRatePlusBtn" aria-label="말하기 속도 빠르게">+</button>
+            </div>
+            <div class="font-size-row">
+              <span class="field-label">음성 안내 볼륨</span>
+              <button type="button" class="ctrl-btn" id="ttsVolumeMinusBtn" aria-label="음성 볼륨 작게">-</button>
+              <span class="font-size-value" id="ttsVolumeValue">100%</span>
+              <button type="button" class="ctrl-btn" id="ttsVolumePlusBtn" aria-label="음성 볼륨 크게">+</button>
+              <button type="button" class="ctrl-btn" id="ttsPreviewBtn">들어보기</button>
+            </div>
+          </div>
+        </div>
+        <div class="settings-col">
+          <div class="bt-wake-section">
+            <span class="field-label bt-wake-title">블루투스 스피커 깨우기</span>
+            <div class="bt-mode-grid" role="group" aria-label="블루투스 스피커 깨우기 모드">
+              <button type="button" class="ctrl-btn bt-mode-btn" data-bt-mode="off" aria-pressed="false">끄기</button>
+              <button type="button" class="ctrl-btn bt-mode-btn" data-bt-mode="keep" aria-pressed="false">① 상시 절전 방지</button>
+              <button type="button" class="ctrl-btn bt-mode-btn" data-bt-mode="warm" aria-pressed="false">② 음성 전 미세 워밍업</button>
+              <button type="button" class="ctrl-btn bt-mode-btn" data-bt-mode="signal" aria-pressed="false">③ 예비 신호음</button>
+            </div>
+            <div class="bt-detail-area">
+              <div class="bt-detail" id="btDetailOff">
+                <div class="bt-off-hint">깨우기 없이 음성을 바로 재생합니다.<br />첫 글자가 잘리면 ①~③ 중 하나를 켜 보세요.</div>
+              </div>
+              <div class="bt-detail" id="btDetailKeep" hidden>
+                <span class="field-label">강도</span>
+                <div class="bt-btn-row" role="group" aria-label="상시 절전 방지 강도">
+                  <button type="button" class="ctrl-btn" data-bt-keep-level="low" aria-pressed="false">약</button>
+                  <button type="button" class="ctrl-btn" data-bt-keep-level="mid" aria-pressed="false">중</button>
+                  <button type="button" class="ctrl-btn" data-bt-keep-level="high" aria-pressed="false">강</button>
+                </div>
+                <div class="bt-keep-state" id="btKeepState">⚪ 꺼짐</div>
+              </div>
+              <div class="bt-detail" id="btDetailWarm" hidden>
+                <span class="field-label">선행 시간</span>
+                <div class="bt-btn-row" role="group" aria-label="미세 워밍업 선행 시간">
+                  <button type="button" class="ctrl-btn" data-bt-warm-lead="0.3" aria-pressed="false">0.3초</button>
+                  <button type="button" class="ctrl-btn" data-bt-warm-lead="0.5" aria-pressed="false">0.5초</button>
+                  <button type="button" class="ctrl-btn" data-bt-warm-lead="0.8" aria-pressed="false">0.8초</button>
+                </div>
+              </div>
+              <div class="bt-detail" id="btDetailSignal" hidden>
+                <span class="field-label">소리 종류</span>
+                <div class="bt-btn-row" role="group" aria-label="예비 신호음 소리 종류">
+                  <button type="button" class="ctrl-btn" data-bt-signal-type="tick" aria-pressed="false">틱음</button>
+                  <button type="button" class="ctrl-btn" data-bt-signal-type="chime" aria-pressed="false">차임벨</button>
+                </div>
+                <span class="field-label">선행 시간</span>
+                <div class="bt-btn-row" role="group" aria-label="예비 신호음 선행 시간">
+                  <button type="button" class="ctrl-btn" data-bt-signal-lead="0.3" aria-pressed="false">0.3초</button>
+                  <button type="button" class="ctrl-btn" data-bt-signal-lead="0.5" aria-pressed="false">0.5초</button>
+                  <button type="button" class="ctrl-btn" data-bt-signal-lead="0.8" aria-pressed="false">0.8초</button>
+                </div>
+              </div>
+            </div>
+            <button type="button" class="ctrl-btn primary bt-test-btn" id="btTestBtn">🔊 테스트 재생</button>
+            <div class="bt-test-hint">스피커가 절전된 뒤(약 10~15초 후) 눌러 첫 글자가 잘리는지 확인하세요.</div>
+          </div>
+          <button type="button" class="ctrl-btn" id="installAppBtn" style="height: 42px;">웹앱 설치하기</button>
         </div>
       </div>
-      <div>
-        <span class="field-label">효과음 볼륨</span>
-        <div class="font-size-row">
-          <button type="button" class="ctrl-btn" id="fxMinusBtn" aria-label="효과음 작게">-</button>
-          <span class="font-size-value" id="fxVolumeValue">120%</span>
-          <button type="button" class="ctrl-btn" id="fxPlusBtn" aria-label="효과음 크게">+</button>
-        </div>
-        <div class="settings-row">
-          <span class="field-label">예비 틱음</span>
-          <button type="button" class="ctrl-btn active" id="preTickBtn">켬</button>
-        </div>
-      </div>
-      <div>
-        <span class="field-label">음성 안내 목소리</span>
-        <select class="text-input" id="ttsVoiceSelect" aria-label="음성 안내 목소리">
-          <option value="">기기 기본 목소리</option>
-        </select>
-        <div class="font-size-row">
-          <span class="field-label">말하기 속도</span>
-          <button type="button" class="ctrl-btn" id="ttsRateMinusBtn" aria-label="말하기 속도 느리게">-</button>
-          <span class="font-size-value" id="ttsRateValue">1.0배</span>
-          <button type="button" class="ctrl-btn" id="ttsRatePlusBtn" aria-label="말하기 속도 빠르게">+</button>
-        </div>
-        <div class="font-size-row">
-          <span class="field-label">음성 안내 볼륨</span>
-          <button type="button" class="ctrl-btn" id="ttsVolumeMinusBtn" aria-label="음성 볼륨 작게">-</button>
-          <span class="font-size-value" id="ttsVolumeValue">100%</span>
-          <button type="button" class="ctrl-btn" id="ttsVolumePlusBtn" aria-label="음성 볼륨 크게">+</button>
-          <button type="button" class="ctrl-btn" id="ttsPreviewBtn">들어보기</button>
-        </div>
-      </div>
-      <button type="button" class="ctrl-btn" id="installAppBtn" style="height: 42px;">웹앱 설치하기</button>
       <div class="modal-actions">
         <button type="button" class="ctrl-btn" id="closeSettingsBtn">닫기</button>
       </div>
@@ -213,6 +261,7 @@
 <style>#appOverlay.open{display:block !important}</style>
 <script src="assets/sound.js?v=42"></script>
   <script src="assets/tts.js"></script>
+  <script src="assets/bt-wake.js"></script>
   <script src="app.js"></script>
 <script src="./assets/fs-keep.js"></script>
 </body>

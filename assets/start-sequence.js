@@ -1,4 +1,8 @@
-/* 아이퍼스트 플레이룸 시작 시퀀스: 준비 음성 -> 대기 -> 시작 신호음 -> 시작
+/* 아이퍼스트 플레이룸 시작 시퀀스: (블루투스 깨우기) -> 준비 음성 -> 대기 -> 시작 음성+시작
+   - assets/bt-wake.js가 있으면 준비 음성 앞 예비 틱음을 BtWake.ensureSpeakerAwake()로
+     통합한다(모드별 미세 워밍업/예비 신호음, off·keep·소리 꺼짐이면 즉시 진행).
+     기존 preTickOn 설정은 bt-wake가 없을 때의 폴백 틱음에만 적용된다.
+   - bt-wake가 없으면 기존 동작 그대로: preTickOn이면 틱음(1500Hz) 후 290ms 뒤 준비 음성.
    사용법:
      var seq = StartSequence.create({ soundOn: function(){ return homeSoundOn; } });
      seq.run({ delay: 1.0, onStart: function(){ ...실제 시작... }, onPhase: function(p){} });
@@ -36,7 +40,27 @@
     osc.start(t);
     osc.stop(t + 0.4);
   }
+  function btWake() {
+    return (window.BtWake && typeof window.BtWake.ensureSpeakerAwake === "function") ? window.BtWake : null;
+  }
+  function markAudio() {
+    try { if (window.BtWake && typeof window.BtWake.markAudio === "function") window.BtWake.markAudio(); } catch (e) {}
+  }
   function speakReady(done, alive) {
+    var wake = btWake();
+    if (wake) {
+      var proceed = function () {
+        if (alive && !alive()) return; // 취소(리셋/나가기/일시정지) 뒤 늦은 음성 방지
+        markAudio(); // tts.js가 준비 음성에 깨우기를 또 걸지 않게
+        speakReadyVoice(done);
+      };
+      try {
+        // cancelled로 resolve돼도 이 시퀀스가 살아 있으면 음성은 진행한다.
+        // 실제 취소는 seq.cancel()의 generation 가드가 막으므로 흐름이 멈추지 않는다.
+        Promise.resolve(wake.ensureSpeakerAwake()).then(proceed, proceed);
+        return;
+      } catch (e) { /* 아래 기존 틱음 경로로 폴백 */ }
+    }
     var preTick = true;
     try {
       var h = JSON.parse(localStorage.getItem("ifirst_playroom_home_v1") || "{}");
@@ -81,6 +105,7 @@
         u.onend = finish; u.onerror = finish;
         setTimeout(finish, 1800);
       }
+      markAudio(); // 시작 음성은 onStart와 동시여야 하므로 tts.js 깨우기 대기를 걸지 않는다
       window.speechSynthesis.speak(u);
     } catch (e) { if (done) done(); }
   }
@@ -93,6 +118,7 @@
     function cancel() {
       generation++;
       running = false;
+      try { if (window.BtWake && typeof window.BtWake.cancelPending === "function") window.BtWake.cancelPending(); } catch (e) {}
       if (timer) { clearTimeout(timer); timer = null; }
       if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
     }

@@ -186,11 +186,10 @@
     }
     const label = playQueue[playIndex++];
     statusBadge.textContent = `듣는 중… ${playIndex} / ${playQueue.length}`;
-    try{if(JSON.parse(localStorage.getItem('ifirst_playroom_home_v1')||'{}').preTickOn!==false)tone(1500,90,0,0.12);}catch(e){tone(1500,90,0,0.12);}
-    setTimeout(() => { if (playing && !paused) speak(label, () => {
+    if (playing && !paused) speak(label, () => {
       if (!playing) return;
       playTimer = setTimeout(playNext, gapSec * 1000);
-    }); }, 290);
+    });
   }
 
   function startPlayback() {
@@ -205,11 +204,10 @@
     $("pauseBtn").disabled = false;
     $("pauseBtn").textContent = "일시정지";
     statusBadge.textContent = "준비";
-    try{if(JSON.parse(localStorage.getItem('ifirst_playroom_home_v1')||'{}').preTickOn!==false)tone(1500,90,0,0.12);}catch(e){tone(1500,90,0,0.12);}
-    setTimeout(() => { if (playing) speak("준비", () => {
+    if (playing) speak("준비", () => {
       if (!playing) return;
       playTimer = setTimeout(playNext, 1000);
-    }); }, 290);
+    });
   }
 
   function stopPlayback() {

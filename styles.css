@@ -591,3 +591,105 @@ html, body {
   touch-action: manipulation;
   -webkit-touch-callout: none;
 }
+
+/* 설정 모달: 1280x800/tvPad 안전 영역 안에서 스크롤 없이 들어가도록 2열 배치 */
+.settings-modal-box {
+  width: 960px;
+  max-width: 100%;
+  gap: 12px;
+  padding: 20px 22px;
+}
+.settings-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+.settings-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.settings-col .font-size-row .field-label {
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
+/* 블루투스 스피커 깨우기 */
+.bt-wake-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bt-wake-title {
+  font-size: 15px;
+  color: #ffffff;
+  margin-bottom: 0;
+}
+.bt-mode-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.bt-mode-btn {
+  height: 44px;
+  padding: 0 6px;
+  font-size: 14.5px;
+  letter-spacing: -0.2px;
+}
+.bt-mode-btn.active,
+.bt-btn-row .ctrl-btn.active {
+  background: rgba(78, 168, 222, 0.34);
+  border-color: var(--accent-blue);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--accent-blue);
+}
+/* 모드별 세부 조절: 가장 높은 ③ 기준으로 높이를 고정해 모드 전환 시 창이 출렁이지 않게 한다 */
+.bt-detail-area {
+  min-height: 132px;
+}
+.bt-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bt-detail[hidden] {
+  display: none;
+}
+.bt-detail .field-label {
+  margin-bottom: 0;
+}
+.bt-btn-row {
+  display: flex;
+  gap: 8px;
+}
+.bt-btn-row .ctrl-btn {
+  flex: 1;
+  height: 40px;
+  font-size: 14px;
+}
+.bt-keep-state {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 2px 0;
+}
+.bt-off-hint {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  word-break: keep-all;
+  padding-top: 4px;
+}
+.bt-test-btn {
+  width: 100%;
+  height: 44px;
+  font-size: 15px;
+}
+.bt-test-hint {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  word-break: keep-all;
+}

@@ -1,6 +1,8 @@
 /* 아이퍼스트 플레이룸 공용 효과음: 마스터 게인 + 리미터(컴프레서)로
    배경음악 위에서도 찢어짐 없이 크게 들리게 한다.
-   볼륨은 홈 상태 ifirst_playroom_home_v1.fxVolume (0.5~2.0, 기본 1.5) */
+   볼륨은 홈 상태 ifirst_playroom_home_v1.fxVolume (0.5~2.0, 기본 1.5)
+   효과음 출력 시 BtWake.markAudio()로 기록해, 효과음 직후 TTS에
+   블루투스 깨우기 대기가 걸리지 않게 한다(bt-wake 없으면 무시). */
 (function () {
   "use strict";
   var ctx = null, master = null;
@@ -30,9 +32,13 @@
     master.gain.value = volume();
     return ctx;
   }
+  function markAudio() {
+    try { if (window.BtWake && typeof window.BtWake.markAudio === "function") window.BtWake.markAudio(); } catch (e) {}
+  }
   function tone(freq, durMs, delayMs, vol, type) {
     var ac = ensure();
     if (!ac) return;
+    markAudio();
     var t = ac.currentTime + (delayMs || 0) / 1000;
     var osc = ac.createOscillator();
     var gain = ac.createGain();
@@ -90,6 +96,7 @@
           g.gain.value = 0.9;
           src.connect(g).connect(master);
           src.onended = finish;
+          markAudio();
           // 블루투스(뮤직 쉐어) 스피커 깨우기: gain 0.001 미세 신호를 350ms 흘린 뒤 음성 시작.
           // 대기 시간은 음성 onended 시점부터 세므로 finish는 onended가 기준이다.
           src.start();

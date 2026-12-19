@@ -540,6 +540,7 @@
   var RECOVER_KEEP_KEYS = new Set([
     STORAGE_KEY,
     "ifirst_shared_sensor_room_v1", // 미트 센서 공용 방 (재스캔 없이 재연결)
+    "ifirst_bt_wake_v1", // 블루투스 스피커 깨우기 설정 (복구 후 재마운트에도 그대로 적용)
     "ifirst_fs_wanted",
     "ifirst_face_templates_enc_v2", "ifirst_face_templates_v1",
     "ifirst_face_pin_v1", "ifirst_face_roster_v1", "ifirst_face_records_v1",
@@ -778,6 +779,16 @@
       }
       // 2) iframe 자체를 제거한다 (about:blank 재사용이 아님)
       if (frame) frame.remove();
+      // 죽은 앱이 부모 창에 예약해 둔 대기 중 깨우기만 취소한다.
+      // BtWake.cancelPending() 계약상 상시 절전 방지 오디오 스트림은 유지되며,
+      // iframe 제거 후·재마운트 전에 호출해 정리 중 예약된 것까지 지우고
+      // 새 카드가 예약할 깨우기와는 겹치지 않는다. FORCE_CLEANUP도 iframe에만
+      // 보내므로 부모 창의 상시 스트림은 복구 내내 끊기지 않는다.
+      try {
+        if (window.BtWake && typeof window.BtWake.cancelPending === "function") {
+          window.BtWake.cancelPending();
+        }
+      } catch (e) {}
       // 3) 라이브 서버 recover 호출
       await recoverLiveServer(targets);
       // 4) SW 업데이트 + SKIP_WAITING + 구캐시 삭제
@@ -1390,6 +1401,9 @@
     state.soundOn = !state.soundOn;
     saveState();
     syncTopControls();
+    if (window.BtWake && typeof window.BtWake.refreshSoundOn === "function") {
+      try { window.BtWake.refreshSoundOn(); } catch (e) {}
+    }
     playClickTone();
     showToast(state.soundOn ? "소리 켜짐" : "소리 끔");
   });
@@ -1535,11 +1549,108 @@
   document.getElementById("settingsBtn").addEventListener("click", () => {
     populateTtsVoices();
     syncTtsSettings();
+    syncBtWakeFromModule();
+    renderBtWakeUI();
     settingsModal.classList.add("open");
+    startBtKeepPolling();
   });
   document.getElementById("closeSettingsBtn").addEventListener("click", () => {
     settingsModal.classList.remove("open");
+    stopBtKeepPolling();
   });
+
+  // 블루투스 스피커 깨우기 설정 (assets/bt-wake.js의 window.BtWake 계약; 모듈이 없어도 UI는 깨지지 않는다)
+  var btUiSettings = { mode: "off", keepLevel: "mid", warmLead: 0.5, signalType: "tick", signalLead: 0.5 };
+  var btKeepPollTimer = null;
+  function btWakeModule() {
+    return (window.BtWake && typeof window.BtWake === "object") ? window.BtWake : null;
+  }
+  function syncBtWakeFromModule() {
+    var m = btWakeModule();
+    if (m && typeof m.getSettings === "function") {
+      try {
+        var s = m.getSettings();
+        if (s) btUiSettings = Object.assign({}, btUiSettings, s);
+      } catch (e) {}
+    }
+  }
+  function markBtButtons(selector, isOn) {
+    document.querySelectorAll(selector).forEach((btn) => {
+      var on = isOn(btn);
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  function renderBtWakeUI() {
+    markBtButtons("[data-bt-mode]", (btn) => btn.getAttribute("data-bt-mode") === btUiSettings.mode);
+    var detailIds = { off: "btDetailOff", keep: "btDetailKeep", warm: "btDetailWarm", signal: "btDetailSignal" };
+    Object.keys(detailIds).forEach((mode) => {
+      var el = document.getElementById(detailIds[mode]);
+      if (el) el.hidden = mode !== btUiSettings.mode;
+    });
+    markBtButtons("[data-bt-keep-level]", (btn) => btn.getAttribute("data-bt-keep-level") === btUiSettings.keepLevel);
+    markBtButtons("[data-bt-signal-type]", (btn) => btn.getAttribute("data-bt-signal-type") === btUiSettings.signalType);
+    markBtButtons("[data-bt-warm-lead]", (btn) => Math.abs(Number(btn.getAttribute("data-bt-warm-lead")) - Number(btUiSettings.warmLead)) < 0.001);
+    markBtButtons("[data-bt-signal-lead]", (btn) => Math.abs(Number(btn.getAttribute("data-bt-signal-lead")) - Number(btUiSettings.signalLead)) < 0.001);
+    updateBtKeepState();
+  }
+  function updateBtKeepState() {
+    var el = document.getElementById("btKeepState");
+    if (!el) return;
+    var st = "off";
+    var m = btWakeModule();
+    if (m && typeof m.keepState === "function") {
+      try { st = m.keepState(); } catch (e) {}
+    }
+    var label = st === "on" ? "🟢 작동 중" : st === "waiting-touch" ? "🟡 화면 터치 시 시작" : "⚪ 꺼짐";
+    if (el.textContent !== label) el.textContent = label;
+  }
+  function applyBtWakeSettings(partial) {
+    btUiSettings = Object.assign({}, btUiSettings, partial);
+    var m = btWakeModule();
+    if (m && typeof m.setSettings === "function") {
+      try { m.setSettings(partial); } catch (e) {}
+    }
+    syncBtWakeFromModule();
+    renderBtWakeUI();
+  }
+  function startBtKeepPolling() {
+    stopBtKeepPolling();
+    updateBtKeepState();
+    btKeepPollTimer = setInterval(() => {
+      if (!settingsModal.classList.contains("open")) { stopBtKeepPolling(); return; }
+      updateBtKeepState();
+    }, 700);
+  }
+  function stopBtKeepPolling() {
+    if (btKeepPollTimer) { clearInterval(btKeepPollTimer); btKeepPollTimer = null; }
+  }
+  document.querySelectorAll("[data-bt-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => applyBtWakeSettings({ mode: btn.getAttribute("data-bt-mode") }));
+  });
+  document.querySelectorAll("[data-bt-keep-level]").forEach((btn) => {
+    btn.addEventListener("click", () => applyBtWakeSettings({ keepLevel: btn.getAttribute("data-bt-keep-level") }));
+  });
+  document.querySelectorAll("[data-bt-signal-type]").forEach((btn) => {
+    btn.addEventListener("click", () => applyBtWakeSettings({ signalType: btn.getAttribute("data-bt-signal-type") }));
+  });
+  document.querySelectorAll("[data-bt-warm-lead]").forEach((btn) => {
+    btn.addEventListener("click", () => applyBtWakeSettings({ warmLead: Number(btn.getAttribute("data-bt-warm-lead")) }));
+  });
+  document.querySelectorAll("[data-bt-signal-lead]").forEach((btn) => {
+    btn.addEventListener("click", () => applyBtWakeSettings({ signalLead: Number(btn.getAttribute("data-bt-signal-lead")) }));
+  });
+  var btTestBtn = document.getElementById("btTestBtn");
+  if (btTestBtn) btTestBtn.addEventListener("click", () => {
+    var m = btWakeModule();
+    if (m && typeof m.testPlay === "function") {
+      try { m.testPlay(); } catch (e) {}
+    } else {
+      showToast("깨우기 모듈을 불러오지 못했습니다");
+    }
+  });
+  syncBtWakeFromModule();
+  renderBtWakeUI();
 
   document.getElementById("enterEditModeBtn").addEventListener("click", () => {
     settingsModal.classList.remove("open");
@@ -1580,15 +1691,7 @@
   }
   var fxMinus = document.getElementById("fxMinusBtn");
   var fxPlus = document.getElementById("fxPlusBtn");
-  function syncSoundToggles() {
-    var pt = document.getElementById("preTickBtn");
-    var bn = document.getElementById("btNoiseBtn");
-    if (pt) { pt.textContent = state.preTickOn ? "켬" : "끔"; pt.classList.toggle("active", state.preTickOn); }
-    if (bn) { bn.textContent = state.btNoiseOn ? "켬" : "끔"; bn.classList.toggle("active", state.btNoiseOn); }
-  }
-  syncSoundToggles();
-  var preTickBtn = document.getElementById("preTickBtn");
-  if (preTickBtn) preTickBtn.addEventListener("click", () => { state.preTickOn = !state.preTickOn; saveState(); syncSoundToggles(); });
+  // 예비 틱음 토글은 블루투스 깨우기 ③ 예비 신호음으로 통합되어 제거됨 (state.preTickOn 저장값은 유지)
   if (fxMinus) fxMinus.addEventListener("click", () => setFxVolume(state.fxVolume - 0.1));
   if (fxPlus) fxPlus.addEventListener("click", () => setFxVolume(state.fxVolume + 0.1));
   syncFxVolume();
