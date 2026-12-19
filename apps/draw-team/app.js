@@ -52,6 +52,12 @@
     namesText = String(s.namesText || "");
   } catch (e) {}
 
+  // 카드별 분리 진입: 제비뽑기(?mode=draw)는 추첨만, 팀 나누기(?mode=team)는 조편성만.
+  // 파라미터가 없으면(추첨·조편성 공용 카드) 기존처럼 두 탭 모두 쓴다.
+  const fixedModeParam = new URLSearchParams(location.search).get("mode");
+  const fixedMode = (fixedModeParam === "draw" || fixedModeParam === "team") ? fixedModeParam : null;
+  if (fixedMode) mode = fixedMode;
+
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
   document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
@@ -121,8 +127,17 @@
   }
 
   function syncSetup() {
+    if (fixedMode) mode = fixedMode;
     $("modeDrawBtn").classList.toggle("selected", mode === "draw");
     $("modeTeamBtn").classList.toggle("selected", mode === "team");
+    $("modeDrawBtn").style.display = fixedMode === "team" ? "none" : "";
+    $("modeTeamBtn").style.display = fixedMode === "draw" ? "none" : "";
+    if (fixedMode) {
+      const label = fixedMode === "draw" ? "제비뽑기" : "팀 나누기";
+      const brand = document.querySelector(".brand-title");
+      if (brand) brand.textContent = label;
+      document.title = label + " · 아이퍼스트 플레이룸";
+    }
     $("drawOptions").style.display = mode === "draw" ? "" : "none";
     $("teamOptions").style.display = mode === "team" ? "" : "none";
     document.querySelectorAll(".pick-btn").forEach((b) =>
@@ -376,8 +391,8 @@
   $("pinInput").addEventListener("keydown", (e) => { if (e.key === "Enter") authWithPin(); });
 
   $("homeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
-  $("modeDrawBtn").addEventListener("click", () => { mode = "draw"; syncSetup(); });
-  $("modeTeamBtn").addEventListener("click", () => { mode = "team"; syncSetup(); });
+  $("modeDrawBtn").addEventListener("click", () => { if (fixedMode === "team") return; mode = "draw"; syncSetup(); });
+  $("modeTeamBtn").addEventListener("click", () => { if (fixedMode === "draw") return; mode = "team"; syncSetup(); });
   rosterInput.addEventListener("input", save);
   $("fillNumbersBtn").addEventListener("click", () => {
     const n = Math.min(200, Math.max(1, Number($("fillCountInput").value) || 0));

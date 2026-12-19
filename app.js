@@ -880,8 +880,15 @@
       openApp("./apps/dice/index.html");
       return;
     }
-    if (item.id === "card_default_20" || item.id === "card_default_21" ||
-        item.title === "추첨·조편성" || item.title === "제비뽑기" || item.title === "팀 나누기") {
+    if (item.title === "제비뽑기" || (item.id === "card_default_20" && item.title !== "팀 나누기")) {
+      openApp("./apps/draw-team/index.html?mode=draw");
+      return;
+    }
+    if (item.title === "팀 나누기" || (item.id === "card_default_21" && item.title !== "제비뽑기")) {
+      openApp("./apps/draw-team/index.html?mode=team");
+      return;
+    }
+    if (item.title === "추첨·조편성") {
       openApp("./apps/draw-team/index.html");
       return;
     }
