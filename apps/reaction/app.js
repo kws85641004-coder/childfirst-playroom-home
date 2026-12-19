@@ -306,6 +306,8 @@
       syncRun();
       seq.run({
         delay: startDelay,
+        waitStartVoice: true,
+        onPhase: (phase) => { if (phase === "start") showAction("시작!", false); },
         onStart: () => { startingWithVoice = false; beginRun(); }
       });
       return;

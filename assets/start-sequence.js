@@ -70,13 +70,19 @@
       setTimeout(finish, 2500);
     } catch (e) { done(); }
   }
-  function speakStart() {
-    if (!("speechSynthesis" in window)) return;
+  function speakStart(done) {
+    if (!("speechSynthesis" in window)) { if (done) done(); return; }
     try {
       var u = new SpeechSynthesisUtterance("시작");
       u.lang = "ko-KR"; u.rate = 1.0; u.volume = 1.0;
+      if (done) {
+        var finished = false;
+        var finish = function () { if (!finished) { finished = true; done(); } };
+        u.onend = finish; u.onerror = finish;
+        setTimeout(finish, 1800);
+      }
       window.speechSynthesis.speak(u);
-    } catch (e) {}
+    } catch (e) { if (done) done(); }
   }
   function create(opts) {
     opts = opts || {};
@@ -106,10 +112,18 @@
         timer = setTimeout(function () {
           timer = null;
           if (!alive()) return;
-          running = false;
-          if (soundOn()) speakStart();
           onPhase("start");
-          onStart();
+          if (runOpts.waitStartVoice === true && soundOn()) {
+            speakStart(function () {
+              if (!alive()) return;
+              running = false;
+              onStart();
+            });
+          } else {
+            running = false;
+            if (soundOn()) speakStart();
+            onStart();
+          }
         }, delay * 1000);
       };
       if (soundOn()) speakReady(afterVoice, alive);
