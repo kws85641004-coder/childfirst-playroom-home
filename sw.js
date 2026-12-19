@@ -1,4 +1,4 @@
-const CACHE_NAME = "ifirst-playroom-home-v80";
+const CACHE_NAME = "ifirst-playroom-home-v81";
 const CORE_FILES = [
   "./",
   "./index.html",

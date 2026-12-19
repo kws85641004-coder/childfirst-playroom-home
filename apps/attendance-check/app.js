@@ -2,9 +2,20 @@
   "use strict";
   const HOME_KEY = "ifirst_playroom_home_v1";
   const KEY = "ifirst_attendance_check_v1";
-  const SHEET_API_URL = "https://script.google.com/macros/s/AKfycbwpteq1It2MQ3cZ07YDR1mXUnZP2Vt2MXSxLExriM6ZcwGx7awb85EZ7dy6plqDamB7ow/exec";
-  // 주의: 시트 측 Apps Script가 action:'attendance'를 처리하는지는 미확인.
-  // 전송은 시도하되, 로컬 상태가 화면 표시의 기준이다.
+  // 예전 웹앱 서버 API 재사용: 월 탭 이름 행 x 날짜 열 셀에 2/휴 기록
+  const API_BASE = "https://dojang-playroom.onrender.com";
+  let specToken = "";
+  try { specToken = sessionStorage.getItem("dojo-spec-session") || ""; } catch (e) {}
+  async function specFetch(path, options) {
+    options = options || {};
+    const headers = Object.assign({}, options.body ? { "Content-Type": "application/json" } : {},
+      specToken ? { "x-spec-session": specToken } : {});
+    const res = await fetch(API_BASE + path, Object.assign({}, options, { headers }));
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { specToken = ""; try { sessionStorage.removeItem("dojo-spec-session"); } catch (e) {} const err = new Error("unauthorized"); err.code = 401; throw err; }
+    if (!res.ok) throw new Error(data.error || ("요청 실패 (" + res.status + ")"));
+    return data;
+  }
 
   let soundOn = true, tvPad = false;
   try {
@@ -97,43 +108,61 @@
     syncStatus = "출석부 불러오는 중…";
     renderSync();
     try {
-      const res = await fetch(SHEET_API_URL + "?action=all&t=" + Date.now(), { method: "GET" });
-      if (!res.ok) throw new Error("http " + res.status);
-      const data = await res.json();
-      if (!data || !data.ok || !Array.isArray(data.students)) throw new Error("bad response");
-      students = data.students
-        .map((s) => ({ name: String(s.name || "").trim(), group: String(s.group || "").trim() }))
-        .filter((s) => s.name);
-      syncStatus = "🟢 구글 시트 연동됨 · 명단 " + students.length + "명 · 출석 기록은 시트 전송을 시도합니다(시트 반영 여부는 확인 필요)";
+      const q = "?date=" + encodeURIComponent(currentDate);
+      const results = await Promise.all([
+        specFetch("/api/spec/roster" + q),
+        specFetch("/api/spec/attendance" + q)
+      ]);
+      const roster = results[0], att = results[1];
+      const list = Array.isArray(roster.students) && roster.students.length
+        ? roster.students
+        : (roster.names || []).map((n) => ({ name: n, group: "" }));
+      students = list.map((x) => ({ name: String(x.name || "").trim(), group: String(x.group || "").trim() })).filter((x) => x.name);
+      const map = {};
+      const marks = att.attendance || {};
+      students.forEach((st) => {
+        const mark = String(marks[st.name] || "").trim();
+        if (mark) map[studentKey(st)] = markToStatus(mark);
+      });
+      attendance[currentDate] = map;
+      syncStatus = "🟢 출석부 연동됨 · 명단 " + students.length + "명 · 누르면 시트 칸에 바로 기록됩니다";
       save();
     } catch (e) {
+      if (e.code === 401) { lock(); showToast("인증이 만료됐어요. PIN을 다시 입력해 주세요."); return; }
       syncStatus = students.length
-        ? "🟡 시트 연결 실패 · 저장된 명단 " + students.length + "명으로 표시 중"
-        : "🔴 시트 연결 실패 · 명단이 없습니다. 새로고침을 눌러 다시 시도해 주세요";
+        ? "🟡 출석부 연결 실패 · 저장된 명단 " + students.length + "명으로 표시 중 (기록은 실패할 수 있어요)"
+        : "🔴 출석부 연결 실패 · 새로고침을 눌러 다시 시도해 주세요";
     }
     renderSync();
     renderGrid();
   }
+  function markToStatus(mark) {
+    if (/^[2-6]$/.test(mark)) return mark + "시부";
+    if (mark === "휴") return "휴원";
+    if (mark === "결") return "결석";
+    return mark;
+  }
+  function statusToMark(status) {
+    if (/^[2-6]시부$/.test(status)) return status[0];
+    if (status === "휴원") return "휴";
+    if (status === "결석") return "결";
+    return "";
+  }
 
   // ---------- 시트 기록 전송 ----------
-  function sendAttendance(st, status) {
-    // status: "2시부".."6시부" | "휴원" | "결석" | "대기"(초기화)
-    const payload = {
-      action: "attendance",
-      date: currentDate,
-      timeSlot: /시부$/.test(status) ? status : "",
-      name: st.name,
-      group: st.group || "",
-      status: status
-    };
-    fetch(SHEET_API_URL, {
-      method: "POST", mode: "no-cors",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payload)
-    }).catch(() => {
-      syncStatus = "🟡 시트 전송 실패 · 이 기기에는 저장되어 있습니다";
-      renderSync();
-    });
+  async function sendAttendance(st, status, prevStatus) {
+    try {
+      await specFetch("/api/spec/attendance", {
+        method: "POST",
+        body: JSON.stringify({ date: currentDate, studentName: st.name, mark: statusToMark(status) })
+      });
+    } catch (e) {
+      const map = dayMap(), key = studentKey(st);
+      if (prevStatus && prevStatus !== "대기") map[key] = prevStatus; else delete map[key];
+      save(); renderGrid();
+      if (e.code === 401) { lock(); showToast("인증이 만료됐어요. PIN을 다시 입력해 주세요."); }
+      else showToast(e.message || "시트 저장 중 오류가 발생했어요.");
+    }
   }
 
   // ---------- 렌더 ----------
@@ -201,15 +230,16 @@
   function onCardTap(st) {
     const map = dayMap();
     const key = studentKey(st);
+    const prevStatus = map[key] || "대기";
     if (selectedSlot === "초기화") {
       delete map[key];
       save();
-      sendAttendance(st, "대기");
+      sendAttendance(st, "대기", prevStatus);
       tone(520, 80);
     } else {
       map[key] = selectedSlot;
       save();
-      sendAttendance(st, selectedSlot);
+      sendAttendance(st, selectedSlot, prevStatus);
       tone(selectedSlot === "결석" ? 392 : selectedSlot === "휴원" ? 659 : 988, 90);
     }
     renderGrid();
@@ -238,8 +268,7 @@
     const entered = pinInput;
     pinInput = "";
     if (pinMode === "unlock") {
-      if (entered === pin) { enterCheck(); }
-      else { showToast("PIN이 맞지 않습니다."); tone(220, 180); renderPin(); }
+      authWithPin(entered);
     } else if (pinMode === "change-old") {
       if (entered === pin) { pinMode = "change-new"; }
       else { showToast("현재 PIN이 맞지 않습니다."); pinMode = "unlock"; }
@@ -264,6 +293,22 @@
     });
   }
 
+  async function authWithPin(entered) {
+    try {
+      const res = await fetch(API_BASE + "/api/spec/auth", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: entered })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) {
+        showToast(data.error === "too_many_attempts" ? "입력을 여러 번 틀렸어요. 잠시 후 다시 시도해 주세요." : "PIN이 맞지 않습니다.");
+        tone(220, 180); renderPin(); return;
+      }
+      specToken = data.token;
+      try { sessionStorage.setItem("dojo-spec-session", specToken); } catch (e) {}
+      enterCheck();
+    } catch (e) { showToast("서버와 연결하지 못했어요."); renderPin(); }
+  }
   function enterCheck() {
     unlocked = true;
     $("authView").style.display = "none";
@@ -285,11 +330,11 @@
   // ---------- 이벤트 ----------
   $("authExitBtn").addEventListener("click", () => { window.location.href = "../../index.html"; });
   $("checkExitBtn").addEventListener("click", () => { window.location.href = "../../index.html"; });
-  $("pinChangeBtn").addEventListener("click", () => { pinMode = "change-old"; pinInput = ""; renderPin(); });
+  $("pinChangeBtn").addEventListener("click", () => { showToast("PIN은 예전 웹앱 서버 설정을 따릅니다."); });
   $("lockBtn").addEventListener("click", lock);
   $("reloadBtn").addEventListener("click", () => { loadStudents(); showToast("출석부를 다시 불러옵니다."); });
   $("dateInput").addEventListener("change", (e) => {
-    if (e.target.value) { currentDate = e.target.value; renderGrid(); }
+    if (e.target.value) { currentDate = e.target.value; renderGrid(); loadStudents(); }
   });
 
   buildPinPad();
