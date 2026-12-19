@@ -542,3 +542,53 @@ html, body {
 }
 
 .modal-box{max-height:720px;overflow-y:auto}
+
+/* 강제 복구: iframe 오버레이 상단 중앙 반투명 🔄 (2단계 탭) */
+.force-recover-btn {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  min-width: 52px;
+  height: 52px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(13, 18, 28, 0.45);
+  color: #ffffff;
+  font-size: 24px;
+  line-height: 1;
+  opacity: 0.55;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.force-recover-btn:hover,
+.force-recover-btn:focus-visible {
+  opacity: 1;
+}
+.force-recover-btn:active {
+  transform: translateX(-50%) scale(0.96);
+}
+/* 1단계 탭 후 3초 안에 다시 눌러야 실행되는 대기 상태 */
+.force-recover-btn.armed {
+  opacity: 1;
+  background: rgba(185, 28, 28, 0.85);
+  border-color: rgba(255, 255, 255, 0.6);
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.force-recover-btn:disabled {
+  opacity: 0.9;
+  cursor: default;
+}
+/* 홈 복구 버튼: 3초 길게 누르면 새로고침이라 길게 눌러도 선택·콜아웃이 뜨지 않게 */
+#refreshBtn {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}

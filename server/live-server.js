@@ -87,6 +87,43 @@ const server = http.createServer(async (req, res) => {
   const parts = url.pathname.split("/").filter(Boolean); // api, live, :app, ...
   if (req.method === "OPTIONS") { json(res, 204, {}); return; }
   if (url.pathname === "/" || url.pathname === "/health") { json(res, 200, { ok: true, service: "childfirst-playroom-live" }); return; }
+
+  // 방 복구: POST /api/room/recover {app, room}
+  // 방·호스트 상태는 그대로 유지하고, 좀비 호스트 SSE를 종료한 뒤
+  // 5초 이상 하트비트가 없는 슬롯만 해제하고, 살아있는 폰에 syncReset을 보낸다.
+  if (req.method === "POST" && parts[0] === "api" && parts[1] === "room" && parts[2] === "recover" && parts.length === 3) {
+    const body = await readBody(req);
+    if (!APPS.has(body.app) || typeof body.room !== "string" || !body.room) { json(res, 400, { error: "app/room required" }); return; }
+    const r = getRoom(body.app, body.room);
+    if (!r) { json(res, 404, { error: "room not found" }); return; }
+    const now = Date.now();
+    r.lastActivity = now;
+    // 좀비 호스트 SSE 강제 종료(새 호스트가 다시 연결한다).
+    const closedHostClients = r.hostClients.size;
+    r.hostClients.forEach((hostRes) => {
+      try { hostRes.end(); } catch (e) {}
+      try { if (hostRes.socket) hostRes.socket.destroy(); } catch (e) {}
+    });
+    r.hostClients.clear();
+    // 5초 이상 하트비트 없는 슬롯 해제(timeout이라 폰이 살아나면 자동 재입장 가능).
+    const kickedSlots = [];
+    [...r.slots.entries()].forEach(([slot, entry]) => {
+      if (now - entry.lastSeen >= 5000 && kickSlot(r, slot, "timeout")) kickedSlots.push(slot);
+    });
+    // 살아있는 폰에 기존 host-state 형식으로 syncReset 브로드캐스트.
+    // resetSeq는 호스트 카운터와 겹치지 않게 현재 시각을 써서 폰이 매번 새 리셋으로 인식하게 한다.
+    const base = r.hostState && typeof r.hostState === "object" && !Array.isArray(r.hostState) ? r.hostState : { phase: "idle" };
+    r.hostState = { ...base, syncReset: true, resetSeq: now };
+    const aliveSlots = [];
+    r.slots.forEach((entry, slot) => {
+      aliveSlots.push(slot);
+      const deviceRes = r.deviceClients.get(entry.token);
+      if (deviceRes) send(deviceRes, { type: "host-state", state: r.hostState });
+    });
+    json(res, 200, { ok: true, app: r.app, room: r.room, slots: slotsView(r), closedHostClients, kickedSlots, aliveSlots });
+    return;
+  }
+
   if (parts[0] !== "api" || parts[1] !== "live" || !APPS.has(parts[2])) { json(res, 404, { error: "not found" }); return; }
   const app = parts[2];
 

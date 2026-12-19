@@ -1,4 +1,4 @@
-const CACHE_NAME = "ifirst-playroom-home-v114";
+const CACHE_NAME = "ifirst-playroom-home-v115";
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -138,6 +138,14 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_FILES)).then(() => self.skipWaiting())
   );
+});
+
+// 강제 복구(홈 forceRecoverApp)가 새 SW를 즉시 활성화할 때 보낸다
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (data === "SKIP_WAITING" || (data && data.type === "SKIP_WAITING")) {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {

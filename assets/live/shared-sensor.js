@@ -13,11 +13,19 @@
 //   (팀별 상태 우선, 없으면 최상위 필드 사용).
 // - 서버 앱 이름은 "sensor" 하나로 통일하고, 방 코드+호스트 토큰을
 //   localStorage "ifirst_shared_sensor_room_v1"에 저장해 모든 센서 앱이 재사용한다.
-// - 태블릿 호스트: 연결이 끊긴 채 10초가 지나면 같은 방으로 자동 재연결한다
+// - 태블릿 호스트: SSE가 끊긴 채 5.5초가 지나거나, 6초 주기 상태 점검이
+//   5.5초 무응답/방 소멸(404)이면 같은 방으로 자동 재연결한다
 //   (서버 재시작으로 방이 사라진 경우에도 같은 코드로 방을 다시 만든다).
 // - 새 QR 만들기: host.newRoom() — 기존 폰 연결을 해제하고 새 방 코드를 발급한다.
-// - 스마트폰: 서버 재시작 등으로 timeout/invalid 해제가 오면 같은 팀으로 자동 재입장한다.
+// - 스마트폰: 서버 재시작 등으로 timeout/invalid 해제가 오거나, 상태 점검에서
+//   방 소멸/슬롯 해제가 확인되면 같은 팀으로 자동 재입장한다.
 //   선생님이 해제한 경우(kicked/reset/replaced)는 자동 재입장하지 않는다.
+// - 화면 복귀(visibilitychange)·네트워크 복귀(online) 시 즉시 점검해
+//   끊긴 호스트는 바로 재연결하고, 폰은 방/슬롯이 사라졌으면 재입장한다.
+// - 강제 정리: 부모(홈)가 "FORCE_CLEANUP" 문자열 또는 {type:"FORCE_CLEANUP"}를
+//   postMessage로 보내면(또는 SharedSensor.forceCleanup() 호출) 활성 호스트/폰의
+//   EventSource를 닫고 재연결·점검 타이머와 TTS를 정리한 뒤
+//   window에 "ifirst-force-cleanup" 이벤트를 쏜다(앱 자체 타이머 정리용 훅).
 //
 // 사용법 (live-client.js 다음에 로드):
 //   호스트: SharedSensor.createHost(
@@ -42,7 +50,9 @@
   var STORAGE_KEY = "ifirst_shared_sensor_room_v1";
   var LIVE_KEY = "ifirst_live_host_" + APP; // live-client.js가 쓰는 저장 키
   var LEGACY_KEY = "ifirst_live_host_strike"; // 공용 방 도입 전 strike/boss/relay가 함께 쓰던 키
-  var OFFLINE_RECONNECT_MS = 10000;
+  var OFFLINE_RECONNECT_MS = 5500; // SSE 끊김 후 자동 재연결까지 (5~6초)
+  var PROBE_INTERVAL_MS = 6000; // 상태 점검 주기
+  var PROBE_TIMEOUT_MS = 5500; // 점검 무응답 판정 (5~6초)
   var REJOIN_DELAY_MS = 3000;
   var REJOIN_MAX_ATTEMPTS = 40; // 약 2분 (서버 재시작 + 호스트 방 재생성 대기)
 
@@ -159,6 +169,94 @@
     } catch (e) {}
   }
 
+  // ---- 강제 정리(FORCE_CLEANUP) 레지스트리 ----
+  // 활성 호스트/폰이 자기 정리 함수를 등록해 두고, 홈이 앱을 닫을 때
+  // 한 번에 EventSource·타이머·TTS를 정리한다.
+  var activeCleanups = [];
+  var cleaningUp = false;
+  function registerCleanup(fn) {
+    if (activeCleanups.indexOf(fn) < 0) activeCleanups.push(fn);
+    return fn;
+  }
+  function unregisterCleanup(fn) {
+    var i = activeCleanups.indexOf(fn);
+    if (i >= 0) activeCleanups.splice(i, 1);
+  }
+  function cancelTts() {
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
+  }
+  function forceCleanup() {
+    if (cleaningUp) return;
+    cleaningUp = true;
+    try {
+      var list = activeCleanups.slice();
+      activeCleanups.length = 0;
+      list.forEach(function (fn) { try { fn(); } catch (e) {} });
+      cancelTts();
+      // 입장 확인 팝업/타이머도 함께 정리한다.
+      if (typeof confirmTimer !== "undefined" && confirmTimer) {
+        clearTimeout(confirmTimer);
+        confirmTimer = null;
+      }
+      confirmBusy = false;
+      confirmPopupShown = false;
+      var popup = document.getElementById("joinConfirmPopup");
+      if (popup) popup.remove();
+      // 앱 자체 게임 타이머 등은 이 이벤트를 듣고 정리할 수 있다.
+      try { window.dispatchEvent(new CustomEvent("ifirst-force-cleanup")); } catch (e) {}
+    } finally {
+      cleaningUp = false;
+    }
+  }
+  window.addEventListener("message", function (e) {
+    var d = e && e.data;
+    if (d === "FORCE_CLEANUP" || (d && typeof d === "object" && d.type === "FORCE_CLEANUP")) {
+      forceCleanup();
+    }
+  });
+  window.addEventListener("FORCE_CLEANUP", forceCleanup);
+
+  // ---- 상태 점검 프로브 ----
+  // SSE는 유휴 시 메시지가 없어(서버 ping은 주석이라 EventSource에 안 보임)
+  // 무응답 판정은 /state 점검으로 한다. done(data, err, status):
+  // err = null(정상) | "timeout"(5.5초 무응답) | "network" | "http".
+  // 반환값은 취소 함수(콜백 없이 중단).
+  function fetchState(room, done) {
+    var base = (window.LiveSync && window.LiveSync.BASE) || "https://childfirst-playroom-live.onrender.com";
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timedOut = false;
+    var finished = false;
+    var timer = setTimeout(function () {
+      timedOut = true;
+      if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+      finish(null, "timeout", 0);
+    }, PROBE_TIMEOUT_MS);
+    function finish(data, err, status) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      done(data, err, status);
+    }
+    try {
+      fetch(base + "/api/live/" + APP + "/" + encodeURIComponent(room) + "/state",
+        ctrl ? { signal: ctrl.signal } : undefined)
+        .then(function (r) {
+          return r.json().catch(function () { return null; }).then(function (d) {
+            finish(d, r.ok ? null : "http", r.status);
+          });
+        })
+        .catch(function () { finish(null, timedOut ? "timeout" : "network", 0); });
+    } catch (e) {
+      finish(null, "network", 0);
+    }
+    return function cancel() {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+    };
+  }
+
   function createHost(appName, handlers) {
     handlers = handlers || {};
     var current = null;
@@ -168,9 +266,15 @@
     var recreating = false;
     var offlineTimer = null;
     var newRoomPromise = null;
+    var newRoomInProgress = false;
     var lastState = null;
     var lastRoom = null;
     var resetSeq = 0;
+    var onlineState = null; // SSE onopen/onerror 기준 (null=미확인)
+    var offlineSince = 0;
+    var probeTimer = null;
+    var probeCancel = null;
+    var probing = false;
 
     function tagged(state) {
       var out = {};
@@ -206,14 +310,59 @@
       offlineTimer = null;
     }
     function scheduleRecreate() {
-      if (closed || recreating || offlineTimer) return;
+      if (closed || recreating || newRoomInProgress || offlineTimer) return;
       offlineTimer = setTimeout(function () {
         offlineTimer = null;
-        if (closed || recreating) return;
+        if (closed || recreating || newRoomInProgress) return;
         recreating = true;
         spawn(false);
       }, OFFLINE_RECONNECT_MS);
     }
+    // 즉시 재연결: 기존 EventSource를 닫고 같은 방으로 호스트를 다시 만든다.
+    // 폰 연결은 서버 방에 그대로 남아 있어 재스캔이 필요 없다.
+    function respawnNow() {
+      if (closed || recreating || newRoomInProgress) return false;
+      clearOfflineTimer();
+      recreating = true;
+      spawn(false);
+      return true;
+    }
+    // 상태 점검: 방 소멸(404)·5.5초 무응답이면 재연결, 서버는 살아 있는데
+    // SSE만 끊긴 채 5.5초가 지났어도 재연결한다.
+    function probe() {
+      if (closed || !readyOnce || recreating || newRoomInProgress || probing) return;
+      var room = current ? current.room() : null;
+      if (!room) return;
+      probing = true;
+      probeCancel = fetchState(room, function (data, err, status) {
+        probing = false;
+        probeCancel = null;
+        if (closed || recreating || newRoomInProgress) return;
+        if (current && current.room() !== room) return; // 점검 중 방이 바뀜
+        if (status === 404 || err === "timeout") { respawnNow(); return; }
+        if (err) {
+          // 네트워크 오류: SSE까지 끊긴 상태면 재연결을 예약하고,
+          // SSE가 살아 있으면 다음 점검에서 다시 확인한다.
+          if (onlineState === false) scheduleRecreate();
+          return;
+        }
+        if (onlineState === false && offlineSince &&
+            Date.now() - offlineSince >= OFFLINE_RECONNECT_MS) {
+          respawnNow();
+        }
+      });
+    }
+    // 화면/네트워크 복귀 점검: SSE가 끊겨 있으면 기다리지 않고 재연결한다.
+    function checkNow() {
+      if (closed || !readyOnce) return;
+      if (onlineState === false && respawnNow()) return;
+      probe();
+    }
+    function onVisibilityChange() {
+      if (document.visibilityState && document.visibilityState !== "visible") return;
+      checkNow();
+    }
+    function onOnline() { checkNow(); }
     function spawn(fresh) {
       var gen = ++generation;
       if (current) current.close();
@@ -227,8 +376,15 @@
         },
         onStatus: function (online) {
           if (gen !== generation || closed) return;
-          if (online) clearOfflineTimer();
-          else if (readyOnce) scheduleRecreate();
+          if (online) {
+            onlineState = true;
+            offlineSince = 0;
+            clearOfflineTimer();
+          } else {
+            if (onlineState !== false) offlineSince = Date.now();
+            onlineState = false;
+            if (readyOnce) scheduleRecreate();
+          }
           if (handlers.onStatus) handlers.onStatus(online);
         }
       });
@@ -237,6 +393,9 @@
         if (gen !== generation || closed) return;
         readyOnce = true;
         recreating = false;
+        clearOfflineTimer();
+        // SSE onopen이 뒤따라 오므로 오프라인 판정에 유예를 준다.
+        if (onlineState === false) offlineSince = Date.now();
         persistShared();
         // 앱 열림/재연결/새 방 모두: 폰이 이전 앱 표시를 버리도록 자동 syncReset.
         broadcastSyncReset(lastState || { phase: "idle" }, host);
@@ -253,6 +412,34 @@
       });
       return host.ready;
     }
+
+    // 종료/강제 정리: EventSource를 닫고 점검·재연결 타이머와 TTS를 정리한다.
+    function closeHost() {
+      if (closed) return;
+      closed = true;
+      generation++;
+      clearOfflineTimer();
+      if (probeTimer) { clearInterval(probeTimer); probeTimer = null; }
+      if (probeCancel) { probeCancel(); probeCancel = null; }
+      probing = false;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("online", onOnline);
+      unregisterCleanup(closeHost);
+      if (current) current.close();
+      cancelTts();
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("online", onOnline);
+    registerCleanup(closeHost);
+    probeTimer = setInterval(function () {
+      if (closed || document.hidden) return;
+      // 타이머 스로틀로 오프라인 재연결이 늦어진 경우를 보정한다.
+      if (onlineState === false && readyOnce && offlineSince &&
+          Date.now() - offlineSince >= OFFLINE_RECONNECT_MS && !offlineTimer) {
+        if (respawnNow()) return;
+      }
+      probe();
+    }, PROBE_INTERVAL_MS);
 
     var api = {
       ready: spawn(false),
@@ -275,6 +462,7 @@
       // 새 QR 만들기: 기존 폰을 전부 해제(reset)하고 새 방 코드를 발급한다.
       newRoom: function () {
         if (newRoomPromise) return newRoomPromise;
+        newRoomInProgress = true;
         clearOfflineTimer();
         var old = current;
         var resetDone = old ? Promise.race([
@@ -289,18 +477,16 @@
           return spawn(true);
         }).then(function () {
           newRoomPromise = null;
+          newRoomInProgress = false;
           return api.room();
         }, function (e) {
           newRoomPromise = null;
+          newRoomInProgress = false;
           throw e;
         });
         return newRoomPromise;
       },
-      close: function () {
-        closed = true;
-        clearOfflineTimer();
-        if (current) current.close();
-      }
+      close: closeHost
     };
     return api;
   }
@@ -311,7 +497,11 @@
     var leaving = false;
     var rejoinTimer = null;
     var rejoinAttempts = 0;
+    var rejoinInFlight = false;
     var hitSeq = 0;
+    var probeTimer = null;
+    var probeCancel = null;
+    var probing = false;
 
     var dev = window.LiveSync.createDevice(APP, room, {
       onHostState: function (state) {
@@ -321,7 +511,8 @@
         // 서버 재시작·하트비트 만료(timeout/invalid)면 같은 팀으로 자동 재입장해
         // 미트 폰 연결을 유지한다. 선생님 해제·교체 입장은 그대로 알린다.
         if (!leaving && joinedSlot && (reason === "timeout" || reason === "invalid")) {
-          scheduleRejoin();
+          // 재입장이 이미 진행 중이면 옛 연결의 해제 통지로 중복 재입장하지 않는다.
+          if (!rejoinInFlight) scheduleRejoin();
           return;
         }
         joinedSlot = null;
@@ -330,7 +521,7 @@
     });
 
     function scheduleRejoin() {
-      if (rejoinTimer || leaving || !joinedSlot) return;
+      if (rejoinTimer || rejoinInFlight || leaving || !joinedSlot) return;
       if (rejoinAttempts >= REJOIN_MAX_ATTEMPTS) {
         joinedSlot = null;
         rejoinAttempts = 0;
@@ -341,13 +532,87 @@
       rejoinTimer = setTimeout(function () {
         rejoinTimer = null;
         if (leaving || !joinedSlot) return;
-        dev.join(joinedSlot).then(function () {
+        var slot = joinedSlot;
+        rejoinInFlight = true;
+        dev.join(slot).then(function () {
+          rejoinInFlight = false;
+          if (leaving || joinedSlot !== slot) return;
           rejoinAttempts = 0;
-          if (handlers.onRejoined) handlers.onRejoined(joinedSlot);
+          if (handlers.onRejoined) handlers.onRejoined(slot);
         }, function () {
+          rejoinInFlight = false;
           scheduleRejoin();
         });
       }, rejoinAttempts === 1 ? 2000 : REJOIN_DELAY_MS);
+    }
+    // 상태 점검: 방이 사라졌거나(404) 내 슬롯이 해제됐으면 재입장한다.
+    // 재입장까지 2초 지연이 있어 선생님 해제(reset/kicked) 통지가 먼저 오면
+    // joinedSlot이 비어 재입장이 취소된다. 네트워크 오류/무응답은 하트비트와
+    // SSE 자체 재시도, online·화면 복귀 점검에 맡긴다.
+    function probe() {
+      if (leaving || !joinedSlot || probing || rejoinTimer || rejoinInFlight) return;
+      probing = true;
+      probeCancel = fetchState(room, function (data, err, status) {
+        probing = false;
+        probeCancel = null;
+        if (leaving || !joinedSlot || rejoinTimer || rejoinInFlight) return;
+        if (status === 404) { scheduleRejoin(); return; }
+        if (err || !data || !Array.isArray(data.slots)) return;
+        var connected = data.slots.some(function (x) {
+          return Number(x.slot) === Number(joinedSlot) && x.connected;
+        });
+        if (!connected) scheduleRejoin();
+      });
+    }
+    // 네트워크 복귀 시 옛 EventSource를 닫고 같은 팀으로 새로 입장해
+    // SSE를 확실히 다시 연다. leave가 먼저 옛 연결을 닫으므로 교체 해제로
+    // 오인되지 않는다.
+    function forceRejoin() {
+      if (leaving || !joinedSlot || rejoinTimer || rejoinInFlight) return;
+      var slot = joinedSlot;
+      rejoinInFlight = true;
+      try { dev.leave(); } catch (e) {}
+      dev.join(slot).then(function () {
+        rejoinInFlight = false;
+        if (leaving || joinedSlot !== slot) return;
+        rejoinAttempts = 0;
+        if (handlers.onRejoined) handlers.onRejoined(slot);
+      }, function () {
+        rejoinInFlight = false;
+        scheduleRejoin();
+      });
+    }
+    function onVisibilityChange() {
+      if (document.visibilityState && document.visibilityState !== "visible") return;
+      probe();
+    }
+    function onOnline() { forceRejoin(); }
+    function startWatch() {
+      if (probeTimer) return;
+      document.addEventListener("visibilitychange", onVisibilityChange);
+      window.addEventListener("online", onOnline);
+      registerCleanup(leaveDevice);
+      probeTimer = setInterval(function () {
+        if (document.hidden) return;
+        probe();
+      }, PROBE_INTERVAL_MS);
+    }
+    function stopWatch() {
+      if (probeTimer) { clearInterval(probeTimer); probeTimer = null; }
+      if (probeCancel) { probeCancel(); probeCancel = null; }
+      probing = false;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("online", onOnline);
+      unregisterCleanup(leaveDevice);
+    }
+    // 종료/강제 정리: EventSource·하트비트·재입장/점검 타이머와 TTS를 정리한다.
+    function leaveDevice() {
+      leaving = true;
+      joinedSlot = null;
+      if (rejoinTimer) { clearTimeout(rejoinTimer); rejoinTimer = null; }
+      stopWatch();
+      dev.leave();
+      cancelTts();
     }
 
     return {
@@ -355,6 +620,7 @@
         leaving = false;
         rejoinAttempts = 0;
         if (rejoinTimer) { clearTimeout(rejoinTimer); rejoinTimer = null; }
+        startWatch();
         return dev.join(slot).then(function (j) {
           joinedSlot = slot;
           return j;
@@ -378,12 +644,7 @@
         return dev.send(event);
       },
       slot: function () { return joinedSlot || dev.slot(); },
-      leave: function () {
-        leaving = true;
-        joinedSlot = null;
-        if (rejoinTimer) { clearTimeout(rejoinTimer); rejoinTimer = null; }
-        dev.leave();
-      }
+      leave: leaveDevice
     };
   }
 
@@ -392,6 +653,7 @@
   //  세로 고정·전체화면·3초 터치 잠금·해제 안내는 mobile-lock.js가 그대로 담당한다.)
   var confirmBusy = false;
   var confirmPopupShown = false;
+  var confirmTimer = null;
   function joinConfirm(msg, ok) {
     if (confirmBusy) {
       // 해제 오버레이가 팝업을 지운 경우에만 다시 받을 수 있게 풀어 준다.
@@ -410,6 +672,7 @@
       done = true;
       confirmBusy = false;
       confirmPopupShown = false;
+      if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null; }
       var popup = document.getElementById("joinConfirmPopup");
       if (popup) popup.remove();
       if (proceed) ok();
@@ -447,18 +710,22 @@
     if (!room) { show(); return; }
     var base = (window.LiveSync && window.LiveSync.BASE) || "https://childfirst-playroom-live.onrender.com";
     var timedOut = false;
-    var timer = setTimeout(function () { timedOut = true; show(); }, 10000);
+    confirmTimer = setTimeout(function () {
+      confirmTimer = null;
+      timedOut = true;
+      show();
+    }, 10000);
     fetch(base + "/api/live/" + APP + "/" + encodeURIComponent(room) + "/state")
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        clearTimeout(timer);
+        if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null; }
         if (done || timedOut) return;
         var occupied = d.slots && d.slots.some(function (x) { return x.slot === slot && x.connected; });
         if (!occupied) finish(true);
         else show();
       })
       .catch(function () {
-        clearTimeout(timer);
+        if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null; }
         if (!done && !timedOut) show();
       });
   }
@@ -471,6 +738,7 @@
     createHost: createHost,
     createDevice: createDevice,
     phoneStatus: phoneStatus,
-    joinConfirm: joinConfirm
+    joinConfirm: joinConfirm,
+    forceCleanup: forceCleanup
   };
 })();

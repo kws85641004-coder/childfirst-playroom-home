@@ -313,6 +313,10 @@
     onStatus: function (online) {
       serverOnline = Boolean(online);
       renderServerStatus();
+    },
+    onRoomChange: function (room, joinUrl) {
+      $("roomCode").textContent = room || "----";
+      try { if (window.drawQrToCanvas) drawQrToCanvas($("qrCanvas"), joinUrl); } catch (e) {}
     }
   }) : null;
 
@@ -457,6 +461,23 @@
     if (host) host.reset();
     syncResetState();
     showToast("전체 초기화했습니다");
+  });
+  $("newRoomBtn").addEventListener("click", function () {
+    if (!host) return;
+    if (!confirm("새 QR을 만들까요?\n지금 연결된 폰은 모두 해제되고, 새 QR을 다시 스캔해야 해요.")) return;
+    var btn = $("newRoomBtn");
+    btn.disabled = true;
+    btn.textContent = "새 QR 만드는 중…";
+    var restore = function () { btn.disabled = false; btn.textContent = "새 QR 만들기 (기존 연결 해제)"; };
+    host.newRoom().then(function () {
+      restore();
+      drawQr();
+      syncResetState();
+      showToast("새 QR을 만들었어요. 폰으로 다시 스캔해 주세요");
+    }, function () {
+      restore();
+      showToast("새 QR 만들기에 실패했어요. 인터넷을 확인해 주세요");
+    });
   });
 
   // ---- 화면 전환 ----

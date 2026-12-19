@@ -255,7 +255,11 @@
       renderLobby();
       if (phase === "running" || phase === "countdown") renderTeams();
     },
-    onStatus(online) { serverOnline = online; renderServerStatus(); }
+    onStatus(online) { serverOnline = online; renderServerStatus(); },
+    onRoomChange(room, joinUrl) {
+      $("roomCode").textContent = room || "----";
+      try { if (window.drawQrToCanvas) drawQrToCanvas($("qrCanvas"), joinUrl); } catch (e) {}
+    }
   }) : null;
 
   let broadcastTimer = null;
@@ -407,6 +411,24 @@
       if (host) host.reset();
       showToast("모든 기기 연결을 초기화했습니다");
     }));
+  $("newRoomBtn").addEventListener("click", () => {
+    if (!host) return;
+    armConfirm($("newRoomBtn"), "새 QR 만들기 (기존 연결 해제)", () => {
+      const btn = $("newRoomBtn");
+      btn.disabled = true;
+      btn.textContent = "새 QR 만드는 중…";
+      const restore = () => { btn.disabled = false; btn.textContent = "새 QR 만들기 (기존 연결 해제)"; };
+      host.newRoom().then(() => {
+        restore();
+        drawQr();
+        syncResetState();
+        showToast("새 QR을 만들었어요. 폰으로 다시 스캔해 주세요");
+      }, () => {
+        restore();
+        showToast("새 QR 만들기에 실패했어요. 인터넷을 확인해 주세요");
+      });
+    });
+  });
   const exit = () => { location.href = "../../index.html"; };
   $("exitBtn").addEventListener("click", exit);
   $("resultExitBtn").addEventListener("click", exit);

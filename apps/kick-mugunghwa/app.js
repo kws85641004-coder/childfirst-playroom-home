@@ -268,7 +268,11 @@
       renderSlots();
       renderLaneDots();
     },
-    onStatus(online) { serverOnline = online; renderServerStatus(); }
+    onStatus(online) { serverOnline = online; renderServerStatus(); },
+    onRoomChange(room, joinUrl) {
+      $("roomCode").textContent = room || "----";
+      try { if (window.drawQrToCanvas) drawQrToCanvas($("qrCanvas"), joinUrl); } catch (e) {}
+    }
   }) : null;
 
   let broadcastTimer = null;
@@ -314,10 +318,15 @@
     el.className = "server-status" + (serverOnline === true ? " online" : serverOnline === false ? " offline" : "");
     el.textContent = serverOnline === true ? "● 서버 연결됨" : serverOnline === false ? "● 서버 끊김 (자동 재연결 중)" : "서버 연결 중…";
   }
+  function drawQr() {
+    if (host && host.room()) {
+      $("roomCode").textContent = host.room();
+      try { if (window.drawQrToCanvas) drawQrToCanvas($("qrCanvas"), host.joinUrl()); } catch (e) {}
+    }
+  }
   if (host) {
     host.ready.then(() => {
-      $("roomCode").textContent = host.room() || "----";
-      try { if (window.drawQrToCanvas) drawQrToCanvas($("qrCanvas"), host.joinUrl()); } catch (e) {}
+      drawQr();
       broadcastState(true);
     }).catch(() => {});
   }
@@ -380,6 +389,23 @@
     if (!confirm("모든 기기 연결을 초기화할까요?")) return;
     if (host) host.reset();
     showToast("전체 초기화했습니다");
+  });
+  $("newRoomBtn").addEventListener("click", () => {
+    if (!host) return;
+    if (!confirm("새 QR을 만들까요?\n지금 연결된 폰은 모두 해제되고, 새 QR을 다시 스캔해야 해요.")) return;
+    const btn = $("newRoomBtn");
+    btn.disabled = true;
+    btn.textContent = "새 QR 만드는 중…";
+    const restore = () => { btn.disabled = false; btn.textContent = "새 QR 만들기 (기존 연결 해제)"; };
+    host.newRoom().then(() => {
+      restore();
+      drawQr();
+      syncResetState();
+      showToast("새 QR을 만들었어요. 폰으로 다시 스캔해 주세요");
+    }, () => {
+      restore();
+      showToast("새 QR 만들기에 실패했어요. 인터넷을 확인해 주세요");
+    });
   });
   $("exitBtn").addEventListener("click", () => { stopGame(); location.href = "../../index.html"; });
   $("playExitBtn").addEventListener("click", () => { stopGame(); location.href = "../../index.html"; });

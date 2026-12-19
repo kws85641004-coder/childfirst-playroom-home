@@ -524,19 +524,313 @@
 
   // 카드 실행 / 폴더 묶기
 
-  function openApp(url) {
+  // ---- 강제 복구 ----
+  // 앱이 멈췄을 때: FORCE_CLEANUP 통지 -> iframe 제거 -> 라이브 서버 recover ->
+  // SW 업데이트/SKIP_WAITING/구캐시 삭제 -> localStorage 화이트리스트 보존 정리 ->
+  // 같은 카드를 ?_r= 캐시 우회 주소로 새 iframe에 재마운트한다.
+  // 홈에서 실행하면 카드가 없으므로 정리 후 홈을 ?_r= 주소로 다시 연다.
+  var LIVE_BASE = "https://childfirst-playroom-live.onrender.com";
+  var currentAppUrl = null; // _r 없는 원래 카드 주소
+  var forceRecovering = false;
+  var recoverArmed = false;
+  var recoverArmTimer = null;
+
+  // 강제 복구 때 지우지 않는 localStorage 키 (홈 설정·기록·명단·방 연결 유지)
+  var RECOVER_KEEP_KEYS = new Set([
+    STORAGE_KEY,
+    "ifirst_shared_sensor_room_v1", // 미트 센서 공용 방 (재스캔 없이 재연결)
+    "ifirst_fs_wanted",
+    "ifirst_face_templates_enc_v2", "ifirst_face_templates_v1",
+    "ifirst_face_pin_v1", "ifirst_face_roster_v1", "ifirst_face_records_v1",
+    "ifirst_attendance_check_v1", "ifirst_record_room_v1", "ifirst_spec_records_v1",
+    "ifirst_annual_timeline_v1", "ifirst_poomsae_tournament_v1",
+    "ifirst_draw_team_v1", "ifirst_ability_dodgeball_v1",
+    "ifirst_wifi_qr_v1", "ifirst_vehicle_tracker_v1", "ifirst_vehicle_tx_v1",
+    "ifirst_video_looper_sets_v1", "ifirst_referee_board_v1"
+  ]);
+  function recoverKeepKey(key) {
+    return RECOVER_KEEP_KEYS.has(key) || key.indexOf("ifirst_live_host_") === 0;
+  }
+
+  function recoverDelay(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+  // 멈춘 단계가 복구 전체를 막지 않게 시간 제한을 두고, 실패는 null로 넘긴다
+  function recoverWithTimeout(promise, ms) {
+    return Promise.race([
+      Promise.resolve(promise).catch(function () { return null; }),
+      recoverDelay(ms).then(function () { return null; })
+    ]);
+  }
+  function stripRecoverParam(url) {
+    try {
+      var u = new URL(url, window.location.href);
+      u.searchParams.delete("_r");
+      return u.href;
+    } catch (e) { return url; }
+  }
+  function ensureAppFrame(overlay) {
+    var frame = document.getElementById("appFrame");
+    if (frame) return frame;
+    frame = document.createElement("iframe");
+    frame.id = "appFrame";
+    frame.title = "앱";
+    frame.style.cssText = "width:100%;height:100%;border:0;display:block";
+    frame.setAttribute("allow", "camera; microphone; fullscreen; autoplay");
+    overlay.appendChild(frame);
+    return frame;
+  }
+  function setAppLoading(text, show) {
+    var loading = document.getElementById("appLoading");
+    if (!loading) return;
+    if (text) loading.textContent = text;
+    loading.style.display = show ? "flex" : "none";
+  }
+  function disarmRecoverBtn() {
+    recoverArmed = false;
+    if (recoverArmTimer) { clearTimeout(recoverArmTimer); recoverArmTimer = null; }
+    var btn = document.getElementById("forceRecoverBtn");
+    if (btn && !forceRecovering) {
+      btn.classList.remove("armed");
+      btn.textContent = "🔄";
+    }
+  }
+  function resetRecoverBtn() {
+    disarmRecoverBtn();
+    var btn = document.getElementById("forceRecoverBtn");
+    if (btn) { btn.disabled = false; btn.classList.remove("armed"); btn.textContent = "🔄"; }
+  }
+
+  // 저장된 호스트 방 목록 (localStorage 정리 전에 수집한다)
+  function collectRecoverTargets() {
+    var knownApps = { referee: 1, sensor: 1, strike: 1, boss: 1, poomsae: 1, face: 1, relay: 1 };
+    var targets = [];
+    var seen = {};
+    function add(app, raw) {
+      if (!knownApps[app] || !raw) return;
+      try {
+        var saved = JSON.parse(raw);
+        if (!saved || !/^[A-Z0-9]{4,10}$/.test(saved.room || "")) return;
+        var id = app + "/" + saved.room;
+        if (seen[id]) return;
+        seen[id] = 1;
+        targets.push({ app: app, room: saved.room, hostToken: saved.hostToken || null });
+      } catch (e) {}
+    }
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i);
+        if (key && key.indexOf("ifirst_live_host_") === 0) {
+          add(key.slice("ifirst_live_host_".length), localStorage.getItem(key));
+        }
+      }
+      add("sensor", localStorage.getItem("ifirst_shared_sensor_room_v1"));
+    } catch (e) {}
+    return targets;
+  }
+
+  function recoverFetch(url, options, ms) {
+    var controller = ("AbortController" in window) ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, ms) : null;
+    var opts = options || {};
+    if (controller) opts.signal = controller.signal;
+    return recoverWithTimeout(fetch(url, opts), ms + 500).then(function (res) {
+      if (timer) clearTimeout(timer);
+      return res;
+    });
+  }
+  // 라이브 서버 recover: 방·호스트 토큰은 유지하고 멈춘 슬롯/상태만 정리하도록 요청한다.
+  // 저장된 방이 없으면 서버를 깨우는 health 확인만 한다. 실패해도 복구는 계속한다.
+  function recoverLiveServer(targets) {
+    if (!targets.length) {
+      return recoverFetch(LIVE_BASE + "/health", { method: "GET" }, 3000);
+    }
+    return Promise.all(targets.map(function (t) {
+      return recoverFetch(
+        LIVE_BASE + "/api/room/recover",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ app: t.app, room: t.room })
+        },
+        4000
+      );
+    }));
+  }
+
+  function recoverServiceWorker() {
+    var steps = Promise.resolve();
+    if ("serviceWorker" in navigator) {
+      steps = steps.then(function () {
+        return recoverWithTimeout(navigator.serviceWorker.getRegistration(), 3000);
+      }).then(function (reg) {
+        if (!reg) return null;
+        return recoverWithTimeout(reg.update(), 4000).then(function () {
+          var worker = reg.waiting || reg.installing;
+          var waitInstalled = Promise.resolve();
+          if (worker && worker.state !== "installed" && worker.state !== "activated") {
+            waitInstalled = recoverWithTimeout(new Promise(function (resolve) {
+              var onState = function () {
+                if (worker.state === "installed" || worker.state === "activated" || worker.state === "redundant") {
+                  worker.removeEventListener("statechange", onState);
+                  resolve();
+                }
+              };
+              worker.addEventListener("statechange", onState);
+              onState();
+            }), 3000);
+          }
+          return waitInstalled.then(function () {
+            var target = reg.waiting || worker;
+            try { if (target) target.postMessage({ type: "SKIP_WAITING" }); } catch (e) {}
+          });
+        });
+      });
+    }
+    // 구캐시 삭제: 가장 새 버전 캐시만 남긴다 (오프라인 폴백 유지, 최신 파일은 네트워크 우선)
+    return steps.then(function () {
+      if (!("caches" in window)) return null;
+      return recoverWithTimeout(caches.keys(), 3000).then(function (keys) {
+        if (!keys || !keys.length) return null;
+        var versionOf = function (key) {
+          var m = /-v(\d+)$/.exec(key);
+          return m ? Number(m[1]) : null;
+        };
+        var maxVersion = null;
+        keys.forEach(function (key) {
+          var v = versionOf(key);
+          if (v !== null && (maxVersion === null || v > maxVersion)) maxVersion = v;
+        });
+        return Promise.all(keys.filter(function (key) {
+          var v = versionOf(key);
+          return v === null || v < maxVersion;
+        }).map(function (key) {
+          return recoverWithTimeout(caches.delete(key), 3000);
+        }));
+      });
+    });
+  }
+
+  function cleanupLocalStorageForRecover() {
+    try {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+      keys.forEach(function (key) {
+        if (key && !recoverKeepKey(key)) {
+          try { localStorage.removeItem(key); } catch (e) {}
+        }
+      });
+    } catch (e) {}
+    saveState(); // 홈 설정은 정리 후에도 반드시 남아 있게 다시 쓴다
+  }
+
+  function remountCard(url) {
+    var overlay = document.getElementById("appOverlay");
+    if (!overlay) { window.location.href = url; return; }
+    var frame = ensureAppFrame(overlay);
+    var done = function () {
+      setAppLoading("불러오는 중…", false);
+      forceRecovering = false;
+      resetRecoverBtn();
+    };
+    frame.onload = done;
+    setTimeout(function () { if (forceRecovering) done(); }, 10000);
+    setAppLoading("불러오는 중…", true);
+    var u = new URL(url, window.location.href);
+    u.searchParams.set("_r", String(Date.now()));
+    frame.src = u.href;
+    overlay.classList.add("open");
+  }
+
+  async function forceRecoverApp() {
+    if (forceRecovering) return;
+    forceRecovering = true;
+    disarmRecoverBtn();
+    var btn = document.getElementById("forceRecoverBtn");
+    if (btn) { btn.disabled = true; btn.classList.remove("armed"); btn.textContent = "복구 중…"; }
     var overlay = document.getElementById("appOverlay");
     var frame = document.getElementById("appFrame");
-    if (!overlay || !frame) { window.location.href = url; return; }
-    var loading = document.getElementById("appLoading");
-    if (loading) loading.style.display = "flex";
-    frame.onload = function () { if (loading) loading.style.display = "none"; };
+    var url = currentAppUrl;
+    if (!url && frame && frame.src && frame.src !== "about:blank") url = stripRecoverParam(frame.src);
+    var targets = collectRecoverTargets();
+    var remounted = false;
+    try {
+      if (overlay && overlay.classList.contains("open")) setAppLoading("복구 중…", true);
+      // 1) 앱에 강제 정리 통지 후 잠깐 기다린다 (타이머·소켓·카메라 정리 기회)
+      if (frame && frame.contentWindow) {
+        try {
+          frame.contentWindow.postMessage(
+            { type: "FORCE_CLEANUP", source: "ifirst-home" },
+            window.location.origin
+          );
+        } catch (e) {}
+        await recoverDelay(250);
+      }
+      // 2) iframe 자체를 제거한다 (about:blank 재사용이 아님)
+      if (frame) frame.remove();
+      // 3) 라이브 서버 recover 호출
+      await recoverLiveServer(targets);
+      // 4) SW 업데이트 + SKIP_WAITING + 구캐시 삭제
+      await recoverServiceWorker();
+      // 5) localStorage 화이트리스트 보존 정리
+      cleanupLocalStorageForRecover();
+      // 6) 같은 카드를 ?_r= 주소로 재마운트 (홈이면 홈을 ?_r=로 다시 연다)
+      if (url) {
+        currentAppUrl = url;
+        remounted = true; // 로딩 완료(onload) 때 forceRecovering을 푼다
+        remountCard(url);
+      } else {
+        window.location.replace(window.location.pathname + "?_r=" + Date.now());
+      }
+    } catch (e) {
+      if (url && !remounted) {
+        remounted = true;
+        try { remountCard(url); } catch (e2) { remounted = false; }
+      }
+    } finally {
+      if (!remounted) {
+        forceRecovering = false;
+        resetRecoverBtn();
+      }
+    }
+  }
+  window.forceRecoverApp = forceRecoverApp;
+
+  // 오버레이 🔄: 2단계 탭 (첫 탭 후 3초 안에 다시 눌러야 실행)
+  var forceRecoverBtn = document.getElementById("forceRecoverBtn");
+  if (forceRecoverBtn) {
+    forceRecoverBtn.addEventListener("click", function () {
+      if (forceRecovering) return;
+      if (!recoverArmed) {
+        recoverArmed = true;
+        forceRecoverBtn.classList.add("armed");
+        forceRecoverBtn.textContent = "🔄 한 번 더 눌러 복구";
+        recoverArmTimer = setTimeout(disarmRecoverBtn, 3000);
+        return;
+      }
+      disarmRecoverBtn();
+      forceRecoverApp();
+    });
+  }
+
+  function openApp(url) {
+    if (forceRecovering) return;
+    var overlay = document.getElementById("appOverlay");
+    if (!overlay) { window.location.href = url; return; }
+    var frame = ensureAppFrame(overlay);
+    disarmRecoverBtn();
+    currentAppUrl = stripRecoverParam(url);
+    setAppLoading("불러오는 중…", true);
+    frame.onload = function () { setAppLoading("불러오는 중…", false); };
     frame.src = url;
     overlay.classList.add("open");
   }
   function closeApp() {
+    if (forceRecovering) return; // 복구 중에는 재마운트가 우선한다
     var overlay = document.getElementById("appOverlay");
     var frame = document.getElementById("appFrame");
+    disarmRecoverBtn();
+    currentAppUrl = null;
     if (overlay) overlay.classList.remove("open");
     if (frame) frame.src = "about:blank";
   }
@@ -1191,9 +1485,38 @@
     }
   });
 
-  document.getElementById("refreshBtn").addEventListener("click", () => {
-    location.reload();
-  });
+  // 홈 복구 버튼: 탭하면 강제 복구, 3초 길게 누르면 단순 새로고침
+  (function () {
+    var refreshBtn = document.getElementById("refreshBtn");
+    if (!refreshBtn) return;
+    var pressTimer = null;
+    var hintTimer = null;
+    var longPressed = false;
+    var defaultLabel = refreshBtn.textContent;
+    function clearPress() {
+      if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+      if (hintTimer) { clearTimeout(hintTimer); hintTimer = null; }
+      refreshBtn.textContent = defaultLabel;
+    }
+    refreshBtn.addEventListener("pointerdown", function () {
+      longPressed = false;
+      clearPress();
+      hintTimer = setTimeout(function () { refreshBtn.textContent = "새로고침…"; }, 600);
+      pressTimer = setTimeout(function () {
+        longPressed = true;
+        clearPress();
+        location.reload();
+      }, 3000);
+    });
+    refreshBtn.addEventListener("pointerup", clearPress);
+    refreshBtn.addEventListener("pointercancel", clearPress);
+    refreshBtn.addEventListener("pointerleave", clearPress);
+    refreshBtn.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    refreshBtn.addEventListener("click", function () {
+      if (longPressed) { longPressed = false; return; }
+      forceRecoverApp();
+    });
+  })();
 
   const settingsModal = document.getElementById("settingsModal");
   document.getElementById("settingsBtn").addEventListener("click", () => {
