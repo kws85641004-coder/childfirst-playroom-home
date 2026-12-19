@@ -120,7 +120,7 @@
     const lockEl = $("touchLock");
     lockEl.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      lockTimer = setTimeout(() => { lockEl.style.display = "none"; }, 2000);
+      lockTimer = setTimeout(() => { lockEl.style.display = "none"; }, 3000);
     });
     ["pointerup", "pointercancel", "pointerleave"].forEach((ev) =>
       lockEl.addEventListener(ev, () => { if (lockTimer) clearTimeout(lockTimer); }));

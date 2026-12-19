@@ -203,7 +203,7 @@
       lockHoldTimer = setTimeout(() => {
         overlay.style.display = "none";
         lockHoldTimer = null;
-      }, 2000);
+      }, 3000);
     });
     ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => overlay.addEventListener(ev, () => {
       if (lockHoldTimer) { clearTimeout(lockHoldTimer); lockHoldTimer = null; }
