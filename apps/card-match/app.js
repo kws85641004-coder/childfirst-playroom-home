@@ -2,22 +2,21 @@
   "use strict";
   var HOME_KEY = "ifirst_playroom_home_v1";
   var KEY = "ifirst_card_match_v1";
-  var SUITS = ["♠", "♥", "♦", "♣"];
   var SETS = [
     { id: "terms", name: "태권도 용어", items: [
-      ["차렷", "🧍"], ["경례", "🙇"], ["도복", "🥋"], ["품새", "📜"], ["겨루기", "🥊"],
-      ["격파", "🧱"], ["띠", "🎗️"], ["사범님", "👨‍🏫"], ["기합", "📣"], ["태극", "☯️"],
-      ["준비", "✋"], ["바로", "🫡"]
+      "차렷", "경례", "도복", "품새", "겨루기",
+      "격파", "띠", "사범님", "기합", "태극",
+      "준비", "바로"
     ]},
     { id: "motions", name: "태권도 동작", items: [
-      ["앞차기", "🦵"], ["돌려차기", "🌀"], ["옆차기", "↔️"], ["뒤차기", "🔙"], ["막기", "🛡️"],
-      ["지르기", "👊"], ["서기", "🦶"], ["뛰기", "🐇"], ["돌기", "🔄"], ["앉기", "🧎"],
-      ["손날", "✋"], ["주먹", "✊"]
+      "앞차기", "돌려차기", "옆차기", "뒤차기", "막기",
+      "지르기", "서기", "뛰기", "돌기", "앉기",
+      "손날", "주먹"
     ]},
     { id: "animal-food", name: "동물·음식", items: [
-      ["사자", "🦁"], ["토끼", "🐰"], ["판다", "🐼"], ["펭귄", "🐧"], ["사과", "🍎"],
-      ["바나나", "🍌"], ["포도", "🍇"], ["수박", "🍉"], ["피자", "🍕"], ["햄버거", "🍔"],
-      ["아이스크림", "🍦"], ["딸기", "🍓"]
+      "사자", "토끼", "판다", "펭귄", "사과",
+      "바나나", "포도", "수박", "피자", "햄버거",
+      "아이스크림", "딸기"
     ]}
   ];
   var GRADES = ["S", "A", "B", "C", "D"];
@@ -32,7 +31,7 @@
 
   var cfg = {
     mode: "coop", cards: 20, preview: 5, hold: 2, pos: "center",
-    cardType: "picture", setId: "terms", scoreMode: "combo",
+    setId: "terms", scoreMode: "combo",
     customSets: [],
     rewards: { S: "👑 전설의 기억왕!", A: "🔥 환상의 기억력!", B: "⭐ 기억 에이스!", C: "👏 잘했어요!", D: "💪 다음엔 더 잘할 수 있어요!" }
   };
@@ -44,7 +43,6 @@
       if ([0, 3, 5, 10, 15].indexOf(saved.preview) >= 0) cfg.preview = saved.preview;
       if ([1, 2, 3].indexOf(saved.hold) >= 0) cfg.hold = saved.hold;
       if (saved.pos === "center" || saved.pos === "bottom") cfg.pos = saved.pos;
-      if (saved.cardType === "text" || saved.cardType === "picture") cfg.cardType = saved.cardType;
       if (saved.scoreMode === "combo" || saved.scoreMode === "flat") cfg.scoreMode = saved.scoreMode;
       if (Array.isArray(saved.customSets)) {
         cfg.customSets = saved.customSets.filter(function (s) {
@@ -89,7 +87,7 @@
   }
   function allSets() {
     return SETS.concat(cfg.customSets.map(function (s) {
-      return { id: s.id, name: s.name, items: s.items.map(function (label) { return [label, "⭐"]; }), custom: true };
+      return { id: s.id, name: s.name, items: s.items.slice(), custom: true };
     }));
   }
   function currentSet() {
@@ -124,7 +122,7 @@
     $("deleteSetBtn").disabled = !isCustom;
     if (isCustom) {
       $("customName").value = set.name;
-      $("customItems").value = set.items.map(function (it) { return it[0]; }).join("\n");
+      $("customItems").value = set.items.join("\n");
     }
   }
   function buildRewards() {
@@ -153,7 +151,6 @@
     markRow("holdRow", "hold", cfg.hold);
     markRow("posRow", "pos", cfg.pos);
     markRow("posRow", "score", cfg.scoreMode);
-    markRow("typeRow", "type", cfg.cardType);
     buildSetRow();
     syncCustomBox();
   }
@@ -168,7 +165,6 @@
   bindRow("holdRow", "hold", function (v) { cfg.hold = Number(v); });
   bindRow("posRow", "pos", function (v) { cfg.pos = v; });
   bindRow("posRow", "score", function (v) { cfg.scoreMode = v; });
-  bindRow("typeRow", "type", function (v) { cfg.cardType = v; });
 
   $("saveSetBtn").addEventListener("click", function () {
     var name = $("customName").value.trim();
@@ -217,8 +213,8 @@
     var picked = shuffle(set.items).slice(0, pairsTotal);
     var deck = [];
     picked.forEach(function (it, i) {
-      deck.push({ pair: i, label: it[0], emoji: it[1] });
-      deck.push({ pair: i, label: it[0], emoji: it[1] });
+      deck.push({ pair: i, label: it });
+      deck.push({ pair: i, label: it });
     });
     return shuffle(deck);
   }
@@ -261,14 +257,10 @@
       card.className = "card";
       card.style.width = size.w + "px";
       card.style.height = size.h + "px";
-      var suit = SUITS[data.pair % 4];
-      var front = cfg.cardType === "picture"
-        ? '<div class="emoji">' + esc(data.emoji) + '</div><div class="label">' + esc(data.label) + "</div>"
-        : '<div class="suit-top">' + suit + '</div><div class="label">' + esc(data.label) + "</div>";
       card.innerHTML =
         '<div class="card-inner">' +
-          '<div class="card-face card-back"><div class="suit">' + suit + '</div><div class="num">' + (idx + 1) + "</div></div>" +
-          '<div class="card-face card-front">' + front + "</div>" +
+          '<div class="card-face card-back"><div class="num">' + (idx + 1) + "</div></div>" +
+          '<div class="card-face card-front"><div class="label">' + esc(data.label) + "</div></div>" +
         "</div>";
       var entry = { el: card, pair: data.pair, label: data.label, state: "down" };
       card.addEventListener("pointerdown", function (e) {
@@ -457,6 +449,7 @@
     } else {
       area.appendChild(buildBoard(0));
     }
+    $("skipPreviewBtn").style.display = cfg.preview > 0 ? "" : "none";
     if (cfg.preview > 0) {
       boards.forEach(function (bd) {
         bd.cards.forEach(function (c) { c.el.classList.add("flipped"); });
@@ -470,18 +463,23 @@
           renderStatus(left);
           tone(880, 100, 0.09);
         } else {
-          clearInterval(previewTimer); previewTimer = null;
-          boards.forEach(function (bd) {
-            bd.cards.forEach(function (c) { c.el.classList.remove("flipped"); });
-            bd.lock = false;
-          });
-          beginPlay();
+          finishPreview();
         }
       }, 1000);
     } else {
       boards.forEach(function (bd) { bd.lock = false; });
       beginPlay();
     }
+  }
+  function finishPreview() {
+    if (!previewTimer) return;
+    clearInterval(previewTimer); previewTimer = null;
+    $("skipPreviewBtn").style.display = "none";
+    boards.forEach(function (bd) {
+      bd.cards.forEach(function (c) { c.el.classList.remove("flipped"); });
+      bd.lock = false;
+    });
+    beginPlay();
   }
   function beginPlay() {
     playing = true;
@@ -492,6 +490,7 @@
 
   function goSetup() {
     stopTimers();
+    $("skipPreviewBtn").style.display = "none";
     playing = false;
     $("modalBackdrop").style.display = "none";
     $("playView").style.display = "none";
@@ -503,6 +502,7 @@
   $("playHomeBtn").addEventListener("click", function () { location.href = "../../index.html"; });
   $("playSettingBtn").addEventListener("click", goSetup);
   $("startBtn").addEventListener("click", startGame);
+  $("skipPreviewBtn").addEventListener("click", finishPreview);
   document.addEventListener("visibilitychange", function () {
     // 탭이 숨겨져도 카드 상태는 그대로 유지 (타이머 표시는 복귀 시 갱신)
     if (!document.hidden && playing) renderStatus();
