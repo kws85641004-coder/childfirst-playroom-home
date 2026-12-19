@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>얼굴 출석 · 아이퍼스트 플레이룸</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261219" />
   <link rel="manifest" href="../../manifest.json" />
   <meta name="theme-color" content="#090c12" />
 </head>
@@ -25,7 +25,8 @@
 
         <div class="tab-bar">
           <button type="button" class="tab-btn selected" id="tabQueueBtn">① 출석 대기 승인 <span class="tab-count" id="queueCount"></span></button>
-          <button type="button" class="tab-btn" id="tabEnrollBtn">② 얼굴 등록·사진 관리</button>
+          <button type="button" class="tab-btn" id="tabEnrollBtn">② 얼굴 등록</button>
+          <button type="button" class="tab-btn" id="tabArchiveBtn">③ 등록사진 보관함</button>
         </div>
 
         <!-- 탭 ① 대기 승인 -->
@@ -70,6 +71,7 @@
                 <div class="camera-placeholder" id="enrollPlaceholder">카메라가 꺼져 있어요</div>
                 <div class="face-guide"></div>
               </div>
+              <label class="consent-row"><input type="checkbox" id="consentCheck" /> <span>학생·보호자의 얼굴 등록 동의를 확인했습니다 <b>(필수)</b></span></label>
               <div class="enroll-actions">
                 <button type="button" class="ctrl-btn" id="cameraToggleBtn">카메라 켜기</button>
                 <button type="button" class="ctrl-btn capture-btn" id="captureBtn">📸 촬영 등록 (5장)</button>
@@ -83,6 +85,16 @@
         </div>
       </section>
 
+        <!-- 탭 ③ 등록사진 보관함 -->
+        <div class="tab-panel" id="archivePanel" style="display:none">
+          <div class="archive-tools">
+            <input type="text" class="field-input search-input" id="archiveSearchInput" placeholder="이름 검색" />
+            <button type="button" class="ctrl-btn" id="archiveDeletedBtn">삭제된 사진 보기</button>
+            <span class="roster-status" id="archiveStatus"></span>
+          </div>
+          <div class="archive-grid" id="archiveGrid"></div>
+        </div>
+
       <!-- PIN 잠금 -->
       <div class="modal-overlay" id="pinOverlay">
         <div class="modal-box pin-box">
@@ -90,6 +102,18 @@
           <div class="pin-dots" id="pinDots">○ ○ ○ ○</div>
           <div class="pin-pad" id="pinPad"></div>
           <div class="pin-msg" id="pinMsg"></div>
+        </div>
+      </div>
+
+      <!-- 등록사진 크게 보기 -->
+      <div class="modal-backdrop" id="photoModal" style="display:none">
+        <div class="modal-box photo-box">
+          <div class="modal-title" id="photoModalTitle">등록사진</div>
+          <img id="photoModalImg" class="photo-modal-img" alt="" />
+          <div class="guide" id="photoModalMeta"></div>
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn save-btn" id="photoModalCloseBtn">닫기</button>
+          </div>
         </div>
       </div>
 
@@ -131,7 +155,9 @@
   <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
   <script src="../../assets/live/qrcode.js"></script>
   <script src="../../assets/live/live-client.js"></script>
-  <script src="app.js"></script>
+  <script src="../../assets/coach-session.js" data-branch="1"></script>
+  <script src="face-crypto.js?v=20261219"></script>
+  <script src="app.js?v=20261219"></script>
 <script src="../../assets/fs-keep.js"></script>
 <script src="../../assets/mobile-lock.js?v=79"></script></body>
 </html>

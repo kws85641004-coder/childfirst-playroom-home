@@ -599,8 +599,12 @@
       "&token=" + encodeURIComponent(v.token);
     $("qrTitle").textContent = `${v.name} 공기계 QR`;
     $("qrLink").textContent = link;
-    $("qrImage").src = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=8&data=" +
-      encodeURIComponent(link);
+    try {
+      if (!window.drawQrToCanvas) throw new Error("qr lib missing");
+      window.drawQrToCanvas($("qrCanvas"), link);
+    } catch (e) {
+      showToast("QR을 그리지 못했어요. 아래 링크를 직접 열어 주세요");
+    }
     $("qrModal").classList.add("open");
   }
   $("closeQrBtn").addEventListener("click", () => $("qrModal").classList.remove("open"));

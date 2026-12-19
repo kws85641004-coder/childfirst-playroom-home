@@ -74,7 +74,7 @@
   if (!Array.isArray(state.students)) state.students = [];
 
   let syncText = "기기 저장 사용 중";
-  let unlocked = false;
+  let unlocked = !!(window.CoachSession && CoachSession.has());
   let minCount = 0;
   let detailCategory = "전체";
   let checkedNames = new Set();

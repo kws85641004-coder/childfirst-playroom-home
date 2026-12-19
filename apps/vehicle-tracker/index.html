@@ -81,7 +81,7 @@
   <div class="modal-backdrop" id="qrModal">
     <div class="modal-box qr-box">
       <div class="modal-title" id="qrTitle">공기계 QR</div>
-      <div class="qr-image-wrap"><img id="qrImage" alt="공기계 연결 QR" /></div>
+      <div class="qr-image-wrap"><canvas id="qrCanvas" width="300" height="300" role="img" aria-label="공기계 연결 QR"></canvas></div>
       <div class="qr-link" id="qrLink"></div>
       <div class="modal-desc">차량 공기계로 QR을 스캔하고 송신 시작을 누르면 위치가 실시간으로 전송됩니다.</div>
       <div class="modal-actions">
@@ -91,6 +91,7 @@
   </div>
 
   <div class="toast" id="toast"></div>
+  <script src="../../assets/live/qrcode.js"></script>
   <script src="app.js?v=83"></script>
 <script src="../../assets/fs-keep.js"></script>
 </body>

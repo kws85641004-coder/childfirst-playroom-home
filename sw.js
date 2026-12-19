@@ -1,4 +1,4 @@
-const CACHE_NAME = "ifirst-playroom-home-v87";
+const CACHE_NAME = "ifirst-playroom-home-v88";
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -98,7 +98,7 @@ const CORE_FILES = [
   "./apps/annual-timeline/app.js",
   "./apps/face-attendance/index.html",
   "./apps/face-attendance/styles.css",
-  "./apps/face-attendance/app.js",
+  "./apps/face-attendance/app.js","./apps/face-attendance/face-crypto.js",
   "./apps/poomsae-tournament/index.html",
   "./apps/poomsae-tournament/styles.css",
   "./apps/poomsae-tournament/app.js",
@@ -117,6 +117,7 @@ const CORE_FILES = [
   "./apps/attendance-check/styles.css",
   "./apps/attendance-check/app.js",
   "./assets/sound.js",
+  "./assets/tts.js",
   "./assets/start-sound.js",
   "./assets/end-sound.js",
   "./assets/bomb-sound.js",
@@ -138,14 +139,24 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// 개인정보 응답은 절대 캐시하지 않는다: API 경로, 토큰·PIN이 든 주소,
+// 출석·얼굴·기록·스펙 앱의 쿼리 주소(입장·키오스크·송신 링크 등)
+function isPrivateRequest(url) {
+  if (url.pathname.includes("/api/")) return true;
+  if (url.searchParams.has("token") || url.searchParams.has("pin")) return true;
+  if (url.search && /(attendance-check|face-attendance|record-room|spec-records)/.test(url.pathname)) return true;
+  return false;
+}
+
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return; // 시트·라이브 API 응답은 캐시하지 않음
+  if (isPrivateRequest(url)) return; // 네트워크로만 처리, 캐시 저장·조회 모두 안 함
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        if (response.ok) {
+        if (response.ok && response.type === "basic" && !isPrivateRequest(url)) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
         }

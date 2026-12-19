@@ -41,6 +41,9 @@
       fxVolume: 1.2,
       wakeLockOn: true,
       preTickOn: true,
+      ttsVoiceName: "",
+      ttsRate: 1,
+      ttsVolume: 1,
       btNoiseOn: true
     };
   }
@@ -123,6 +126,9 @@
         fxVolume: Number.isFinite(Number(parsed.fxVolume)) ? Math.min(2, Math.max(0.5, Number(parsed.fxVolume))) : 1.2,
         wakeLockOn: parsed.wakeLockOn !== false,
         preTickOn: parsed.preTickOn !== false,
+        ttsVoiceName: typeof parsed.ttsVoiceName === "string" ? parsed.ttsVoiceName : "",
+        ttsRate: Number(parsed.ttsRate) >= 0.7 && Number(parsed.ttsRate) <= 1.5 ? Number(parsed.ttsRate) : 1,
+        ttsVolume: Number(parsed.ttsVolume) >= 0 && Number(parsed.ttsVolume) <= 1 ? Number(parsed.ttsVolume) : 1,
         btNoiseOn: parsed.btNoiseOn !== false
       };
     } catch (e) {
@@ -1043,7 +1049,8 @@
   document.getElementById("confirmResetBtn").addEventListener("click", () => {
     const keep = {
       soundOn: state.soundOn, tvPad: state.tvPad, cardFontSize: state.cardFontSize,
-      fxVolume: state.fxVolume, wakeLockOn: state.wakeLockOn, preTickOn: state.preTickOn
+      fxVolume: state.fxVolume, wakeLockOn: state.wakeLockOn, preTickOn: state.preTickOn,
+      ttsVoiceName: state.ttsVoiceName, ttsRate: state.ttsRate, ttsVolume: state.ttsVolume
     };
     state = Object.assign(buildDefaultState(), keep);
     exitSelecting();
@@ -1072,19 +1079,67 @@
     showToast(state.tvPad ? "TV 여백 켬" : "TV 여백 끔");
   });
 
-  // 화면 꺼짐 방지 (Wake Lock)
+  // 화면 꺼짐 방지 (Wake Lock + 무음 2x2 캔버스 비디오 폴백)
+  // Wake Lock API가 없거나 거절된 기기에서는 무음 비디오를 재생해 화면이 꺼지지 않게 한다.
+  // 앱은 홈 안 iframe으로 열리므로 홈의 화면 유지만으로 수업 중 전체가 유지된다.
   let wakeLockSentinel = null;
+  let wakeFallbackVideo = null;
+  let wakeFallbackTimer = null;
+  function startWakeFallback() {
+    if (!state.wakeLockOn || document.visibilityState !== "visible") return;
+    try {
+      if (!wakeFallbackVideo) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 2; canvas.height = 2;
+        const g = canvas.getContext("2d");
+        if (g) { g.fillStyle = "#000"; g.fillRect(0, 0, 2, 2); }
+        if (!canvas.captureStream) return;
+        const video = document.createElement("video");
+        video.muted = true;
+        video.playsInline = true;
+        video.setAttribute("playsinline", "");
+        video.style.cssText = "position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1";
+        video.srcObject = canvas.captureStream(1);
+        document.body.appendChild(video);
+        wakeFallbackVideo = video;
+      }
+      const playPromise = wakeFallbackVideo.play();
+      if (playPromise && playPromise.catch) playPromise.catch(() => {});
+      if (!wakeFallbackTimer) {
+        wakeFallbackTimer = setInterval(() => {
+          if (!state.wakeLockOn) { stopWakeFallback(); return; }
+          if (document.visibilityState === "visible" && wakeFallbackVideo && wakeFallbackVideo.paused) {
+            const pr = wakeFallbackVideo.play();
+            if (pr && pr.catch) pr.catch(() => {});
+          }
+        }, 15000);
+      }
+    } catch (e) {}
+  }
+  function stopWakeFallback() {
+    if (wakeFallbackTimer) { clearInterval(wakeFallbackTimer); wakeFallbackTimer = null; }
+    if (wakeFallbackVideo) {
+      try { wakeFallbackVideo.pause(); } catch (e) {}
+      try { wakeFallbackVideo.remove(); } catch (e) {}
+      wakeFallbackVideo = null;
+    }
+  }
   async function requestWakeLock() {
-    if (!state.wakeLockOn || !("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+    if (!state.wakeLockOn || document.visibilityState !== "visible") return;
+    if (!("wakeLock" in navigator)) { startWakeFallback(); return; }
     if (wakeLockSentinel) return;
     try {
       const sentinel = await navigator.wakeLock.request("screen");
       if (!state.wakeLockOn) { try { await sentinel.release(); } catch (e) {} return; }
       wakeLockSentinel = sentinel;
-      wakeLockSentinel.addEventListener("release", () => { if (wakeLockSentinel === sentinel) wakeLockSentinel = null; });
-    } catch (e) { wakeLockSentinel = null; }
+      wakeLockSentinel.addEventListener("release", () => {
+        if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+        if (state.wakeLockOn && document.visibilityState === "visible") startWakeFallback();
+      });
+    } catch (e) { wakeLockSentinel = null; startWakeFallback(); }
   }
   async function releaseWakeLock() {
+    stopWakeFallback();
     if (wakeLockSentinel) {
       try { await wakeLockSentinel.release(); } catch (e) {}
       wakeLockSentinel = null;
@@ -1126,6 +1181,8 @@
 
   const settingsModal = document.getElementById("settingsModal");
   document.getElementById("settingsBtn").addEventListener("click", () => {
+    populateTtsVoices();
+    syncTtsSettings();
     settingsModal.classList.add("open");
   });
   document.getElementById("closeSettingsBtn").addEventListener("click", () => {
@@ -1183,6 +1240,75 @@
   if (fxMinus) fxMinus.addEventListener("click", () => setFxVolume(state.fxVolume - 0.1));
   if (fxPlus) fxPlus.addEventListener("click", () => setFxVolume(state.fxVolume + 0.1));
   syncFxVolume();
+
+  // 음성 안내 세부 설정 (목소리·속도·볼륨, assets/tts.js가 모든 앱 TTS에 공통 반영)
+  function populateTtsVoices() {
+    var sel = document.getElementById("ttsVoiceSelect");
+    if (!sel || !("speechSynthesis" in window)) return;
+    var voices = window.speechSynthesis.getVoices() || [];
+    var sorted = voices.slice().sort((a, b) => {
+      var ak = /^ko/i.test(a.lang || "") ? 0 : 1;
+      var bk = /^ko/i.test(b.lang || "") ? 0 : 1;
+      return ak - bk || String(a.name).localeCompare(String(b.name));
+    });
+    sel.innerHTML = "";
+    var def = document.createElement("option");
+    def.value = "";
+    def.textContent = "기기 기본 목소리";
+    sel.appendChild(def);
+    sorted.forEach((v) => {
+      var opt = document.createElement("option");
+      opt.value = v.name;
+      opt.textContent = v.name + (v.lang ? " (" + v.lang + ")" : "");
+      sel.appendChild(opt);
+    });
+    sel.value = state.ttsVoiceName || "";
+    if (sel.value !== (state.ttsVoiceName || "")) sel.value = "";
+  }
+  function syncTtsSettings() {
+    var rateEl = document.getElementById("ttsRateValue");
+    var volEl = document.getElementById("ttsVolumeValue");
+    if (rateEl) rateEl.textContent = state.ttsRate.toFixed(1) + "배";
+    if (volEl) volEl.textContent = Math.round(state.ttsVolume * 100) + "%";
+  }
+  var ttsVoiceSelect = document.getElementById("ttsVoiceSelect");
+  if (ttsVoiceSelect) ttsVoiceSelect.addEventListener("change", () => {
+    state.ttsVoiceName = ttsVoiceSelect.value;
+    saveState();
+  });
+  function setTtsRate(next) {
+    state.ttsRate = Math.min(1.5, Math.max(0.7, Math.round(next * 10) / 10));
+    saveState();
+    syncTtsSettings();
+  }
+  function setTtsVolume(next) {
+    state.ttsVolume = Math.min(1, Math.max(0, Math.round(next * 10) / 10));
+    saveState();
+    syncTtsSettings();
+  }
+  var ttsRateMinus = document.getElementById("ttsRateMinusBtn");
+  var ttsRatePlus = document.getElementById("ttsRatePlusBtn");
+  var ttsVolumeMinus = document.getElementById("ttsVolumeMinusBtn");
+  var ttsVolumePlus = document.getElementById("ttsVolumePlusBtn");
+  if (ttsRateMinus) ttsRateMinus.addEventListener("click", () => setTtsRate(state.ttsRate - 0.1));
+  if (ttsRatePlus) ttsRatePlus.addEventListener("click", () => setTtsRate(state.ttsRate + 0.1));
+  if (ttsVolumeMinus) ttsVolumeMinus.addEventListener("click", () => setTtsVolume(state.ttsVolume - 0.1));
+  if (ttsVolumePlus) ttsVolumePlus.addEventListener("click", () => setTtsVolume(state.ttsVolume + 0.1));
+  var ttsPreviewBtn = document.getElementById("ttsPreviewBtn");
+  if (ttsPreviewBtn) ttsPreviewBtn.addEventListener("click", () => {
+    if (!("speechSynthesis" in window)) { showToast("이 기기는 음성 안내를 지원하지 않습니다"); return; }
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance("준비, 시작");
+      u.lang = "ko-KR";
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  });
+  if ("speechSynthesis" in window && window.speechSynthesis.addEventListener) {
+    window.speechSynthesis.addEventListener("voiceschanged", populateTtsVoices);
+  }
+  populateTtsVoices();
+  syncTtsSettings();
 
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();

@@ -2,7 +2,8 @@
   "use strict";
   const HOME_KEY = "ifirst_playroom_home_v1";
   const ROSTER_KEY = "ifirst_face_roster_v1";
-  const TEMPLATE_KEY = "ifirst_face_templates_v1";
+  const TEMPLATE_KEY = "ifirst_face_templates_v1"; // 구버전 평문 (마이그레이션 후 삭제)
+  const TEMPLATE_ENC_KEY = "ifirst_face_templates_enc_v2";
   const RECORD_KEY = "ifirst_face_records_v1";
   const PIN_KEY = "ifirst_face_pin_v1";
   const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwpteq1It2MQ3cZ07YDR1mXUnZP2Vt2MXSxLExriM6ZcwGx7awb85EZ7dy6plqDamB7ow/exec";
@@ -233,11 +234,46 @@
     return stream;
   }
 
-  // ---------- 템플릿 저장 (사범님 기기) ----------
-  let templates = {}; // name -> {vector:[], photo, group, updatedAt}
-  try { templates = JSON.parse(localStorage.getItem(TEMPLATE_KEY) || "{}") || {}; } catch (e) { templates = {}; }
+  // ---------- 템플릿 저장 (사범님 기기, AES-GCM 암호화) ----------
+  let templates = {}; // name -> {vector:[], photo, group, updatedAt, consentAt, deletedAt}
+  let templatesReady = Promise.resolve();
+  let saveChain = Promise.resolve();
+  function activeTemplates() {
+    return Object.keys(templates).filter((name) => !templates[name].deletedAt);
+  }
   function saveTemplates() {
-    try { localStorage.setItem(TEMPLATE_KEY, JSON.stringify(templates)); } catch (e) { showToast("저장 공간이 부족해요. 사진 수를 줄여 주세요."); }
+    // 저장 순서를 지켜 이전 암호문이 최신 내용을 덮지 않게 함
+    saveChain = saveChain.then(async () => {
+      const snapshot = JSON.parse(JSON.stringify(templates));
+      try {
+        const key = await FaceCrypto.deviceKey();
+        const envelope = await FaceCrypto.encryptJSON(key, snapshot);
+        localStorage.setItem(TEMPLATE_ENC_KEY, JSON.stringify(envelope));
+        localStorage.removeItem(TEMPLATE_KEY); // 평문 잔재 제거
+      } catch (e) {
+        // 암호화를 쓸 수 없는 기기에서는 평문으로 남기지 않고 알림만 함 (메모리에는 유지)
+        showToast("암호화 저장을 쓸 수 없어 등록이 이 기기에 저장되지 않았어요.");
+      }
+    });
+    return saveChain;
+  }
+  async function loadTemplates() {
+    try {
+      const encRaw = localStorage.getItem(TEMPLATE_ENC_KEY);
+      if (encRaw) {
+        const key = await FaceCrypto.deviceKey();
+        templates = await FaceCrypto.decryptJSON(key, JSON.parse(encRaw)) || {};
+        return;
+      }
+      const legacy = JSON.parse(localStorage.getItem(TEMPLATE_KEY) || "{}") || {};
+      if (Object.keys(legacy).length) {
+        templates = legacy;
+        await saveTemplates(); // 평문 -> 암호문 마이그레이션 (saveTemplates가 평문 키 삭제)
+      }
+    } catch (e) {
+      console.warn("얼굴 등록 불러오기 실패:", e);
+      templates = {};
+    }
   }
 
   if (isKiosk) initKiosk(); else initHost();
@@ -267,7 +303,13 @@
     async function sendRecognized(name, photo) {
       if (!dev || !joined) { setMsg("연결이 안 됐어요. 사범님께 알려 주세요", "fail"); return false; }
       try {
-        await dev.send({ type: "recognized", name: name, group: groupOf(name), at: Date.now(), photo: photo || "" });
+        const payload = { name: name, group: groupOf(name), at: Date.now(), photo: photo || "" };
+        let event = { type: "recognized", name: payload.name, group: payload.group, at: payload.at, photo: "" };
+        try {
+          // 이름·사진은 방 키로 암호화해 서버에 평문으로 남기지 않음
+          event = { type: "recognized", enc: await FaceCrypto.encryptJSON(await FaceCrypto.roomKey(roomParam), payload) };
+        } catch (e) { event.photo = payload.photo; }
+        await dev.send(event);
         return true;
       } catch (e) {
         setMsg("전송에 실패했어요. 다시 해주세요", "fail");
@@ -320,7 +362,7 @@
     function renderNameGrid() {
       const grid = $("kioskNameGrid");
       grid.innerHTML = "";
-      const names = kioskRoster.length ? kioskRoster : Object.keys(templates).map((n) => ({ name: n, group: "" }));
+      const names = kioskRoster;
       if (!names.length) {
         grid.innerHTML = '<div class="empty-msg">명단을 불러오지 못했어요.<br>사범님께 알려 주세요.</div>';
         return;
@@ -343,10 +385,16 @@
     // 서버 연결 (슬롯 1 = 입구 태블릿)
     if (roomParam && window.LiveSync) {
       dev = LiveSync.createDevice("face", roomParam, {
-        onHostState(state) {
+        async onHostState(state) {
           if (!state) return;
-          if (Array.isArray(state.templates)) {
-            kioskTemplates = state.templates.map((t) => ({ name: t.name, group: t.group || "", vector: normalizeVector(t.vector || []) }));
+          let list = Array.isArray(state.templates) ? state.templates : null;
+          if (state.templatesEnc) {
+            try {
+              list = await FaceCrypto.decryptJSON(await FaceCrypto.roomKey(roomParam), state.templatesEnc);
+            } catch (e) { list = null; }
+          }
+          if (Array.isArray(list)) {
+            kioskTemplates = list.map((t) => ({ name: t.name, group: t.group || "", vector: normalizeVector(t.vector || []) }));
           }
           if (Array.isArray(state.roster) && state.roster.length) kioskRoster = state.roster;
           status.textContent = "🟢 사범님 태블릿과 연결됨 · 등록 얼굴 " + kioskTemplates.length + "명";
@@ -470,7 +518,7 @@
         pad.appendChild(btn);
       });
     })();
-    if (sessionStorage.getItem("ifirst_face_unlocked") === "1") pinOverlay.style.display = "none";
+    if (sessionStorage.getItem("ifirst_face_unlocked") === "1" || (window.CoachSession && CoachSession.has())) pinOverlay.style.display = "none";
     renderPin();
     $("pinChangeBtn").addEventListener("click", () => {
       pinMode = "change-new"; pinInput = "";
@@ -481,19 +529,35 @@
     // ---------- 호스트 연결 ----------
     const connBadge = $("connBadge");
     let host = null;
-    function broadcastState() {
+    let kioskConnected = false;
+    async function broadcastState() {
       if (!host) return;
-      host.setState({
-        templates: Object.keys(templates).map((name) => ({
-          name: name, group: templates[name].group || groupOf(name),
-          vector: Array.from(templates[name].vector || [])
-        })),
-        roster: roster
-      });
+      if (!kioskConnected) {
+        // 입구 태블릿이 없을 때는 방 상태에 특징값·명단을 남기지 않음
+        host.setState({ templates: [], roster: [] });
+        return;
+      }
+      const list = activeTemplates().map((name) => ({
+        name: name, group: templates[name].group || groupOf(name),
+        // 사진은 전송하지 않고, 특징값은 소수 4자리로 줄여 암호화 전송
+        vector: Array.from(templates[name].vector || [], (v) => Math.round(v * 10000) / 10000)
+      }));
+      try {
+        const enc = await FaceCrypto.encryptJSON(await FaceCrypto.roomKey(host.room()), list);
+        host.setState({ templatesEnc: enc, roster: roster });
+      } catch (e) {
+        host.setState({ templates: list, roster: roster });
+      }
     }
     if (window.LiveSync) {
       host = LiveSync.createHost("face", {
-        onEvent(slot, event) {
+        async onEvent(slot, event) {
+          if (event && event.type === "recognized" && event.enc) {
+            try {
+              const payload = await FaceCrypto.decryptJSON(await FaceCrypto.roomKey(host.room()), event.enc);
+              event = Object.assign({ type: "recognized" }, payload);
+            } catch (e) { return; }
+          }
           if (event && event.type === "recognized" && event.name) {
             queue.push({
               id: Date.now() + "-" + Math.random().toString(36).slice(2, 7),
@@ -505,7 +569,11 @@
             showToast(event.name + " 학생이 대기열에 올라왔어요.");
           }
         },
-        onSlots() {},
+        onSlots(slots) {
+          const was = kioskConnected;
+          kioskConnected = Array.isArray(slots) && slots.some((sl) => sl.slot === 1 && sl.connected);
+          if (kioskConnected !== was) broadcastState();
+        },
         onStatus(online) {
           connBadge.textContent = online ? "🟢 서버 연결됨" : "🟡 서버 연결 중…";
           connBadge.className = "conn-badge " + (online ? "online" : "offline");
@@ -535,11 +603,15 @@
     function setTab(which) {
       $("tabQueueBtn").classList.toggle("selected", which === "queue");
       $("tabEnrollBtn").classList.toggle("selected", which === "enroll");
+      $("tabArchiveBtn").classList.toggle("selected", which === "archive");
       $("queuePanel").style.display = which === "queue" ? "flex" : "none";
       $("enrollPanel").style.display = which === "enroll" ? "flex" : "none";
+      $("archivePanel").style.display = which === "archive" ? "flex" : "none";
+      if (which === "archive") renderArchive();
     }
     $("tabQueueBtn").addEventListener("click", () => setTab("queue"));
     $("tabEnrollBtn").addEventListener("click", () => setTab("enroll"));
+    $("tabArchiveBtn").addEventListener("click", () => setTab("archive"));
 
     // ---------- 탭 ① 대기 승인 ----------
     (function buildSlots() {
@@ -567,7 +639,7 @@
       queue.forEach((item) => {
         const card = document.createElement("div");
         card.className = "queue-card";
-        const regPhoto = templates[item.name] && templates[item.name].photo;
+        const regPhoto = templates[item.name] && !templates[item.name].deletedAt && templates[item.name].photo;
         const photoHtml = item.photo || regPhoto
           ? '<img class="queue-photo" src="' + esc(item.photo || regPhoto) + '" alt="" />'
           : '<div class="queue-photo">🧒</div>';
@@ -652,7 +724,8 @@
         if (!names.some((s) => s.name === name)) names.push({ name: name, group: templates[name].group || "" });
       });
       const shown = names.filter((s) =>
-        (!query || s.name.indexOf(query) >= 0) && (!unregOnly || !templates[s.name]));
+        (!query || s.name.indexOf(query) >= 0) &&
+        (!unregOnly || !templates[s.name] || templates[s.name].deletedAt));
       if (!shown.length) {
         list.innerHTML = '<div class="empty-msg" style="font-size:20px">표시할 학생이 없어요.<br>명단 새로고침을 눌러 보세요.</div>';
         return;
@@ -662,15 +735,18 @@
         const row = document.createElement("button");
         row.type = "button";
         row.className = "student-row" + (s.name === selectedStudent ? " selected" : "");
-        row.innerHTML = (t && t.photo
+        row.innerHTML = (t && t.photo && !t.deletedAt
           ? '<img class="student-photo" src="' + esc(t.photo) + '" alt="" />'
           : '<div class="student-photo">🧒</div>') +
           '<div class="student-info"><div class="student-name">' + esc(s.name) + '</div>' +
           '<div class="student-meta">' + esc(s.group || "") + "</div></div>" +
-          (t ? '<span class="reg-badge">등록됨</span>' : '<span class="reg-badge none">미등록</span>');
+          (t && t.deletedAt ? '<span class="reg-badge deleted">삭제됨 · 보관함 복원</span>'
+            : t ? '<span class="reg-badge">등록됨</span>' : '<span class="reg-badge none">미등록</span>');
         row.addEventListener("click", () => {
           selectedStudent = s.name;
-          $("enrollTarget").textContent = s.name + (s.group ? " · " + s.group : "") + (t ? " (재촬영 가능)" : "");
+          $("consentCheck").checked = false;
+          $("enrollTarget").textContent = s.name + (s.group ? " · " + s.group : "") +
+            (t && t.deletedAt ? " (삭제됨 · 보관함에서 복원 가능)" : t ? " (재촬영 가능)" : "");
           renderStudents();
         });
         list.appendChild(row);
@@ -680,7 +756,7 @@
       $("rosterStatus").textContent = "명단 불러오는 중…";
       const ok = await loadRoster();
       $("rosterStatus").textContent = ok
-        ? "출석부 명단 " + roster.length + "명 연동됨 · 등록 " + Object.keys(templates).length + "명"
+        ? "출석부 명단 " + roster.length + "명 연동됨 · 등록 " + activeTemplates().length + "명"
         : "명단 연동 실패 · 저장된 명단 " + roster.length + "명 사용 중 (직접 입력도 가능)";
       renderStudents();
       broadcastState();
@@ -733,10 +809,19 @@
       if (!ok) setEnrollStatus("모델 로딩에 실패했어요. 네트워크 확인 후 다시 시도해 주세요. (수동 이름 선택 출석은 키오스크에서 가능)");
       return ok;
     }
-    function registerTemplate(name, vector, photo) {
+    function requireConsent() {
+      if ($("consentCheck").checked) return true;
+      showToast("학생·보호자 동의 확인 체크가 필요해요.");
+      setEnrollStatus("등록하려면 동의 확인 체크를 먼저 해 주세요.");
+      return false;
+    }
+    async function registerTemplate(name, vector, photo) {
+      await templatesReady;
+      if (!requireConsent()) return;
+      const now = Date.now();
       templates[name] = {
         vector: Array.from(vector), photo: photo || (templates[name] && templates[name].photo) || "",
-        group: groupOf(name), updatedAt: Date.now()
+        group: groupOf(name), updatedAt: now, consentAt: now, deletedAt: 0
       };
       saveTemplates();
       renderStudents();
@@ -748,6 +833,7 @@
     $("captureBtn").addEventListener("click", async () => {
       if (capturing) return;
       if (!selectedStudent) { showToast("먼저 학생을 선택해 주세요."); return; }
+      if (!requireConsent()) return;
       const video = $("enrollVideo");
       if (!enrollStream || video.readyState < 2) { showToast("먼저 카메라를 켜 주세요."); return; }
       if (!(await ensureModelsOrGuide())) return;
@@ -776,6 +862,7 @@
       ev.target.value = "";
       if (!file) return;
       if (!selectedStudent) { showToast("먼저 학생을 선택해 주세요."); return; }
+      if (!requireConsent()) return;
       if (!(await ensureModelsOrGuide())) return;
       try {
         setEnrollStatus("사진에서 얼굴을 찾는 중…");
@@ -798,19 +885,118 @@
         setEnrollStatus("사진 등록에 실패했어요. 다른 사진으로 시도해 주세요.");
       }
     });
-    $("deleteTemplateBtn").addEventListener("click", () => {
-      if (!selectedStudent || !templates[selectedStudent]) { showToast("삭제할 등록이 없어요."); return; }
-      if (!confirm(selectedStudent + " 얼굴 등록을 삭제할까요?")) return;
-      delete templates[selectedStudent];
+    $("deleteTemplateBtn").addEventListener("click", async () => {
+      await templatesReady;
+      if (!selectedStudent || !templates[selectedStudent] || templates[selectedStudent].deletedAt) {
+        showToast("삭제할 등록이 없어요."); return;
+      }
+      if (!confirm(selectedStudent + " 얼굴 등록을 삭제할까요? 보관함에서 복원할 수 있어요.")) return;
+      templates[selectedStudent].deletedAt = Date.now();
       saveTemplates();
       renderStudents();
       broadcastState();
-      setEnrollStatus(selectedStudent + " 등록을 삭제했어요.");
+      setEnrollStatus(selectedStudent + " 등록을 삭제했어요. 보관함에서 복원할 수 있어요.");
     });
+
+    // ---------- 탭 ③ 등록사진 보관함 ----------
+    let archiveDeletedOnly = false;
+    function dateStr(ts) {
+      if (!ts) return "-";
+      const d = new Date(ts);
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+    function renderArchive() {
+      const grid = $("archiveGrid");
+      const query = $("archiveSearchInput").value.trim();
+      const names = Object.keys(templates)
+        .filter((name) => Boolean(templates[name].deletedAt) === archiveDeletedOnly)
+        .filter((name) => !query || name.indexOf(query) >= 0)
+        .sort((a, b) => a.localeCompare(b, "ko"));
+      $("archiveStatus").textContent = (archiveDeletedOnly ? "삭제된 사진 " : "등록사진 ") + names.length + "명";
+      grid.innerHTML = "";
+      if (!names.length) {
+        grid.innerHTML = '<div class="empty-msg">' + (archiveDeletedOnly
+          ? "삭제된 등록사진이 없어요." : "등록된 사진이 없어요.<br>② 얼굴 등록에서 먼저 등록해 주세요.") + "</div>";
+        return;
+      }
+      names.forEach((name) => {
+        const t = templates[name];
+        const card = document.createElement("div");
+        card.className = "archive-card" + (t.deletedAt ? " deleted" : "");
+        card.innerHTML = (t.photo
+          ? '<img class="archive-photo" src="' + esc(t.photo) + '" alt="" />'
+          : '<div class="archive-photo">🧒</div>') +
+          '<div class="archive-name">' + esc(name) + "</div>" +
+          '<div class="archive-meta">' + esc(t.group || groupOf(name) || "") +
+          "<br>등록 " + dateStr(t.updatedAt) + " · 동의 " + dateStr(t.consentAt) +
+          (t.deletedAt ? "<br>삭제 " + dateStr(t.deletedAt) : "") + "</div>" +
+          '<div class="archive-actions">' +
+          '<button type="button" class="ctrl-btn view-btn">크게 보기</button>' +
+          (t.deletedAt
+            ? '<button type="button" class="ctrl-btn restore-btn">복원</button>' +
+              '<button type="button" class="ctrl-btn danger-btn purge-btn">완전 삭제</button>'
+            : '<button type="button" class="ctrl-btn retake-btn">재촬영</button>' +
+              '<button type="button" class="ctrl-btn danger-btn del-btn">삭제</button>') +
+          "</div>";
+        card.querySelector(".view-btn").addEventListener("click", () => {
+          $("photoModalTitle").textContent = name + " 등록사진";
+          $("photoModalImg").src = t.photo || "";
+          $("photoModalMeta").textContent = "등록 " + dateStr(t.updatedAt) + " · 동의 확인 " + dateStr(t.consentAt) +
+            (t.deletedAt ? " · 삭제 " + dateStr(t.deletedAt) : "");
+          $("photoModal").style.display = "flex";
+        });
+        const retake = card.querySelector(".retake-btn");
+        if (retake) retake.addEventListener("click", () => {
+          selectedStudent = name;
+          $("consentCheck").checked = false;
+          $("enrollTarget").textContent = name + (t.group ? " · " + t.group : "") + " (재촬영)";
+          setTab("enroll");
+          renderStudents();
+          setEnrollStatus("재촬영하려면 동의 확인 체크 후 카메라를 켜 주세요.");
+        });
+        const del = card.querySelector(".del-btn");
+        if (del) del.addEventListener("click", async () => {
+          await templatesReady;
+          if (!confirm(name + " 등록사진을 삭제할까요? 이 화면에서 복원할 수 있어요.")) return;
+          templates[name].deletedAt = Date.now();
+          saveTemplates(); renderArchive(); renderStudents(); broadcastState();
+          showToast(name + " 등록을 삭제했어요.");
+        });
+        const restore = card.querySelector(".restore-btn");
+        if (restore) restore.addEventListener("click", async () => {
+          await templatesReady;
+          templates[name].deletedAt = 0;
+          saveTemplates(); renderArchive(); renderStudents(); broadcastState();
+          showToast(name + " 등록을 복원했어요.");
+        });
+        const purge = card.querySelector(".purge-btn");
+        if (purge) purge.addEventListener("click", async () => {
+          await templatesReady;
+          if (!confirm(name + " 얼굴 특징값과 사진을 완전히 지울까요? 되돌릴 수 없어요.")) return;
+          delete templates[name];
+          saveTemplates(); renderArchive(); renderStudents(); broadcastState();
+          showToast(name + " 등록을 완전히 삭제했어요.");
+        });
+        grid.appendChild(card);
+      });
+    }
+    $("archiveSearchInput").addEventListener("input", renderArchive);
+    $("archiveDeletedBtn").addEventListener("click", () => {
+      archiveDeletedOnly = !archiveDeletedOnly;
+      $("archiveDeletedBtn").textContent = archiveDeletedOnly ? "등록사진 보기" : "삭제된 사진 보기";
+      $("archiveDeletedBtn").classList.toggle("selected", archiveDeletedOnly);
+      renderArchive();
+    });
+    $("photoModalCloseBtn").addEventListener("click", () => { $("photoModal").style.display = "none"; });
 
     renderQueue();
     renderRecords();
     renderStudents();
+    templatesReady = loadTemplates().then(() => {
+      renderStudents();
+      renderArchive();
+      broadcastState();
+    });
     refreshRosterUI();
   }
 })();

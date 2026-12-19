@@ -63,7 +63,8 @@
   let students = []; // {name, group}
   let records = [];  // {date, group, name, category, event, duration, value, unit, rowNumber?, localId?}
   let syncStatus = "연동 상태 확인 중…";
-  let unlocked = false;
+  let selectedYear = new Date().getFullYear();
+  let unlocked = !!(window.CoachSession && CoachSession.has());
   let editing = null; // 수정 중인 record 참조
 
   // 필터
@@ -132,7 +133,8 @@
         }
         save();
         setSyncStatus("🟢 구글 시트 연동됨 · 명단 " + students.length + "명 · 기록 " + records.length + "건 · " + new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }));
-        renderAll();
+        (function(){var sel=document.createElement('select');sel.className='field-input';var cy=new Date().getFullYear();for(var y=cy;y>=cy-3;y--){var o=document.createElement('option');o.value=y;o.textContent=y+'년'+(y<cy?' (읽기 전용)':'');sel.appendChild(o)}sel.value=selectedYear;sel.onchange=function(){selectedYear=Number(sel.value);renderAll()};var bar=document.querySelector('.filter-bar');if(bar)bar.appendChild(sel)})();
+  renderAll();
       })
       .catch(() => {
         setSyncStatus("🟡 시트 연결 실패 — 저장된 로컬 자료로 표시 중 (명단 " + students.length + "명 · 기록 " + records.length + "건)");
@@ -157,6 +159,7 @@
     const ev = currentEvent();
     const now = new Date();
     return records.filter((r) => {
+      const yd = parseDate(r.date); if (!yd || yd.getFullYear() !== selectedYear) return false;
       if (r.event !== ev.name) return false;
       if (ev.durations && fDuration != null && Number(r.duration) !== fDuration) return false;
       if (fGroup !== "all" && r.group !== fGroup) return false;
@@ -419,7 +422,7 @@
     $("inValue").value = "";
   }
 
-  function saveRecord() {
+  function saveRecord() { if (selectedYear < new Date().getFullYear()) { showToast('이전 연도는 읽기 전용입니다.'); return; }
     const ev = formEvent();
     const name = $("inName").value === "__custom__" ? $("inNameCustom").value.trim() : $("inName").value;
     const value = Number($("inValue").value);
@@ -453,7 +456,7 @@
     }
     renderAll();
   }
-  function deleteRecord(r) {
+  function deleteRecord(r) { if (selectedYear < new Date().getFullYear()) { showToast('이전 연도는 읽기 전용입니다.'); return; }
     if (!confirm(r.name + " · " + r.event + " " + fmtNum(r.value) + (r.unit || "") + " 기록을 삭제할까요?")) return;
     records = records.filter((x) => x !== r);
     save();

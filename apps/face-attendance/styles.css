@@ -106,3 +106,22 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .kiosk-name-grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:13px;align-content:start}
 .kiosk-name-btn{height:96px;border-radius:16px;border:2px solid var(--border-strong);background:#141923;color:#fff;font-size:29px;font-weight:900;cursor:pointer;font-family:inherit;word-break:keep-all}
 .kiosk-manual-close{height:72px;border:none;border-radius:16px;background:#1a212f;color:#fff;font-size:25px;font-weight:900;cursor:pointer;font-family:inherit}
+
+/* 동의·보관함 */
+.consent-row{display:flex;align-items:center;gap:12px;background:#0e1118;border:2px solid var(--border-strong);border-radius:13px;padding:13px 16px;font-size:18px;font-weight:800;cursor:pointer;word-break:keep-all}
+.consent-row input{width:28px;height:28px;flex:0 0 auto;accent-color:#2563eb}
+.consent-row b{color:var(--accent-gold)}
+.archive-tools{display:flex;align-items:center;gap:10px}
+.archive-tools .ctrl-btn{height:52px}
+.archive-tools .ctrl-btn.selected{background:#2563eb;border-color:#3b82f6;color:#fff}
+.archive-grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:13px;align-content:start;min-height:0;padding-right:2px}
+.archive-card{background:var(--bg-card);border:2px solid var(--border-subtle);border-radius:16px;padding:13px;display:flex;flex-direction:column;gap:9px}
+.archive-card.deleted{opacity:.75;border-color:#7f1d3a}
+.archive-photo{width:100%;height:190px;border-radius:12px;object-fit:cover;background:#1a212f;display:flex;align-items:center;justify-content:center;font-size:52px}
+.archive-name{font-size:23px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.archive-meta{font-size:14px;font-weight:700;color:var(--text-sub);line-height:1.5;word-break:keep-all}
+.archive-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.archive-actions .ctrl-btn{height:46px;padding:0 8px;font-size:16px}
+.reg-badge.deleted{background:#2a1220;color:#ff8fab}
+.photo-box{width:520px}
+.photo-modal-img{width:380px;height:380px;border-radius:18px;object-fit:cover;background:#1a212f}
