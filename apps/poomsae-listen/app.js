@@ -198,7 +198,7 @@
 
   function buildQueue() {
     const cards = ((assets.sets["taegeuk-" + answerChapter] || {}).cards || [])
-      .filter((c) => !/차렷|준비|바로|쉬어/.test(c.label));
+      .filter((c) => !/^(차렷|준비|바로|쉬어)$/.test(c.label.trim()));
     const count = readCount === 0 ? cards.length : Math.min(readCount, cards.length);
     const startIdx = Math.floor(Math.random() * Math.max(1, cards.length - count + 1));
     return cards.slice(startIdx, startIdx + count).map((c) => c.stance && !c.label.includes(c.stance.replace(/\s/g, "")) && !c.label.replace(/\s/g, "").includes(c.stance.replace(/\s/g, "")) ? c.stance + ", " + c.label : c.label);
