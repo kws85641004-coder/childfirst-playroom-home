@@ -130,8 +130,8 @@
     if (fixedMode) mode = fixedMode;
     $("modeDrawBtn").classList.toggle("selected", mode === "draw");
     $("modeTeamBtn").classList.toggle("selected", mode === "team");
-    $("modeDrawBtn").style.display = fixedMode === "team" ? "none" : "";
-    $("modeTeamBtn").style.display = fixedMode === "draw" ? "none" : "";
+    $("modeDrawBtn").style.display = fixedMode ? "none" : "";
+    $("modeTeamBtn").style.display = fixedMode ? "none" : "";
     if (fixedMode) {
       const label = fixedMode === "draw" ? "제비뽑기" : "팀 나누기";
       const brand = document.querySelector(".brand-title");
@@ -391,8 +391,8 @@
   $("pinInput").addEventListener("keydown", (e) => { if (e.key === "Enter") authWithPin(); });
 
   $("homeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
-  $("modeDrawBtn").addEventListener("click", () => { if (fixedMode === "team") return; mode = "draw"; syncSetup(); });
-  $("modeTeamBtn").addEventListener("click", () => { if (fixedMode === "draw") return; mode = "team"; syncSetup(); });
+  $("modeDrawBtn").addEventListener("click", () => { if (fixedMode) return; mode = "draw"; syncSetup(); });
+  $("modeTeamBtn").addEventListener("click", () => { if (fixedMode) return; mode = "team"; syncSetup(); });
   rosterInput.addEventListener("input", save);
   $("fillNumbersBtn").addEventListener("click", () => {
     const n = Math.min(200, Math.max(1, Number($("fillCountInput").value) || 0));
