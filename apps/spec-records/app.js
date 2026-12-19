@@ -97,6 +97,9 @@
   let unlocked = !!specToken;
   let minCount = 0;
   let detailCategory = "전체";
+  let detailSort = "stars";
+  let detailOnlyWithRecords = false;
+  let detailSelectedName = "";
   let checkedNames = new Set();
   let groupPick = "전체";
   let editingId = null;
@@ -181,6 +184,7 @@
     renderSync();
     renderStudentList();
     renderGroupSelect();
+    if ($("detailView").style.display !== "none") renderDetail(true);
   }
 
   // ---------- 화면 전환 ----------
@@ -201,7 +205,7 @@
     const recs = records();
     const people = new Set(recs.map((r) => cleanName(r.name))).size;
     $("entryRankSub").textContent = state.current + " · 스티커 " + recs.length + "개 · " + people + "명";
-    $("entryDetailSub").textContent = state.current + " · 학생별 스티커 카드";
+    $("entryDetailSub").textContent = state.current + " · 학생별 스펙 프로필";
     renderSync();
   }
 
@@ -282,33 +286,134 @@
       detailCategory = b.dataset.cat; renderDetail();
     }));
   }
-  function renderDetail() {
+  function detailGroupOrder(group) {
+    const m = String(group || "").match(/\d+/);
+    return m ? Number(m[0]) : 999;
+  }
+  function renderDetailControls() {
+    $("detailSort").querySelectorAll("[data-sort]").forEach((b) => {
+      const selected = b.dataset.sort === detailSort;
+      b.classList.toggle("selected", selected);
+      b.setAttribute("aria-pressed", selected ? "true" : "false");
+    });
+    const only = $("detailOnlyToggle");
+    only.classList.toggle("selected", detailOnlyWithRecords);
+    only.setAttribute("aria-pressed", detailOnlyWithRecords ? "true" : "false");
+  }
+  function renderDetail(preserveSelection) {
     renderCategoryFilter();
+    renderDetailControls();
     const q = $("detailSearch").value.trim().toLowerCase();
     const byStudent = new Map();
+    const ensureStudent = (rawName, group) => {
+      const key = cleanName(rawName);
+      if (!key) return null;
+      if (!byStudent.has(key)) byStudent.set(key, { name: key, group: group || "", allItems: [], timelineItems: [] });
+      const student = byStudent.get(key);
+      if (!student.group && group) student.group = group;
+      return student;
+    };
+    state.students.forEach((st) => ensureStudent(st.name, st.group));
     records().forEach((r) => {
-      if (detailCategory !== "전체" && r.category !== detailCategory) return;
-      const key = cleanName(r.name);
-      if (!key) return;
-      if (!byStudent.has(key)) byStudent.set(key, { name: key, group: r.group || groupOf(r.name), items: [] });
-      byStudent.get(key).items.push(r);
+      const student = ensureStudent(r.name, r.group || groupOf(r.name));
+      if (student) student.allItems.push(r);
     });
-    let cards = [...byStudent.values()];
-    if (q) {
-      cards = cards.filter((c) => c.name.toLowerCase().includes(q) ||
-        c.items.some((r) => (r.event || "").toLowerCase().includes(q) || (r.date || "").includes(q) || (r.category || "").includes(q)));
+
+    let students = [...byStudent.values()].map((student) => {
+      const categoryItems = detailCategory === "전체"
+        ? student.allItems
+        : student.allItems.filter((r) => r.category === detailCategory);
+      const nameMatch = !q || student.name.toLowerCase().includes(q) || String(student.group || "").toLowerCase().includes(q);
+      const recordMatches = q ? categoryItems.filter((r) =>
+        [r.event, r.date, r.category, r.result].some((v) => String(v || "").toLowerCase().includes(q))) : [];
+      student.timelineItems = [...(nameMatch ? categoryItems : recordMatches)]
+        .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+      student.matches = categoryItems.length > 0 || detailCategory === "전체";
+      if (q) student.matches = student.matches && (nameMatch || recordMatches.length > 0);
+      if (detailOnlyWithRecords) student.matches = student.matches && student.allItems.length > 0;
+      return student;
+    }).filter((student) => student.matches);
+
+    if (detailSort === "name") {
+      students.sort((a, b) => a.name.localeCompare(b.name, "ko"));
+    } else if (detailSort === "group") {
+      students.sort((a, b) =>
+        detailGroupOrder(a.group) - detailGroupOrder(b.group) ||
+        String(a.group || "").localeCompare(String(b.group || ""), "ko") ||
+        b.allItems.length - a.allItems.length ||
+        a.name.localeCompare(b.name, "ko"));
+    } else {
+      students.sort((a, b) => b.allItems.length - a.allItems.length || a.name.localeCompare(b.name, "ko"));
     }
-    cards.sort((a, b) => b.items.length - a.items.length || a.name.localeCompare(b.name, "ko"));
-    $("cardGrid").innerHTML = cards.length ? cards.map((c) => {
-      const items = [...c.items].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-      return '<div class="student-card"><div class="card-name">' + esc(c.name) + "</div>" +
-        '<div class="card-meta">⭐ ' + c.items.length + "개" + (c.group ? " · " + esc(c.group) : "") + "</div>" +
-        '<div class="card-items">' + items.map((r) =>
-          '<div class="sticker-item"><span class="st-date">' + esc(r.date) + " · " + esc(r.category) + "</span><br/>" + esc(r.event) + "</div>"
-        ).join("") + "</div></div>";
-    }).join("") : '<div class="empty-msg">조건에 맞는 스티커 기록이 없습니다.</div>';
+
+    if (!preserveSelection || !students.some((student) => student.name === detailSelectedName)) {
+      detailSelectedName = students.length ? students[0].name : "";
+    }
+    const selected = students.find((student) => student.name === detailSelectedName) || null;
+
+    const listEl = $("detailStudentList");
+    const prevListScroll = preserveSelection ? listEl.scrollTop : 0;
+    let lastGroup = null;
+    listEl.innerHTML = students.length ? students.map((student) => {
+      let groupHead = "";
+      if (detailSort === "group" && student.group !== lastGroup) {
+        lastGroup = student.group;
+        groupHead = '<div class="detail-group-head">' + esc(student.group || "부 정보 없음") + "</div>";
+      }
+      return groupHead +
+        '<button type="button" class="detail-student-row' + (selected && student.name === selected.name ? " selected" : "") + '" data-detail-name="' + esc(student.name) + '">' +
+        '<span class="detail-row-name">' + esc(student.name) + "</span>" +
+        '<span class="detail-row-group">' + esc(student.group || "") + "</span>" +
+        '<span class="detail-row-stars">★ ' + student.allItems.length + "개</span></button>";
+    }).join("") : '<div class="detail-empty">조건에 맞는 학생이 없습니다.</div>';
+    listEl.scrollTop = prevListScroll;
+    listEl.querySelectorAll("[data-detail-name]").forEach((b) => b.addEventListener("click", () => {
+      detailSelectedName = b.dataset.detailName;
+      tone(660, 60);
+      renderDetail(true);
+    }));
+
+    if (!selected) {
+      $("detailProfile").innerHTML = '<div class="detail-no-record">조건에 맞는 학생이 없습니다.</div>';
+      return;
+    }
+    const categoryCounts = Object.fromEntries(CATEGORIES.map((c) => [c, 0]));
+    selected.allItems.forEach((r) => {
+      categoryCounts[CATEGORIES.includes(r.category) ? r.category : "기타"]++;
+    });
+    const summary = CATEGORIES.map((c) =>
+      '<span class="detail-summary-badge' + (categoryCounts[c] ? "" : " zero") + '">' + esc(c) + " " + categoryCounts[c] + "</span>").join("");
+    const timeline = selected.timelineItems.length ? selected.timelineItems.map((r) => {
+      const category = CATEGORIES.includes(r.category) ? r.category : "기타";
+      const result = String(r.result || "").trim();
+      return '<article class="detail-record">' +
+        '<div class="detail-record-date">' + esc(String(r.date || "").slice(0, 10)) + "</div>" +
+        '<div class="detail-record-cat cat-' + esc(category) + '">' + esc(category) + "</div>" +
+        '<div class="detail-record-main"><div class="detail-record-title">' + esc(r.event || "기록") + "</div>" +
+        (result ? '<div class="detail-record-result">' + esc(result) + "</div>" : "") +
+        "</div></article>";
+    }).join("") : '<div class="detail-no-record">' +
+      (selected.allItems.length ? "조건에 맞는 스펙 기록이 없습니다" : "아직 등록된 스펙 기록이 없습니다") + "</div>";
+
+    $("detailProfile").innerHTML =
+      '<div class="detail-profile-head"><div class="detail-profile-main">' +
+      '<div class="detail-profile-name" style="font-size:' + (selected.name.length <= 4 ? 52 : selected.name.length <= 6 ? 44 : selected.name.length <= 8 ? 36 : 30) + 'px">' + esc(selected.name) + "</div>" +
+      (selected.group ? '<div class="detail-profile-group">' + esc(selected.group) + "</div>" : "") +
+      '<div class="detail-profile-total">★ ' + selected.allItems.length + "개</div></div>" +
+      '<div class="detail-category-summary">' + summary + "</div></div>" +
+      '<div class="detail-timeline">' + timeline + "</div>";
   }
-  $("detailSearch").addEventListener("input", renderDetail);
+  $("detailSearch").addEventListener("input", () => renderDetail());
+  $("detailSort").querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => {
+    detailSort = b.dataset.sort;
+    tone(660, 60);
+    renderDetail();
+  }));
+  $("detailOnlyToggle").addEventListener("click", () => {
+    detailOnlyWithRecords = !detailOnlyWithRecords;
+    tone(660, 60);
+    renderDetail();
+  });
 
   // ---------- PIN ----------
   let pinMode = "unlock"; // unlock | change-new | change-confirm

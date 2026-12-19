@@ -40,15 +40,42 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .rank-row.rank-1{border-color:#ffd166;background:linear-gradient(90deg,rgba(255,209,102,.22),#0e1118)}
 .rank-row.rank-2{border-color:#c0c8d4;background:linear-gradient(90deg,rgba(192,200,212,.18),#0e1118)}
 .rank-row.rank-3{border-color:#e0955a;background:linear-gradient(90deg,rgba(224,149,90,.18),#0e1118)}
-.card-grid{flex:1;overflow-y:auto;min-height:0;display:grid;grid-template-columns:repeat(4,1fr);gap:14px;align-content:start;scrollbar-width:none;padding-right:2px}
-.card-grid::-webkit-scrollbar{display:none}
-.student-card{aspect-ratio:1/1;background:var(--bg-card);border:2px solid var(--border-subtle);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
-.student-card .card-name{font-size:30px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.student-card .card-meta{font-size:17px;font-weight:800;color:var(--accent-gold)}
-.student-card .card-items{flex:1;overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:6px;scrollbar-width:none}
-.student-card .card-items::-webkit-scrollbar{display:none}
-.sticker-item{background:#0e1118;border:1px solid var(--border-subtle);border-radius:10px;padding:7px 10px;font-size:16px;font-weight:700;line-height:1.35}
-.sticker-item .st-date{color:var(--text-sub);font-size:14px;font-weight:800}
+.detail-layout{flex:1;min-height:0;display:grid;grid-template-columns:37% 1fr;gap:14px}
+.detail-left,.detail-right{min-height:0;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:18px;overflow:hidden}
+.detail-left{display:flex;flex-direction:column;padding:14px}
+.detail-controls{flex:0 0 auto;display:flex;flex-direction:column;gap:9px;padding-bottom:12px;border-bottom:1px solid var(--border-subtle)}
+.detail-sort{display:grid;grid-template-columns:1.25fr 1fr .75fr;gap:8px}
+.detail-chip{height:44px;padding:0 10px;border-radius:999px;border:2px solid var(--border-strong);background:#0e1118;color:var(--text-sub);font-size:17px;font-weight:900;cursor:pointer;white-space:nowrap;font-family:inherit}
+.detail-chip.selected{background:#2563eb;border-color:#3b82f6;color:#fff}
+.detail-only-toggle{align-self:flex-start;padding:0 18px}
+.detail-only-toggle.selected{background:rgba(255,209,102,.18);border-color:var(--accent-gold);color:var(--accent-gold)}
+.detail-student-list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-top:12px;padding-bottom:8px;scrollbar-width:none}
+.detail-student-list::-webkit-scrollbar,.detail-timeline::-webkit-scrollbar{display:none}
+.detail-group-head{flex:0 0 auto;font-size:16px;font-weight:900;color:var(--accent-gold);padding:8px 4px 0}
+.detail-student-row{flex:0 0 auto;width:100%;min-height:58px;display:flex;align-items:center;gap:10px;text-align:left;background:#0e1118;border:2px solid var(--border-subtle);border-radius:14px;padding:9px 13px;color:var(--text-main);cursor:pointer;font-family:inherit}
+.detail-student-row.selected{border-color:var(--accent-gold);background:linear-gradient(90deg,rgba(255,209,102,.22),#0e1118);box-shadow:inset 5px 0 0 var(--accent-gold)}
+.detail-row-name{flex:1;min-width:0;font-size:24px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.detail-row-group{flex:0 0 auto;font-size:16px;font-weight:800;color:var(--text-sub);white-space:nowrap}
+.detail-row-stars{flex:0 0 auto;min-width:72px;text-align:center;font-size:17px;font-weight:900;color:#111827;background:var(--accent-gold);border-radius:999px;padding:6px 10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.detail-empty{margin:auto;text-align:center;font-size:23px;font-weight:800;color:var(--text-sub);line-height:1.5;padding:36px 18px}
+.detail-right{display:flex;flex-direction:column;padding:20px 24px 0}
+.detail-profile-head{flex:0 0 auto;padding-bottom:16px;border-bottom:1px solid var(--border-subtle)}
+.detail-profile-main{display:flex;align-items:center;gap:16px;min-width:0}
+.detail-profile-name{flex:1;min-width:0;font-size:52px;line-height:1.08;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.detail-profile-group{flex:0 0 auto;font-size:23px;font-weight:900;color:var(--text-sub);white-space:nowrap}
+.detail-profile-total{flex:0 0 auto;font-size:34px;font-weight:900;color:var(--accent-gold);white-space:nowrap;font-variant-numeric:tabular-nums}
+.detail-category-summary{display:flex;flex-wrap:wrap;gap:8px;margin-top:15px}
+.detail-summary-badge{font-size:18px;font-weight:900;color:var(--text-main);background:#0e1118;border:1px solid var(--border-strong);border-radius:999px;padding:7px 13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.detail-summary-badge.zero{opacity:.38}
+.detail-timeline{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:11px;padding:16px 2px 72px;scrollbar-width:none}
+.detail-record{flex:0 0 auto;display:grid;grid-template-columns:150px 104px 1fr;align-items:center;gap:14px;background:#0e1118;border:1px solid var(--border-subtle);border-radius:15px;padding:15px 17px}
+.detail-record-date{font-size:19px;font-weight:900;color:var(--text-sub);white-space:nowrap;font-variant-numeric:tabular-nums}
+.detail-record-cat{text-align:center;font-size:17px;font-weight:900;color:#fff;background:#2563eb;border-radius:999px;padding:7px 9px;white-space:nowrap}
+.detail-record-cat.cat-대회{background:#dc2626}.detail-record-cat.cat-심사{background:#7c3aed}.detail-record-cat.cat-합숙{background:#059669}.detail-record-cat.cat-체험학습{background:#d97706}.detail-record-cat.cat-기타{background:#475569}
+.detail-record-main{min-width:0}
+.detail-record-title{font-size:25px;line-height:1.3;font-weight:900}
+.detail-record-result{margin-top:3px;font-size:19px;line-height:1.35;font-weight:800;color:var(--accent-gold)}
+.detail-no-record{margin:auto;text-align:center;font-size:28px;font-weight:900;color:var(--text-sub);line-height:1.5;padding:40px 20px 80px}
 .empty-msg{text-align:center;font-size:26px;font-weight:800;color:var(--text-sub);padding:60px 0;grid-column:1/-1}
 .sync-line{font-size:15px;font-weight:700;color:var(--text-sub);flex:0 0 auto}
 .manage-layout{flex:1;display:grid;grid-template-columns:560px 1fr;gap:14px;min-height:0}

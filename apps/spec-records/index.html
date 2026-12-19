@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>스펙쌓기 · 아이퍼스트 플레이룸</title>
-  <link rel="stylesheet" href="styles.css?v=133" />
+  <link rel="stylesheet" href="styles.css?v=134" />
   <link rel="manifest" href="../../manifest.json" />
   <meta name="theme-color" content="#090c12" />
 </head>
@@ -58,7 +58,20 @@
           <div class="filter-group" id="categoryFilter"></div>
           <input type="text" class="search-input" id="detailSearch" placeholder="이름·내용·날짜 검색" />
         </div>
-        <div class="card-grid" id="cardGrid"></div>
+        <div class="detail-layout">
+          <aside class="detail-left">
+            <div class="detail-controls">
+              <div class="detail-sort" id="detailSort" role="group" aria-label="학생 정렬">
+                <button type="button" class="detail-chip selected" data-sort="stars">★ 많은 순</button>
+                <button type="button" class="detail-chip" data-sort="name">가나다순</button>
+                <button type="button" class="detail-chip" data-sort="group">부별</button>
+              </div>
+              <button type="button" class="detail-chip detail-only-toggle" id="detailOnlyToggle" aria-pressed="false">기록 있음만</button>
+            </div>
+            <div class="detail-student-list" id="detailStudentList"></div>
+          </aside>
+          <section class="detail-right" id="detailProfile" aria-live="polite"></section>
+        </div>
       </section>
 
       <!-- 관리 -->
@@ -164,6 +177,6 @@
   </div>
   <script src="../../assets/fs-keep.js"></script>
   <script src="../../assets/coach-session.js" data-branch="1"></script>
-  <script src="app.js?v=133"></script>
+  <script src="app.js?v=134"></script>
 </body>
 </html>
