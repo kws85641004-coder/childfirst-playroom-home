@@ -2,8 +2,10 @@
 var link=document.querySelector('link[rel="manifest"]');if(!link){link=document.createElement('link');link.rel='manifest';document.head.appendChild(link);}link.href='../../manifest-mobile.json';
 var st=document.createElement('style');st.textContent='html,body{overscroll-behavior:none;touch-action:pan-y;user-select:none;-webkit-user-select:none;background:#000}.lock-overlay,.touch-lock{touch-action:none}.mobile-view,.device-view{width:100%!important}';document.head.appendChild(st);
 function lock(){try{var p=screen.orientation.lock('portrait-primary');if(p&&p.catch)p.catch(function(){try{screen.orientation.lock('portrait').catch(function(){});}catch(e){}});}catch(e){try{screen.orientation.lock('portrait').catch(function(){});}catch(e2){}}}
-function fs(){if(document.fullscreenElement){lock();return;}try{var p=document.documentElement.requestFullscreen({navigationUI:'hide'});if(p&&p.then)p.then(lock).catch(function(){});}catch(e){}}
+var released=false;
+function fs(){if(released)return;if(document.fullscreenElement){lock();return;}try{var p=document.documentElement.requestFullscreen({navigationUI:'hide'});if(p&&p.then)p.then(lock).catch(function(){});}catch(e){}}
 addEventListener('click',fs);
+window.releaseMobileLock=function(){released=true;try{if(document.fullscreenElement)document.exitFullscreen();}catch(e){}try{screen.orientation.unlock();}catch(e){}};
 document.addEventListener('fullscreenchange',lock);
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')lock();});
 
@@ -21,7 +23,7 @@ function checkOrient(){
 addEventListener('resize',checkOrient);addEventListener('orientationchange',function(){setTimeout(checkOrient,100);});
 if(document.body)checkOrient();else addEventListener('DOMContentLoaded',checkOrient);
 
-history.pushState(null,'',location.href);addEventListener('popstate',function(){history.pushState(null,'',location.href);});
+history.pushState(null,'',location.href);addEventListener('popstate',function(){if(released)return;history.pushState(null,'',location.href);});
 var jcBusy=false,jcGen=0;
 window.joinConfirm=function(msg,ok){
   if(jcBusy)return;
@@ -85,7 +87,7 @@ window.showDisconnect=function(reason,onReconnect){
   card.style.cssText='color:#fff;text-align:center;max-width:86vw;word-break:keep-all';
   var msgEl=document.createElement('div');
   msgEl.style.cssText='font-size:26px;font-weight:900;line-height:1.5;white-space:pre-line';
-  msgEl.textContent=teacher?'선생님이 연결을 종료했어요. 이 창을 닫아 주세요.':'연결이 끊겼어요.';
+  msgEl.textContent=teacher?'창을 닫아 주세요.':'연결이 끊겼어요.';
   var btnRow=document.createElement('div');
   btnRow.style.cssText='display:flex;gap:12px;margin-top:28px;justify-content:center';
   function mkBtn(label,primary){
@@ -102,16 +104,15 @@ window.showDisconnect=function(reason,onReconnect){
     };
     btnRow.appendChild(reBtn);
   }
-  var exitBtn=mkBtn('나가기',teacher);
-  exitBtn.onclick=function(e){e.stopPropagation();
-    try{window.close();}catch(e){}
-    msgEl.textContent='창을 닫아 주세요.';
-  };
-  btnRow.appendChild(exitBtn);
+  if(!teacher){
+    var exitBtn=mkBtn('나가기',false);
+    exitBtn.onclick=function(e){e.stopPropagation();try{window.close();}catch(e){}msgEl.textContent='창을 닫아 주세요.';};
+    btnRow.appendChild(exitBtn);
+  }
   card.appendChild(msgEl);card.appendChild(btnRow);
   ov.appendChild(card);
   document.body.appendChild(ov);
   dcOverlay=ov;
-  if(teacher){try{window.close();}catch(e){}}
+  if(teacher&&window.releaseMobileLock)window.releaseMobileLock();
 };
 })();
