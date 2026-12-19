@@ -185,3 +185,65 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .pick-img{display:block;width:72px;height:72px;object-fit:contain;margin:0 auto 2px}
 .boss-area.low-transform{animation:lowTransform .9s ease}
 @keyframes lowTransform{0%,100%{box-shadow:inset 0 0 0 0 rgba(220,38,38,0)}20%,60%{box-shadow:inset 0 0 0 10px rgba(220,38,38,.95)}40%,80%{box-shadow:inset 0 0 0 4px rgba(220,38,38,.4)}}
+
+/* 연출 업그레이드: 보스 확대·분산 데미지·차등 이펙트 */
+.view{gap:8px}
+.hp-bar{height:46px}
+.huge-btn{height:80px}
+.team-dot{padding:5px 16px}
+.team-dots,.control-bar{position:relative;z-index:8}
+.boss-area{overflow:visible;z-index:1}
+.boss-ring{width:100%;height:100%;border:none;border-radius:0;background:none;box-shadow:none}
+.boss-ring.shield,.boss-ring.rage,.boss-ring.final{border:none;box-shadow:none;animation:none}
+.boss-ring.shield .boss-img{filter:drop-shadow(0 0 26px rgba(56,189,248,.95)) drop-shadow(0 18px 28px rgba(0,0,0,.65))}
+.boss-ring.rage .boss-img{filter:drop-shadow(0 0 30px rgba(220,38,38,.8)) drop-shadow(0 18px 28px rgba(0,0,0,.65))}
+.boss-ring.final .boss-img{filter:drop-shadow(0 0 38px rgba(255,209,102,.95)) drop-shadow(0 18px 28px rgba(0,0,0,.65))}
+.boss-img{width:min(940px,100%);height:100%;max-height:600px;object-fit:contain}
+.boss-state{bottom:0;font-size:23px;background:rgba(8,10,16,.55);padding:2px 18px;border-radius:999px;z-index:6}
+.boss-state:empty{display:none}
+.hit-flash{display:none!important}
+/* 히트 반응: 번쩍임 + squash & stretch */
+.boss-emoji.hit-normal{animation:hitNormal .34s ease}
+.boss-emoji.hit-strong{animation:hitStrong .42s ease}
+.boss-emoji.hit-crit{animation:hitCrit .52s ease}
+@keyframes hitNormal{0%{filter:brightness(2.1) drop-shadow(0 18px 28px rgba(0,0,0,.65));transform:translate(-10px,5px) rotate(-2deg) scale(1.05,.93)}45%{filter:brightness(1.25);transform:translate(7px,-7px) rotate(1.6deg) scale(.97,1.05)}100%{transform:translate(0,0) scale(1,1)}}
+@keyframes hitStrong{0%{filter:brightness(2.6) saturate(1.4) drop-shadow(0 18px 28px rgba(0,0,0,.65));transform:translate(-20px,9px) rotate(-3.5deg) scale(1.09,.88)}40%{filter:brightness(1.4);transform:translate(15px,-13px) rotate(2.8deg) scale(.94,1.09)}72%{transform:translate(-7px,4px) rotate(-1.2deg) scale(1.03,.97)}100%{transform:translate(0,0) scale(1,1)}}
+@keyframes hitCrit{0%{filter:brightness(3.2) saturate(1.7) drop-shadow(0 0 34px rgba(251,146,60,.95));transform:translate(-30px,13px) rotate(-5deg) scale(1.14,.83)}35%{filter:brightness(1.7);transform:translate(24px,-19px) rotate(4.2deg) scale(.91,1.14)}62%{transform:translate(-13px,7px) rotate(-2.4deg) scale(1.06,.95)}84%{transform:translate(6px,-4px) rotate(1deg) scale(.99,1.02)}100%{transform:translate(0,0) scale(1,1)}}
+.boss-area.hit-shake{animation:stageShake .26s ease}
+.boss-area.hit-shake-hard{animation:stageShakeHard .4s ease}
+@keyframes stageShakeHard{0%,100%{transform:translate(0,0)}20%{transform:translate(-13px,7px)}45%{transform:translate(11px,-9px)}70%{transform:translate(-7px,4px)}88%{transform:translate(4px,-2px)}}
+/* 데미지 숫자: 주변 분산 + 포물선 */
+.dmg-popup{font-size:68px;color:#fff;-webkit-text-stroke:2px rgba(0,0,0,.85);paint-order:stroke fill;text-shadow:0 4px 0 rgba(0,0,0,.6),0 8px 22px rgba(0,0,0,.85);animation:dmgArc 1.02s cubic-bezier(.22,.8,.36,1) forwards;z-index:7}
+.dmg-popup.crit{font-size:88px;background:linear-gradient(180deg,#fef9c3 8%,#facc15 45%,#f97316 92%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:0;text-shadow:none;filter:drop-shadow(0 4px 0 rgba(0,0,0,.65)) drop-shadow(0 8px 20px rgba(249,115,22,.55))}
+.dmg-popup.super{font-size:116px;background:linear-gradient(180deg,#fff7ed 5%,#fde68a 32%,#f97316 62%,#dc2626 98%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:0;text-shadow:none;filter:drop-shadow(0 5px 0 rgba(0,0,0,.7)) drop-shadow(0 10px 26px rgba(220,38,38,.65));display:flex;flex-direction:column;align-items:center;line-height:1.02}
+.dmg-popup.blocked{font-size:56px;color:#7dd3fc}
+.dmg-popup.cheer{font-size:72px;color:#fde68a}
+.crit-badge{font-size:34px;letter-spacing:2px;color:#fff;background:linear-gradient(90deg,#dc2626,#f97316);-webkit-background-clip:border-box;background-clip:border-box;padding:3px 20px 5px;border-radius:999px;border:3px solid #fde68a;box-shadow:0 6px 22px rgba(220,38,38,.7);margin-bottom:2px}
+@keyframes dmgArc{0%{opacity:0;transform:translate(-50%,-50%) rotate(var(--rot,0deg)) scale(.45)}15%{opacity:1;transform:translate(calc(-50% + var(--dx,0px)*.32),calc(-50% - 78px)) rotate(var(--rot,0deg)) scale(1.16)}34%{transform:translate(calc(-50% + var(--dx,0px)*.62),calc(-50% - 122px)) rotate(var(--rot,0deg)) scale(1)}68%{opacity:1;transform:translate(calc(-50% + var(--dx,0px)*.9),calc(-50% - 108px)) rotate(var(--rot,0deg)) scale(1.02)}100%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),calc(-50% - 62px)) rotate(var(--rot,0deg)) scale(1.05)}}
+/* 충격파 링·베기·스파크 */
+.impact-ring{margin:0;transform:translate(-50%,-50%);border-width:8px;animation:impactRing2 .5s ease-out forwards}
+.impact-ring.tier-normal{width:110px;height:110px;border-color:rgba(255,255,255,.85)}
+.impact-ring.tier-strong{width:150px;height:150px;border-color:rgba(250,204,21,.95);border-width:11px}
+.impact-ring.tier-crit{width:190px;height:190px;border-color:rgba(249,115,22,.98);border-width:14px;box-shadow:0 0 44px rgba(220,38,38,.8)}
+@keyframes impactRing2{0%{transform:translate(-50%,-50%) scale(.35);opacity:1}100%{transform:translate(-50%,-50%) scale(2.5);opacity:0}}
+.slash{position:absolute;width:230px;height:16px;border-radius:999px;background:linear-gradient(90deg,transparent,#fff 30%,#fde68a 55%,transparent);pointer-events:none;z-index:6;transform:translate(-50%,-50%) rotate(var(--sr,0deg)) scaleX(.2);opacity:0;animation:slashGo .4s ease-out forwards;filter:drop-shadow(0 0 14px rgba(253,224,71,.9))}
+.slash.tier-strong{width:300px;height:22px}
+.slash.tier-crit{width:380px;height:30px;background:linear-gradient(90deg,transparent,#fff7ed 25%,#fb923c 55%,#dc2626 80%,transparent)}
+@keyframes slashGo{0%{opacity:0;transform:translate(-50%,-50%) rotate(var(--sr,0deg)) scaleX(.2)}30%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) rotate(var(--sr,0deg)) scaleX(1.25)}}
+.particle-layer{position:absolute;inset:0;pointer-events:none;z-index:6;overflow:visible}
+.spark{position:absolute;border-radius:3px;transform:translate(-50%,-50%);animation:sparkFly .72s cubic-bezier(.16,.84,.44,1) forwards;box-shadow:0 0 10px rgba(253,224,71,.8)}
+.spark.bolt{clip-path:polygon(55% 0,100% 0,62% 42%,100% 42%,30% 100%,44% 55%,0 55%)}
+@keyframes sparkFly{0%{opacity:1;transform:translate(-50%,-50%) rotate(0)}100%{opacity:0;transform:translate(calc(-50% + var(--px,0px)),calc(-50% + var(--py,0px) + 70px)) rotate(var(--pr,180deg)) scale(.35)}}
+/* 콤보 카운터 */
+.hit-combo{position:absolute;top:14px;right:22px;z-index:8;font-size:58px;font-weight:900;color:#fde68a;text-shadow:0 4px 0 rgba(0,0,0,.6),0 8px 26px rgba(249,115,22,.8);opacity:0;transform:scale(.6) rotate(3deg);pointer-events:none;white-space:nowrap;transition:opacity .18s ease}
+.hit-combo.show{opacity:1}
+.hit-combo.pop{animation:comboCountPop .3s cubic-bezier(.2,1.6,.4,1)}
+@keyframes comboCountPop{0%{transform:scale(1.45) rotate(-3deg)}100%{transform:scale(1) rotate(3deg)}}
+/* 폭주 오라·불티 */
+.low-aura{position:absolute;left:50%;top:52%;width:760px;height:560px;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;z-index:0;opacity:0;transition:opacity .5s ease;background:radial-gradient(ellipse at center,rgba(220,38,38,.34) 0%,rgba(220,38,38,.16) 45%,transparent 72%)}
+.boss-area.low .low-aura{opacity:1;animation:auraPulse 1.1s ease-in-out infinite alternate}
+@keyframes auraPulse{from{transform:translate(-50%,-50%) scale(.96);filter:brightness(.9)}to{transform:translate(-50%,-50%) scale(1.05);filter:brightness(1.3)}}
+.low-aura::before,.low-aura::after{content:"";position:absolute;inset:0;border-radius:50%;background-image:radial-gradient(circle 5px at 22% 88%,rgba(251,146,60,.95) 98%,transparent),radial-gradient(circle 4px at 38% 94%,rgba(253,224,71,.9) 98%,transparent),radial-gradient(circle 6px at 55% 90%,rgba(239,68,68,.9) 98%,transparent),radial-gradient(circle 4px at 70% 95%,rgba(251,146,60,.9) 98%,transparent),radial-gradient(circle 5px at 82% 87%,rgba(253,224,71,.85) 98%,transparent);background-repeat:no-repeat;animation:emberRise 1.9s linear infinite}
+.low-aura::after{animation-delay:.95s;transform:scaleX(-1)}
+@keyframes emberRise{0%{transform:translateY(26px);opacity:0}25%{opacity:1}100%{transform:translateY(-190px);opacity:0}}
+.boss-ring{position:relative;z-index:2}

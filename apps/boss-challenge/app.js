@@ -234,6 +234,7 @@
   let serverOnline = false;
   let tickTimer = null, lastTickAt = 0;
   let recentHits = []; // {slot, at}
+  let hitComboCount = 0, hitComboTimer = null;
   let lastComboAt = 0;
   let calTarget = 0; // 0 = 전체
   let startPending = false; // 준비 시퀀스 진행 중 (phase는 idle 유지 → 타격·응원 차단)
@@ -327,7 +328,6 @@
     } else if (!isLow) {
       lowTransformed = false;
     }
-    $("bossName").textContent = boss.name;
     $("hpBossName").textContent = boss.name + (settings.mode === "hard" ? " 🛡️" : "");
     $("hpText").textContent = Math.max(0, Math.ceil(hp)) + " / " + settings.maxHp;
     const ratio = settings.maxHp > 0 ? Math.max(0, hp / settings.maxHp) : 0;
@@ -337,6 +337,7 @@
     const timeBox = $("timeBox");
     timeBox.textContent = fmtTime(remainSec);
     timeBox.classList.toggle("urgent", phase === "running" && remainSec <= 10);
+    $("bossArea").classList.toggle("low", isLow);
     const ring = $("bossRing");
     ring.classList.toggle("shield", settings.mode === "hard" && hp > 0);
     ring.classList.toggle("rage", hp > 0 && ratio <= 0.5 && ratio > 0.2);
@@ -365,32 +366,93 @@
       wrap.appendChild(chip);
     }
   }
-  function popup(text, cls) {
+  function popup(text, cls, badge) {
     const layer = $("popupLayer");
     const el = document.createElement("div");
     el.className = "dmg-popup" + (cls ? " " + cls : "");
-    el.textContent = text;
-    el.style.left = (38 + Math.random() * 24) + "%";
-    el.style.top = (30 + Math.random() * 22) + "%";
+    if (badge) {
+      const b = document.createElement("span"); b.className = "crit-badge"; b.textContent = badge;
+      const n = document.createElement("span"); n.textContent = text;
+      el.appendChild(b); el.appendChild(n);
+    } else el.textContent = text;
+    const zone = Math.random();
+    let x, y, dx;
+    if (zone < 0.4) { x = 11 + Math.random() * 13; y = 26 + Math.random() * 42; dx = -(35 + Math.random() * 45); }
+    else if (zone < 0.8) { x = 76 + Math.random() * 13; y = 26 + Math.random() * 42; dx = 35 + Math.random() * 45; }
+    else { x = 34 + Math.random() * 32; y = 7 + Math.random() * 9; dx = (Math.random() - 0.5) * 120; }
+    el.style.left = x + "%";
+    el.style.top = y + "%";
+    el.style.setProperty("--dx", dx + "px");
+    el.style.setProperty("--rot", ((Math.random() - 0.5) * 14).toFixed(1) + "deg");
     layer.appendChild(el);
-    setTimeout(() => el.remove(), 980);
-    while (layer.children.length > 8) layer.firstChild.remove();
+    setTimeout(() => el.remove(), 1050);
+    while (layer.children.length > 10) layer.firstChild.remove();
+    return { x, y };
   }
-  function hitFx(big) {
+  function spawnParticles(xPct, yPct, tier) {
+    const layer = $("particleLayer");
+    const count = tier === "crit" ? 30 : tier === "strong" ? 17 : 9;
+    const colors = tier === "crit" ? ["#fde68a", "#fb923c", "#ef4444", "#fff7ed"]
+      : tier === "strong" ? ["#fde68a", "#fbbf24", "#fb923c"] : ["#ffffff", "#e2e8f0", "#fde68a"];
+    for (let i = 0; i < count; i++) {
+      const p = document.createElement("span");
+      p.className = "spark" + (tier === "crit" && i % 3 === 0 ? " bolt" : "");
+      const ang = Math.random() * Math.PI * 2;
+      const dist = (tier === "crit" ? 150 : tier === "strong" ? 110 : 75) * (0.45 + Math.random() * 0.75);
+      p.style.left = xPct + "%"; p.style.top = yPct + "%";
+      p.style.background = colors[i % colors.length];
+      p.style.setProperty("--px", Math.cos(ang) * dist + "px");
+      p.style.setProperty("--py", (Math.sin(ang) * dist - 45) + "px");
+      p.style.setProperty("--pr", (Math.random() * 360).toFixed(0) + "deg");
+      const size = tier === "crit" ? 9 + Math.random() * 9 : 6 + Math.random() * 7;
+      p.style.width = size + "px"; p.style.height = (size * (p.classList.contains("bolt") ? 2.6 : 1)) + "px";
+      layer.appendChild(p);
+      setTimeout(() => p.remove(), 760);
+    }
+    while (layer.children.length > 140) layer.firstChild.remove();
+  }
+  function hitFx(tier) {
     const area = $("bossArea");
-    let flash = area.querySelector(".hit-flash");
-    if (!flash) { flash = document.createElement("div"); flash.className = "hit-flash"; area.appendChild(flash); }
-    flash.classList.remove("go"); void flash.offsetWidth; flash.classList.add("go");
-    const ring = document.createElement("div"); ring.className = "impact-ring";
-    if (big) ring.style.borderColor = "rgba(251,146,60,.95)";
-    area.appendChild(ring); setTimeout(() => ring.remove(), 480);
-    if (big) { const st = area; st.classList.remove("hit-shake"); void st.offsetWidth; st.classList.add("hit-shake"); }
+    // 타격 지점: 보스 몸통 주변(얼굴 정중앙 회피)
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const hx = 50 + side * (13 + Math.random() * 17);
+    const hy = 34 + Math.random() * 36;
+    const ring = document.createElement("div");
+    ring.className = "impact-ring tier-" + tier;
+    ring.style.left = hx + "%"; ring.style.top = hy + "%";
+    area.appendChild(ring); setTimeout(() => ring.remove(), 520);
+    const slash = document.createElement("div");
+    slash.className = "slash tier-" + tier;
+    slash.style.left = hx + "%"; slash.style.top = hy + "%";
+    slash.style.setProperty("--sr", ((Math.random() - 0.5) * 90).toFixed(0) + "deg");
+    area.appendChild(slash); setTimeout(() => slash.remove(), 420);
+    spawnParticles(hx, hy, tier);
+    area.classList.remove("hit-shake", "hit-shake-hard");
+    void area.offsetWidth;
+    area.classList.add(tier === "normal" ? "hit-shake" : "hit-shake-hard");
   }
-  function shakeBoss() {
+  function bumpCombo() {
+    hitComboCount++;
+    const el = $("hitCombo");
+    if (hitComboCount >= 2) {
+      el.textContent = hitComboCount + " HIT!";
+      el.classList.add("show");
+      el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
+    }
+    clearTimeout(hitComboTimer);
+    hitComboTimer = setTimeout(resetCombo, 2000);
+  }
+  function resetCombo() {
+    hitComboCount = 0;
+    clearTimeout(hitComboTimer); hitComboTimer = null;
+    const el = $("hitCombo");
+    el.classList.remove("show", "pop"); el.textContent = "";
+  }
+  function shakeBoss(tier) {
     const el = $("bossEmoji");
-    el.classList.remove("shake");
+    el.classList.remove("shake", "hit-normal", "hit-strong", "hit-crit");
     void el.offsetWidth;
-    el.classList.add("shake");
+    el.classList.add(tier === "crit" ? "hit-crit" : tier === "strong" ? "hit-strong" : "hit-normal");
   }
   function dealDamage(amount) {
     hp = Math.max(0, hp - amount);
@@ -409,7 +471,7 @@
       banner.classList.remove("show");
       void banner.offsetWidth;
       banner.classList.add("show");
-      popup("🔥 +" + bonus, "super");
+      popup("+" + bonus, "super", "🔥 합동 필살기");
       sfx.combo();
       dealDamage(bonus);
     }
@@ -429,23 +491,22 @@
       renderBattle();
       return;
     }
-    let mult = 1, label = "", cls = "";
+    let mult = 1, cls = "", tier = "normal", badge = "";
     if (power >= settings.crit2) {
       mult = settings.mode === "hard" ? 3.0 : 2.0;
-      label = settings.mode === "hard" ? "MEGA CRIT " : "SUPER CRIT ";
-      cls = "super";
+      cls = "super"; tier = "crit";
+      badge = settings.mode === "hard" ? "MEGA CRITICAL!" : "CRITICAL!";
     } else if (power >= settings.crit1) {
       mult = 1.5;
-      label = "CRITICAL ";
-      cls = "crit";
+      cls = "crit"; tier = "strong";
     }
     const damage = Math.round(power * mult);
     if (st) {
       st.totalDamage += damage;
       if (mult > 1 && damage > st.bestCrit) st.bestCrit = damage;
     }
-    popup(label + damage, cls);
-    shakeBoss(); hitFx(cls !== "");
+    popup("-" + damage, cls, badge);
+    shakeBoss(tier); hitFx(tier); bumpCombo();
     if (cls === "super") sfx.super();
     else if (cls === "crit") sfx.crit();
     else sfx.hit();
@@ -465,6 +526,7 @@
     totalHits = 0;
     recentHits = [];
     lastComboAt = 0;
+    resetCombo();
     freshStats();
     stopTick();
     renderBattle();
@@ -530,8 +592,8 @@
   $("cheerBtn").addEventListener("click", () => {
     if (startPending || phase !== "running" || hp <= 0) { showToast("전투 중에만 응원 타격할 수 있어요"); return; }
     totalHits++;
-    popup("⚡ 30", "cheer");
-    shakeBoss(); hitFx(false);
+    popup("-30", "cheer");
+    shakeBoss("normal"); hitFx("normal"); bumpCombo();
     sfx.crit();
     dealDamage(30);
     renderBattle();
