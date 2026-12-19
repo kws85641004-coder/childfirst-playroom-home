@@ -64,6 +64,7 @@
     var resumeRefreshGen = 0;
     var joinInFlight = false;
     var wakeLockObj = null;
+    var wakeLockPending = false;
     var lockUnlocked = false;
     var lockHold = null;
     function setJoinMsg(text) { var el = $("mobileMsg"); if (el) el.textContent = text || ""; }
@@ -96,14 +97,16 @@
     function acquireWakeLock() {
       try {
         if (!navigator.wakeLock || typeof navigator.wakeLock.request !== "function") return;
-        if (wakeLockObj) return;
+        if (wakeLockObj || wakeLockPending) return;
+        wakeLockPending = true;
         navigator.wakeLock.request("screen").then(function (wl) {
+          wakeLockPending = false;
           wakeLockObj = wl;
           if (wl && typeof wl.addEventListener === "function") {
             wl.addEventListener("release", function () { if (wakeLockObj === wl) wakeLockObj = null; });
           }
           if (!mySlot) releaseWakeLock();
-        }).catch(function () {});
+        }).catch(function () { wakeLockPending = false; });
       } catch (e) {}
     }
     function releaseWakeLock() {
@@ -153,6 +156,8 @@
     }
     function lockHoldTick() {
       if (!lockHold) return;
+      // 화면이 꺼졌거나 앱이 가려진 동안 흐른 시간으로는 잠금이 풀리지 않는다.
+      if (document.hidden) { cancelLockHold(); return; }
       var pct = (Date.now() - lockHold.start) / 3000 * 100;
       setLockGauge(pct);
       if (pct >= 100) { lockHold = null; unlockTouchLock(); return; }
@@ -350,7 +355,7 @@
       renderMobile(status);
     }
 
-    const dev = window.SharedSensor ? SharedSensor.createDevice("strike", room, {
+    const dev = (window.SharedSensor && room) ? SharedSensor.createDevice("strike", room, {
       onHostState: applyHostState,
       onKicked(reason) {
         if (reason === "kicked" || reason === "reset") clearResumeSafe();
@@ -369,6 +374,7 @@
         else reconnect();
       }
     }) : null;
+    if (!dev) $("mobileMsg").textContent = "방 정보가 없어요. TV 화면의 QR을 다시 스캔해 주세요.";
 
     const grid = $("mobileTeamGrid");
     for (let i = 1; i <= 10; i++) {

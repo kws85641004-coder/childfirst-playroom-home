@@ -112,14 +112,16 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") { json(res, 204, {}); return; }
   if (url.pathname === "/" || url.pathname === "/health") { json(res, 200, { ok: true, service: "childfirst-playroom-live" }); return; }
 
-  // 방 복구: POST /api/room/recover {app, room}
+  // 방 복구: POST /api/room/recover {app, room, hostToken}
   // 방·호스트 상태는 그대로 유지하고, 좀비 호스트 SSE를 종료한 뒤
   // 5초 이상 하트비트가 없는 슬롯만 해제하고, 살아있는 폰에 syncReset을 보낸다.
+  // 방 코드만 아는 폰이 호스트를 끊지 못하게 호스트 토큰을 확인한다.
   if (req.method === "POST" && parts[0] === "api" && parts[1] === "room" && parts[2] === "recover" && parts.length === 3) {
     const body = await readBody(req);
     if (!APPS.has(body.app) || typeof body.room !== "string" || !body.room) { json(res, 400, { error: "app/room required" }); return; }
     const r = getRoom(body.app, body.room);
     if (!r) { json(res, 404, { error: "room not found" }); return; }
+    if (body.hostToken !== r.hostToken) { json(res, 403, { error: "host only" }); return; }
     const now = Date.now();
     r.lastActivity = now;
     // 좀비 호스트 SSE 강제 종료(새 호스트가 다시 연결한다).

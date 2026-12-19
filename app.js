@@ -532,6 +532,7 @@
   var LIVE_BASE = "https://childfirst-playroom-live.onrender.com";
   var currentAppUrl = null; // _r 없는 원래 카드 주소
   var forceRecovering = false;
+  var recoverSeq = 0; // 재마운트 세대: 옛 onload/10초 타이머가 다음 복구를 풀지 않게 한다
   var recoverArmed = false;
   var recoverArmTimer = null;
 
@@ -577,7 +578,10 @@
     frame.title = "앱";
     frame.style.cssText = "width:100%;height:100%;border:0;display:block";
     frame.setAttribute("allow", "camera; microphone; fullscreen; autoplay");
-    overlay.appendChild(frame);
+    // 🔄 버튼보다 앞에 넣어 DOM 순서로도 버튼이 항상 위에 있게 한다
+    var btn = document.getElementById("forceRecoverBtn");
+    if (btn && btn.parentNode === overlay) overlay.insertBefore(frame, btn);
+    else overlay.appendChild(frame);
     return frame;
   }
   function setAppLoading(text, show) {
@@ -651,7 +655,7 @@
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ app: t.app, room: t.room })
+          body: JSON.stringify({ app: t.app, room: t.room, hostToken: t.hostToken })
         },
         4000
       );
@@ -728,13 +732,17 @@
     var overlay = document.getElementById("appOverlay");
     if (!overlay) { window.location.href = url; return; }
     var frame = ensureAppFrame(overlay);
+    var seq = ++recoverSeq;
+    var finished = false;
     var done = function () {
+      if (finished || seq !== recoverSeq) return; // 옛 재마운트의 완료 신호는 무시
+      finished = true;
       setAppLoading("불러오는 중…", false);
       forceRecovering = false;
       resetRecoverBtn();
     };
     frame.onload = done;
-    setTimeout(function () { if (forceRecovering) done(); }, 10000);
+    setTimeout(done, 10000);
     setAppLoading("불러오는 중…", true);
     var u = new URL(url, window.location.href);
     u.searchParams.set("_r", String(Date.now()));
@@ -756,6 +764,8 @@
     var remounted = false;
     try {
       if (overlay && overlay.classList.contains("open")) setAppLoading("복구 중…", true);
+      // shared-sensor를 안 쓰는 앱의 음성도 남지 않게 홈에서 직접 끊는다
+      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) {}
       // 1) 앱에 강제 정리 통지 후 잠깐 기다린다 (타이머·소켓·카메라 정리 기회)
       if (frame && frame.contentWindow) {
         try {
@@ -780,6 +790,7 @@
         remounted = true; // 로딩 완료(onload) 때 forceRecovering을 푼다
         remountCard(url);
       } else {
+        remounted = true; // 이동이 끝날 때까지 잠금을 풀지 않는다 (중복 실행 방지)
         window.location.replace(window.location.pathname + "?_r=" + Date.now());
       }
     } catch (e) {
@@ -815,6 +826,7 @@
 
   function openApp(url) {
     if (forceRecovering) return;
+    recoverSeq++; // 이전 재마운트의 늦은 완료 신호 무효화
     var overlay = document.getElementById("appOverlay");
     if (!overlay) { window.location.href = url; return; }
     var frame = ensureAppFrame(overlay);
@@ -827,6 +839,7 @@
   }
   function closeApp() {
     if (forceRecovering) return; // 복구 중에는 재마운트가 우선한다
+    recoverSeq++;
     var overlay = document.getElementById("appOverlay");
     var frame = document.getElementById("appFrame");
     disarmRecoverBtn();

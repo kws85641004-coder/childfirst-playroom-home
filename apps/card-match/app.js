@@ -248,6 +248,18 @@
     }
     return result;
   }
+  function textUnits(s) {
+    // 글자 폭 어림: 한글·이모지 1em, 영문·숫자 0.56em, 공백 0.32em
+    var u = 0;
+    for (var i = 0; i < s.length; i++) {
+      var code = s.charCodeAt(i);
+      if (code === 32) u += 0.32;
+      else if (code >= 33 && code <= 126) u += 0.56;
+      else if (code >= 0xd800 && code <= 0xdbff) { u += 1; i++; } // 서로게이트 쌍(이모지 등) 1자로
+      else u += 1;
+    }
+    return u;
+  }
   function labelFontSize(label) {
     var words = String(label).trim().split(/\s+/);
     var len = Math.max.apply(null, words.map(function (w) { return w.length; }));
@@ -255,7 +267,26 @@
     if (words.length > 1) base = Math.round(base * 0.9);
     var scale = cfg.cards === 12 ? 1 : cfg.cards === 16 ? 0.88 : 0.8;
     if (cfg.mode === "split") scale *= 0.58;
-    return Math.round(base * scale) + "px";
+    var fs = Math.round(base * scale);
+    // keep-all이라 단어가 중간에서 끊기지 않도록, 가장 긴 단어가 카드 안쪽 폭에
+    // 들어갈 때까지 줄인다 (예: 아이스크림 5자). 줄 수×줄높이가 카드 높이를
+    // 넘는 긴 문구도 함께 줄인다.
+    var size = cardSize();
+    var innerW = size.w - 22; // 테두리 3+3 + 패딩 6+6 + 여유 4
+    var innerH = size.h - 18;
+    var maxWord = Math.max.apply(null, words.map(textUnits));
+    if (maxWord > 0) fs = Math.min(fs, Math.floor(innerW / maxWord));
+    while (fs > 8) {
+      var lines = 1, lineU = 0;
+      for (var i = 0; i < words.length; i++) {
+        var wu = textUnits(words[i]);
+        if (lineU > 0 && (lineU + 0.32 + wu) * fs > innerW) { lines++; lineU = wu; }
+        else lineU += (lineU > 0 ? 0.32 : 0) + wu;
+      }
+      if (lines * fs * 1.15 <= innerH) break;
+      fs--;
+    }
+    return fs + "px";
   }
   function makeDeck() {
     var set = currentSet();
@@ -278,7 +309,8 @@
       return { cols: cols, w: w, h: h };
     }
     var w2 = cfg.cards === 20 ? 196 : 228;
-    var h2 = Math.floor((590 - (rows - 1) * 11) / rows);
+    // tvPad(위아래 28px씩 추가)일 때는 보드 영역이 578px로 줄어 590px 보드가 넘친다
+    var h2 = Math.floor(((tvPad ? 566 : 590) - (rows - 1) * 11) / rows);
     return { cols: cols, w: w2, h: h2 };
   }
 

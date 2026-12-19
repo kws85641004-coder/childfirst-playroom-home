@@ -53,6 +53,7 @@
     // 폰=순수 센서: 자체 카운트/완료 판단 없이 태블릿 패킷만 표시하고, 충격은 무조건 전송한다.
     let mySlot = null, calib = { ...DEFAULT_CALIB };
     let lastState = null;
+    let currentApp = null, lastResetSeq = null, lastSyncReset = false;
     let lastSentAt = 0, peak = 0, peakAt = 0;
 
     // ---- 이어하기·자동 터치 잠금·WakeLock (모바일 공통 패턴) ----
@@ -62,6 +63,7 @@
     var resumeRefreshGen = 0;
     var joinInFlight = false;
     var wakeLockObj = null;
+    var wakeLockPending = false;
     var lockUnlocked = false;
     var lockHold = null;
     function setJoinMsg(text) { var el = $("mobileMsg"); if (el) el.textContent = text || ""; }
@@ -94,14 +96,16 @@
     function acquireWakeLock() {
       try {
         if (!navigator.wakeLock || typeof navigator.wakeLock.request !== "function") return;
-        if (wakeLockObj) return;
+        if (wakeLockObj || wakeLockPending) return;
+        wakeLockPending = true;
         navigator.wakeLock.request("screen").then(function (wl) {
+          wakeLockPending = false;
           wakeLockObj = wl;
           if (wl && typeof wl.addEventListener === "function") {
             wl.addEventListener("release", function () { if (wakeLockObj === wl) wakeLockObj = null; });
           }
           if (!mySlot) releaseWakeLock();
-        }).catch(function () {});
+        }).catch(function () { wakeLockPending = false; });
       } catch (e) {}
     }
     function releaseWakeLock() {
@@ -151,6 +155,8 @@
     }
     function lockHoldTick() {
       if (!lockHold) return;
+      // 화면이 꺼졌거나 앱이 가려진 동안 흐른 시간으로는 잠금이 풀리지 않는다.
+      if (document.hidden) { cancelLockHold(); return; }
       var pct = (Date.now() - lockHold.start) / 3000 * 100;
       setLockGauge(pct);
       if (pct >= 100) { lockHold = null; unlockTouchLock(); return; }
@@ -282,6 +288,17 @@
     const dev = (window.SharedSensor && room) ? SharedSensor.createDevice("kick-target", room, {
       onHostState(state) {
         if (!state) return;
+        // syncReset/앱 전환: 이전 앱의 피크·쿨다운·캘리브레이션을 버린다 (strike 패턴)
+        const app = state.app || state.sensorApp || null;
+        const isReset = Boolean(state.syncReset) &&
+          (state.resetSeq != null ? state.resetSeq !== lastResetSeq : !lastSyncReset);
+        if (state.resetSeq != null) lastResetSeq = state.resetSeq;
+        lastSyncReset = Boolean(state.syncReset);
+        if (isReset || (app && currentApp && app !== currentApp)) {
+          peak = 0; peakAt = 0; lastSentAt = 0;
+          calib = { ...DEFAULT_CALIB };
+        }
+        if (app) currentApp = app;
         lastState = state; // syncReset 포함: 이전 앱 배지/숫자를 패킷 값으로 즉시 덮어쓴다
         if (mySlot && state.calibrations && state.calibrations[mySlot]) {
           calib = { ...DEFAULT_CALIB, ...state.calibrations[mySlot] };
@@ -502,7 +519,7 @@
     }
   }
   if (host) {
-    host.ready.then(() => { drawQr(); broadcastState(); }).catch(() => {
+    host.ready.then(() => { drawQr(); syncResetState(); }).catch(() => {
       $("serverStatus").textContent = "● 서버 연결 실패 (자동 재시도 중)";
     });
   }
@@ -599,6 +616,7 @@
   $("resetAllBtn").addEventListener("click", () =>
     armConfirm($("resetAllBtn"), "전체 초기화 (연결 해제)", () => {
       if (host) host.reset();
+      syncResetState(); // 재입장 폰이 옛 상태를 받지 않게 현재 상태로 덮는다
       showToast("모든 기기 연결을 초기화했습니다");
     }));
   $("newRoomBtn").addEventListener("click", () => {

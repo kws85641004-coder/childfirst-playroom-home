@@ -20,11 +20,14 @@
 // - 스마트폰: 서버 재시작 등으로 timeout/invalid 해제가 오거나, 상태 점검에서
 //   방 소멸/슬롯 해제가 확인되면 같은 팀으로 자동 재입장한다.
 //   선생님이 해제한 경우(kicked/reset/replaced)는 자동 재입장하지 않는다.
-// - 이어하기: 입장 성공 시 {room, team, gen, savedAt}를 localStorage
-//   "ifirst_sensor_resume_v1"에 저장한다(30분 만료). 폰이 새로고침·재스캔으로
-//   다시 들어오면 getResume(room)이 방 코드 일치·30분 이내·서버 slot-check
-//   (valid && !occupied)를 모두 확인한 경우에만 {team, room, gen, savedAt}를
-//   돌려주고, 아니면(다른 방/만료/무효화/점유) 저장값을 지우고 null을 돌려준다.
+// - 이어하기: 입장 성공 시 {room, team, gen, token, savedAt}를 localStorage
+//   "ifirst_sensor_resume_v1"에 저장한다(연결 중에는 savedAt을 갱신해
+//   마지막 연결로부터 30분 만료). 폰이 새로고침·재스캔으로 다시 들어오면
+//   getResume(room)이 방 코드 일치·30분 이내·서버 slot-check
+//   (valid && !occupied)를 모두 확인한 경우에만 {team, room, gen, token, savedAt}를
+//   돌려준다. token은 새로고침 직후 자기 슬롯의 하트비트가 아직 살아 있어
+//   점유로 보이는 경우를 서버가 self로 구분하게 한다. 다른 방/만료/무효화면
+//   저장값을 지우고, 점유·방 소멸 같은 일시 상태면 지우지 않고 잠시 재확인한다.
 //   선생님 해제(kicked/reset)를 받으면 저장값을 자동으로 지운다.
 //   timeout/invalid/replaced는 지우지 않는다(자동 재입장·이어하기 유지).
 //   팀 바꾸기/나가기 같은 명시적 이탈에서는 앱이 clearResume()을 호출한다.
@@ -51,7 +54,7 @@
 //                send(event), slot(), leave() }
 //             opts: {resumeGen: gen} | {resume: true}(저장값에서 gen 조회)
 //                   | getResume() 결과 객체 그대로 | gen 숫자
-//   이어하기: SharedSensor.getResume(room):Promise<{team,room,gen,savedAt}|null>
+//   이어하기: SharedSensor.getResume(room):Promise<{team,room,gen,token,savedAt}|null>
 //             SharedSensor.clearResume()  // 팀 바꾸기/나가기 시 앱이 호출
 //             SharedSensor.saveResume(room, team, gen)  // 보통 자동 저장됨
 //             SharedSensor.peekResume()   // 서버 검증 없는 저장값 조회(표시용)
@@ -75,6 +78,8 @@
   var RESUME_KEY = "ifirst_sensor_resume_v1";
   var RESUME_TTL_MS = 30 * 60 * 1000; // 이어하기 저장 만료 (30분)
   var RESUME_CHECK_TIMEOUT_MS = 8000; // slot-check 무응답 판정
+  var RESUME_RETRY_MS = 3000; // 점유/방 소멸 일시 상태 재확인 간격
+  var RESUME_RETRY_DEADLINE_MS = 15000; // 하트비트 만료(12초)/방 재생성 대기 한도
 
   var APP_LABELS = {
     strike: "타격 챌린지",
@@ -213,22 +218,25 @@
       room: String(v.room),
       team: normTeam(v.team),
       gen: normGen(v.gen),
+      token: typeof v.token === "string" && v.token ? v.token : null,
       savedAt: typeof v.savedAt === "number" && isFinite(v.savedAt) ? v.savedAt : null
     };
   }
-  // saveResume(room, team, gen) 또는 saveResume({room, team, gen, savedAt?}).
+  // saveResume(room, team, gen, token?) 또는 saveResume({room, team, gen, token?, savedAt?}).
   // gen이 없으면(옛 서버 응답 등) 검증할 수 없는 값이라 저장하지 않고 null.
-  function saveResume(room, team, gen) {
+  function saveResume(room, team, gen, token) {
     var savedAt = Date.now();
     if (room && typeof room === "object") {
       team = room.team;
       gen = room.gen;
+      token = room.token;
       if (typeof room.savedAt === "number" && isFinite(room.savedAt)) savedAt = room.savedAt;
       room = room.room;
     }
     var g = normGen(gen);
     if (!room || team === undefined || team === null || team === "" || g === null) return null;
     var value = { room: String(room), team: normTeam(team), gen: g, savedAt: savedAt };
+    if (typeof token === "string" && token) value.token = token;
     try { localStorage.setItem(RESUME_KEY, JSON.stringify(value)); } catch (e) { return null; }
     return value;
   }
@@ -243,11 +251,12 @@
   }
   // 방/팀/gen이 모두 일치할 때만 지운다(team/gen 생략 시 그 항목은 비교하지 않음).
   // 늦게 도착한 옛 연결의 해제 통지가 새 팀 저장값을 지우지 않게 하는 용도.
-  function clearResumeIf(room, team, gen) {
+  function clearResumeIf(room, team, gen, token) {
     var cur = peekResume();
     if (!cur || cur.room !== String(room)) return;
     if (team !== undefined && team !== null && String(cur.team) !== String(normTeam(team))) return;
     if (gen !== undefined && gen !== null && cur.gen !== normGen(gen)) return;
+    if (token !== undefined && token !== null && cur.token !== token) return;
     clearResume();
   }
   function resumeExpired(savedAt) {
@@ -257,9 +266,13 @@
     return age > RESUME_TTL_MS;
   }
   // 진입 시 이어하기 검증: 방 코드 일치 + 30분 이내 + 서버 slot-check
-  // (valid && !occupied)를 모두 만족할 때만 {team, room, gen, savedAt} 반환.
-  // 다른 방/만료/무효화(kick·reset)/점유면 저장값을 즉시 지우고 null.
-  // 네트워크 오류·무응답·5xx 같은 일시 장애에서는 null만 돌려주고 저장값은
+  // (valid && !occupied)를 모두 만족할 때만 {team, room, gen, token, savedAt} 반환.
+  // 다른 방/만료/무효화(kick·reset·교체)면 저장값을 즉시 지우고 null.
+  // 점유(valid인데 occupied)와 방 소멸(exists=false)은 일시 상태일 수 있다:
+  // 새로고침 직후 자기 하트비트가 남아 있거나(token 없는 옛 저장값), 서버
+  // 재시작 뒤 호스트가 같은 방을 다시 만드는 중일 수 있어, 지우지 않고
+  // 하트비트 만료/방 재생성을 기다리며 잠시 재확인한 뒤 null을 돌려준다.
+  // 네트워크 오류·무응답·5xx 같은 일시 장애에서도 null만 돌려주고 저장값은
   // 남긴다(다음 진입 때 다시 검증하므로 안전하고, 서버 기상 지연에 지워지지 않는다).
   function getResume(room) {
     var cur = peekResume();
@@ -268,34 +281,50 @@
       clearResume();
       return Promise.resolve(null);
     }
-    var url = liveBase() + "/api/live/" + APP + "/" + encodeURIComponent(cur.room) +
-      "/slot-check?slot=" + encodeURIComponent(cur.team) + "&gen=" + encodeURIComponent(cur.gen);
-    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    var timer = ctrl ? setTimeout(function () {
-      try { ctrl.abort(); } catch (e) {}
-    }, RESUME_CHECK_TIMEOUT_MS) : null;
-    function done() { if (timer) clearTimeout(timer); }
-    var opts = { cache: "no-store" };
-    if (ctrl) opts.signal = ctrl.signal;
-    return fetch(url, opts).then(function (r) {
-      return r.json().catch(function () { return null; }).then(function (d) {
-        done();
-        if (!r.ok) {
-          // 방 소멸(404) 등 확정 거절이면 지우고, 5xx 일시 장애면 남긴다.
-          if (r.status >= 400 && r.status < 500) clearResumeIf(cur.room, cur.team, cur.gen);
+    var deadline = Date.now() + RESUME_RETRY_DEADLINE_MS;
+    function check() {
+      // 재확인 사이에 저장값이 바뀌었으면(새 입장 등) 옛 검증 결과를 버린다.
+      var now = peekResume();
+      if (!now || now.room !== cur.room || String(now.team) !== String(cur.team) ||
+          now.gen !== cur.gen || now.token !== cur.token) return Promise.resolve(null);
+      var url = liveBase() + "/api/live/" + APP + "/" + encodeURIComponent(cur.room) +
+        "/slot-check?slot=" + encodeURIComponent(cur.team) + "&gen=" + encodeURIComponent(cur.gen) +
+        (cur.token ? "&token=" + encodeURIComponent(cur.token) : "");
+      var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () {
+        try { ctrl.abort(); } catch (e) {}
+      }, RESUME_CHECK_TIMEOUT_MS) : null;
+      function done() { if (timer) clearTimeout(timer); }
+      function retryOrNull() {
+        if (Date.now() + RESUME_RETRY_MS > deadline) return null;
+        return new Promise(function (resolve) { setTimeout(resolve, RESUME_RETRY_MS); })
+          .then(check);
+      }
+      var opts = { cache: "no-store" };
+      if (ctrl) opts.signal = ctrl.signal;
+      return fetch(url, opts).then(function (r) {
+        return r.json().catch(function () { return null; }).then(function (d) {
+          done();
+          if (!r.ok) {
+            // 4xx 확정 거절이면 지우고, 5xx 일시 장애면 남긴다.
+            if (r.status >= 400 && r.status < 500) clearResumeIf(cur.room, cur.team, cur.gen, cur.token);
+            return null;
+          }
+          if (d && d.exists === false) return retryOrNull(); // 방 재생성 대기, 저장값 유지
+          var genOk = !d || d.gen === undefined || d.gen === null || normGen(d.gen) === cur.gen;
+          if (d && d.valid && !d.occupied && genOk) {
+            return { team: cur.team, room: cur.room, gen: cur.gen, token: cur.token, savedAt: cur.savedAt };
+          }
+          if (d && d.valid && d.occupied && genOk) return retryOrNull(); // 점유 해소 대기, 저장값 유지
+          clearResumeIf(cur.room, cur.team, cur.gen, cur.token);
           return null;
-        }
-        var genOk = !d || d.gen === undefined || d.gen === null || normGen(d.gen) === cur.gen;
-        if (d && d.valid && !d.occupied && genOk) {
-          return { team: cur.team, room: cur.room, gen: cur.gen, savedAt: cur.savedAt };
-        }
-        clearResumeIf(cur.room, cur.team, cur.gen);
-        return null;
+        });
+      }).catch(function () {
+        done();
+        return null; // 네트워크 오류/무응답: 저장값 유지, 이번 진입만 팀 선택으로
       });
-    }).catch(function () {
-      done();
-      return null; // 네트워크 오류/무응답: 저장값 유지, 이번 진입만 팀 선택으로
-    });
+    }
+    return check();
   }
 
   // ---- 강제 정리(FORCE_CLEANUP) 레지스트리 ----
@@ -623,10 +652,12 @@
   function createDevice(appName, room, handlers) {
     handlers = handlers || {};
     var joinedSlot = null;
+    var joinedToken = null; // 현재 슬롯 토큰(자기 슬롯 재입장 시 self 판정용)
     var leaving = false;
     var rejoinTimer = null;
     var rejoinAttempts = 0;
     var rejoinInFlight = false;
+    var joinAttemptSeq = 0; // 입장 세대: 옛 응답이 joinedSlot·이어하기 저장값을 덮지 않게 한다
     var hitSeq = 0;
     var probeTimer = null;
     var probeCancel = null;
@@ -650,6 +681,7 @@
           clearResumeIf(room, joinedSlot);
         }
         joinedSlot = null;
+        joinedToken = null;
         if (handlers.onKicked) handlers.onKicked(reason);
       }
     });
@@ -662,44 +694,55 @@
     // 자동 재입장(timeout/점검/online)은 resumeGen 없이 입장한다: 서버 재시작으로
     // 방이 재생성되면 gen이 초기화돼 이어하기 대조로는 재입장이 막히기 때문이다.
     // 성공하면 새 gen으로 저장값이 갱신된다.
-    function joinDevice(slot, resumeGen) {
+    function joinDevice(slot, resumeGen, resumeToken) {
       var g = normGen(resumeGen);
-      var attempt = g === null ? dev.join(slot) : dev.join(slot, { resumeGen: g });
+      var tk = typeof resumeToken === "string" && resumeToken ? resumeToken : null;
+      // 자동 재입장은 현재 토큰을 실어 자기 슬롯 교체로 gen이 오르지 않게 한다.
+      if (!tk && joinedToken && String(joinedSlot) === String(slot)) tk = joinedToken;
+      var opts = {};
+      if (g !== null) opts.resumeGen = g;
+      if (tk) opts.token = tk;
+      var seq = ++joinAttemptSeq;
+      var attempt = dev.join(slot, opts);
       return attempt.then(function (j) {
-        if (!leaving) {
+        if (!leaving && seq === joinAttemptSeq) {
           joinedSlot = slot;
-          saveResume(room, j && j.slot !== undefined && j.slot !== null ? j.slot : slot, j && j.gen);
+          joinedToken = j && typeof j.token === "string" && j.token ? j.token : null;
+          saveResume(room, j && j.slot !== undefined && j.slot !== null ? j.slot : slot, j && j.gen, joinedToken);
         }
         return j;
       }, function (e) {
-        if (g !== null && e && e.status) clearResumeIf(room, slot, g);
+        if (seq === joinAttemptSeq && g !== null && e && e.status) clearResumeIf(room, slot, g, tk);
         throw e;
       });
     }
-    // join 옵션에서 resumeGen을 뽑는다.
-    // {resumeGen} | getResume() 결과({gen,...}) | {resume:true}(저장값 조회) | gen 숫자.
+    // join 옵션에서 resumeGen/token을 뽑는다.
+    // {resumeGen,token?} | getResume() 결과({gen,token,...}) | {resume:true}(저장값 조회) | gen 숫자.
     // {resume:true}인데 맞는 저장값이 없으면 일반 입장으로 진행한다.
-    function resolveResumeGen(slot, opts) {
-      if (opts === undefined || opts === null) return null;
-      if (typeof opts === "number" || typeof opts === "string") return normGen(opts);
-      if (typeof opts !== "object") return null;
+    function resolveResume(slot, opts) {
+      if (opts === undefined || opts === null) return { gen: null, token: null };
+      if (typeof opts === "number" || typeof opts === "string") return { gen: normGen(opts), token: null };
+      if (typeof opts !== "object") return { gen: null, token: null };
       var g = normGen(opts.resumeGen !== undefined ? opts.resumeGen : opts.gen);
-      if (g !== null) return g;
+      if (g !== null) {
+        return { gen: g, token: typeof opts.token === "string" && opts.token ? opts.token : null };
+      }
       if (opts.resume) {
         var cur = peekResume();
         if (cur && cur.room === String(room) && String(cur.team) === String(normTeam(slot)) &&
             cur.gen !== null && !resumeExpired(cur.savedAt)) {
-          return cur.gen;
+          return { gen: cur.gen, token: cur.token };
         }
         if (cur && resumeExpired(cur.savedAt)) clearResume();
       }
-      return null;
+      return { gen: null, token: null };
     }
 
     function scheduleRejoin() {
       if (rejoinTimer || rejoinInFlight || leaving || !joinedSlot) return;
       if (rejoinAttempts >= REJOIN_MAX_ATTEMPTS) {
         joinedSlot = null;
+        joinedToken = null;
         rejoinAttempts = 0;
         if (handlers.onKicked) handlers.onKicked("timeout");
         return;
@@ -737,7 +780,14 @@
         var connected = data.slots.some(function (x) {
           return Number(x.slot) === Number(joinedSlot) && x.connected;
         });
-        if (!connected) scheduleRejoin();
+        if (!connected) { scheduleRejoin(); return; }
+        // 연결이 살아 있는 동안 이어하기 만료를 미룬다(긴 수업 중 새로고침 대비).
+        // 저장값이 현재 방/팀/gen/token과 일치할 때만 savedAt을 갱신한다.
+        var cur = peekResume();
+        if (cur && cur.room === String(room) && String(cur.team) === String(normTeam(joinedSlot)) &&
+            cur.token === joinedToken && cur.gen !== null) {
+          saveResume(room, joinedSlot, cur.gen, joinedToken);
+        }
       });
     }
     // 네트워크 복귀 시 옛 EventSource를 닫고 같은 팀으로 새로 입장해
@@ -784,7 +834,9 @@
     // 종료/강제 정리: EventSource·하트비트·재입장/점검 타이머와 TTS를 정리한다.
     function leaveDevice() {
       leaving = true;
+      joinAttemptSeq++; // 진행 중인 입장 응답 무효화 (강제 정리 포함)
       joinedSlot = null;
+      joinedToken = null;
       if (rejoinTimer) { clearTimeout(rejoinTimer); rejoinTimer = null; }
       stopWatch();
       dev.leave();
@@ -799,7 +851,8 @@
         rejoinAttempts = 0;
         if (rejoinTimer) { clearTimeout(rejoinTimer); rejoinTimer = null; }
         startWatch();
-        return joinDevice(slot, resolveResumeGen(slot, opts));
+        var resume = resolveResume(slot, opts);
+        return joinDevice(slot, resume.gen, resume.token);
       },
       // 이어하기 한 번에: getResume(room) 검증 후 resumeGen을 실어 입장한다.
       // 이어할 수 없으면 입장하지 않고 null로 resolve한다(팀 선택 화면 표시).
@@ -807,7 +860,7 @@
       joinResume: function () {
         return getResume(room).then(function (r) {
           if (!r) return null;
-          return api.join(r.team, { resumeGen: r.gen });
+          return api.join(r.team, { resumeGen: r.gen, token: r.token });
         });
       },
       send: function (event) {

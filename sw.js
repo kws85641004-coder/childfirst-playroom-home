@@ -1,4 +1,4 @@
-const CACHE_NAME = "ifirst-playroom-home-v119";
+const CACHE_NAME = "ifirst-playroom-home-v120";
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -179,6 +179,7 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      // ?v= 버스터가 붙은 주소도 프리캐시(쿼리 없는 주소)에 닿도록 검색 무시
+      .catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });

@@ -5,12 +5,13 @@ function lock(){try{var p=screen.orientation.lock('portrait-primary');if(p&&p.ca
 var released=false;
 function fs(){if(released)return;if(document.fullscreenElement){lock();return;}try{var p=document.documentElement.requestFullscreen({navigationUI:'hide'});if(p&&p.then)p.then(lock).catch(function(){});}catch(e){}}
 addEventListener('click',fs);
-window.releaseMobileLock=function(){released=true;try{if(document.fullscreenElement)document.exitFullscreen();}catch(e){}try{screen.orientation.unlock();}catch(e){}};
+window.releaseMobileLock=function(){released=true;if(ov){ov.remove();ov=null;}try{if(document.fullscreenElement)document.exitFullscreen();}catch(e){}try{screen.orientation.unlock();}catch(e){}};
 document.addEventListener('fullscreenchange',lock);
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')lock();});
 
 var ov=null;
 function checkOrient(){
+  if(released){if(ov){ov.remove();ov=null;}return;}
   var landscape=window.innerWidth>window.innerHeight;
   if(landscape&&!ov){
     ov=document.createElement('div');
@@ -106,7 +107,7 @@ window.showDisconnect=function(reason,onReconnect){
   }
   if(!teacher){
     var exitBtn=mkBtn('나가기',false);
-    exitBtn.onclick=function(e){e.stopPropagation();try{window.close();}catch(e){}msgEl.textContent='창을 닫아 주세요.';};
+    exitBtn.onclick=function(e){e.stopPropagation();if(window.releaseMobileLock)window.releaseMobileLock();try{window.close();}catch(e){}msgEl.textContent='창을 닫아 주세요.';};
     btnRow.appendChild(exitBtn);
   }
   card.appendChild(msgEl);card.appendChild(btnRow);

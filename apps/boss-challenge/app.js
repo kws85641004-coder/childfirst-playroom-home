@@ -120,6 +120,7 @@
     var resumeRefreshGen = 0;
     var joinInFlight = false;
     var wakeLockObj = null;
+    var wakeLockPending = false;
     var lockUnlocked = false;
     var lockHold = null;
     function setJoinMsg(text) { var el = $("deviceMsg"); if (el) el.textContent = text || ""; }
@@ -152,14 +153,16 @@
     function acquireWakeLock() {
       try {
         if (!navigator.wakeLock || typeof navigator.wakeLock.request !== "function") return;
-        if (wakeLockObj) return;
+        if (wakeLockObj || wakeLockPending) return;
+        wakeLockPending = true;
         navigator.wakeLock.request("screen").then(function (wl) {
+          wakeLockPending = false;
           wakeLockObj = wl;
           if (wl && typeof wl.addEventListener === "function") {
             wl.addEventListener("release", function () { if (wakeLockObj === wl) wakeLockObj = null; });
           }
           if (!mySlot) releaseWakeLock();
-        }).catch(function () {});
+        }).catch(function () { wakeLockPending = false; });
       } catch (e) {}
     }
     function releaseWakeLock() {
@@ -209,6 +212,8 @@
     }
     function lockHoldTick() {
       if (!lockHold) return;
+      // 화면이 꺼졌거나 앱이 가려진 동안 흐른 시간으로는 잠금이 풀리지 않는다.
+      if (document.hidden) { cancelLockHold(); return; }
       var pct = (Date.now() - lockHold.start) / 3000 * 100;
       setLockGauge(pct);
       if (pct >= 100) { lockHold = null; unlockTouchLock(); return; }
@@ -449,7 +454,7 @@
       if (now - lastSendAt < Math.max(150, myCal.cooldownMs)) return;
       lastSendAt = now;
       const power = Math.min(300, Math.round(p * 10 * myCal.multiplier));
-      dev.send({ type: "hit", power });
+      dev.send({ type: "hit", power }).catch(() => {});
       if (navigator.vibrate) navigator.vibrate(40);
     }
     // phase와 무관하게 항상 전송한다 (판정은 태블릿).
@@ -464,7 +469,7 @@
         if (mag >= myCal.sensitivity && now - lastSendAt >= 150) {
           lastSendAt = now;
           if (navigator.vibrate) navigator.vibrate(40);
-          dev.send({ type: "hit", power: Math.min(300, Math.round(mag * 10 * myCal.multiplier)) });
+          dev.send({ type: "hit", power: Math.min(300, Math.round(mag * 10 * myCal.multiplier)) }).catch(() => {});
         }
         return;
       }
