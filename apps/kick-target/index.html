@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>목표 채우기 · 아이퍼스트 플레이룸</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="../../manifest.json">
+<meta name="theme-color" content="#090c12">
+</head>
+<body>
+<div class="viewport-wrap" id="viewportWrap">
+  <div class="stage" id="stage">
+
+    <!-- 로비 -->
+    <section class="view" id="lobbyView">
+      <div class="top-bar">
+        <div class="brand-title">🎯 목표 채우기</div>
+        <div class="server-status" id="serverStatus">서버 연결 중…</div>
+        <div class="top-actions">
+          <button type="button" class="ctrl-btn big" id="exitBtn">✕ 나가기</button>
+        </div>
+      </div>
+      <div class="lobby-main">
+        <div class="panel lobby-qr">
+          <div class="qr-wrap"><canvas id="qrCanvas" width="280" height="280"></canvas></div>
+          <div class="room-code">방 코드 <b id="roomCode">----</b></div>
+          <div class="guide">미트 폰 카메라로 QR을 찍고 자기 팀 번호를 선택하세요.<br>타격·보스·릴레이와 같은 공용 QR이라 다시 찍지 않아도 돼요.</div>
+          <button type="button" class="ctrl-btn danger wide" id="resetAllBtn">전체 초기화 (연결 해제)</button>
+        </div>
+        <div class="panel lobby-settings">
+          <div class="setting-head">
+            <div class="setting-label">연결된 팀</div>
+            <div class="connected-count" id="connectedCount">연결 0팀</div>
+          </div>
+          <div class="team-chips" id="teamChips"></div>
+          <div class="setting-hint">연결된 팀만 경기에 참가해요. 연결된 팀을 누르면 연결을 해제합니다.</div>
+
+          <div class="setting-grid">
+            <div>
+              <div class="setting-label">목표 개수 <span class="setting-range">(10~100개)</span></div>
+              <div class="stepper">
+                <button type="button" class="ctrl-btn step-btn" data-goal="-10">-10</button>
+                <button type="button" class="ctrl-btn step-btn" data-goal="-1">-1</button>
+                <input type="number" id="goalInput" min="10" max="100" step="1" value="30">
+                <button type="button" class="ctrl-btn step-btn" data-goal="1">+1</button>
+                <button type="button" class="ctrl-btn step-btn" data-goal="10">+10</button>
+              </div>
+              <div class="preset-row" id="goalPresetRow">
+                <button type="button" class="ctrl-btn preset-btn" data-goal-preset="10">10개</button>
+                <button type="button" class="ctrl-btn preset-btn" data-goal-preset="20">20개</button>
+                <button type="button" class="ctrl-btn preset-btn" data-goal-preset="30">30개</button>
+                <button type="button" class="ctrl-btn preset-btn" data-goal-preset="50">50개</button>
+                <button type="button" class="ctrl-btn preset-btn" data-goal-preset="100">100개</button>
+              </div>
+            </div>
+            <div>
+              <div class="setting-label">감도 <span class="setting-range">(숫자가 클수록 둔감)</span></div>
+              <div class="stepper">
+                <button type="button" class="ctrl-btn step-btn" data-sens="-1">-1</button>
+                <input type="number" id="sensInput" min="4" max="30" step="1" value="12">
+                <button type="button" class="ctrl-btn step-btn" data-sens="1">+1</button>
+              </div>
+              <div class="preset-row" id="sensPresetRow">
+                <button type="button" class="ctrl-btn preset-btn" data-sens-preset="8">예민 8</button>
+                <button type="button" class="ctrl-btn preset-btn" data-sens-preset="12">보통 12</button>
+                <button type="button" class="ctrl-btn preset-btn" data-sens-preset="16">둔감 16</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="rank-row">
+            <div>
+              <div class="setting-label">순위 표시</div>
+              <div class="setting-hint">꺼짐이면 순위 없이 모두 축하하는 결과 화면이 나와요.</div>
+            </div>
+            <div class="toggle-row">
+              <button type="button" class="ctrl-btn toggle-btn" id="rankOnBtn">켜짐</button>
+              <button type="button" class="ctrl-btn toggle-btn" id="rankOffBtn">꺼짐</button>
+            </div>
+          </div>
+
+          <button type="button" class="ctrl-btn start-btn" id="startBtn">▶ 시작 (3·2·1)</button>
+          <div class="start-hint" id="startHint">연결된 팀이 있어야 시작할 수 있어요.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 진행 -->
+    <section class="view" id="playView" style="display:none">
+      <div class="top-bar">
+        <div class="brand-title">🎯 목표 채우기</div>
+        <div class="timer-box" id="timerBox">00:00</div>
+        <div class="stat-box" id="doneBox">완료 0/0팀</div>
+        <div class="stat-box" id="goalBox">목표 30개</div>
+        <div class="top-actions">
+          <button type="button" class="ctrl-btn big primary" id="finishBtn">🏁 끝내기</button>
+          <button type="button" class="ctrl-btn big danger" id="stopBtn">그만하기</button>
+        </div>
+      </div>
+      <div class="team-grid" id="teamGrid"></div>
+      <div class="play-hint">카드의 큰 숫자는 남은 개수예요. 폰이 끊긴 팀은 카드를 눌러 수동으로 +1 할 수 있어요.</div>
+    </section>
+
+    <!-- 결과 -->
+    <section class="view" id="resultView" style="display:none">
+      <div class="result-title" id="resultTitle">🏆 목표 채우기 결과</div>
+      <div class="result-sub" id="resultSub"></div>
+      <div class="podium" id="podium"></div>
+      <div class="celebrate" id="celebrate" style="display:none"></div>
+      <div class="rank-list" id="rankList"></div>
+      <div class="result-actions">
+        <button type="button" class="ctrl-btn big primary" id="againBtn">▶ 다시 시작</button>
+        <button type="button" class="ctrl-btn big" id="lobbyBtn">로비로</button>
+        <button type="button" class="ctrl-btn big" id="resultExitBtn">✕ 나가기</button>
+      </div>
+    </section>
+
+    <!-- 3·2·1 카운트다운 -->
+    <div class="countdown" id="countdown" style="display:none">
+      <div class="countdown-label">준비하세요!</div>
+      <div class="countdown-num" id="countdownNum">3</div>
+      <button type="button" class="ctrl-btn big" id="countdownCancelBtn">취소</button>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+
+<!-- 모바일 센서 뷰 (기존 strike 패턴) -->
+<div class="mobile-view" id="mobileView" style="display:none">
+  <section class="mobile-screen" id="teamSelectScreen">
+    <div class="mobile-title">🎯 목표 채우기</div>
+    <div class="mobile-guide">내 팀 번호를 선택하세요</div>
+    <div class="mobile-team-grid" id="mobileTeamGrid"></div>
+    <div class="mobile-msg" id="mobileMsg"></div>
+  </section>
+  <section class="mobile-screen" id="sensorScreen" style="display:none">
+    <div class="mobile-team-label" id="mobileTeamLabel">1팀</div>
+    <div class="mobile-phase" id="mobilePhase">대기 중</div>
+    <div class="mobile-stats">
+      <div>내 타격<b id="myCount">0회</b></div>
+      <div>남은 개수<b id="myRemain">-</b></div>
+    </div>
+    <button type="button" class="mobile-btn" id="motionPermBtn" style="display:none">센서 권한 허용하기</button>
+    <button type="button" class="mobile-btn lock-btn" id="lockBtn">🔒 터치 잠금 (미트 부착용)</button>
+    <div class="mobile-guide">미트에 폰을 단단히 붙이고 목표 개수만큼 세게 쳐 보세요!</div>
+  </section>
+  <div class="touch-lock" id="touchLock" style="display:none">
+    <div class="lock-icon">🔒</div>
+    <div>터치 잠금 중<br><small>해제하려면 3초간 길게 누르세요</small></div>
+  </div>
+</div>
+
+<script src="../../assets/live/qrcode.js"></script>
+<script src="../../assets/live/live-client.js"></script>
+<script src="../../assets/live/shared-sensor.js"></script>
+<script src="../../assets/sound.js"></script>
+<script src="../../assets/start-sound.js"></script>
+<script src="../../assets/end-sound.js"></script>
+<script src="../../assets/tts.js"></script>
+<script src="app.js"></script>
+<script src="../../assets/fs-keep.js"></script>
+<script src="../../assets/mobile-lock.js"></script>
+</body>
+</html>

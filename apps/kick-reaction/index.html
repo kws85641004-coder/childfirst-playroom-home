@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>반응 대결 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <header class="top-bar">
+        <div class="brand-title">⚡ 반응 대결</div>
+        <div class="status-pill" id="statusPill">로비</div>
+        <div class="top-actions">
+          <button type="button" class="ctrl-btn big" id="lobbyBtn" style="display:none">로비로</button>
+          <button type="button" class="ctrl-btn big" id="exitBtn">✕ 나가기</button>
+        </div>
+      </header>
+
+      <!-- 로비 -->
+      <section class="view" id="lobbyView">
+        <div class="lobby-cols">
+          <div class="lobby-left">
+            <div class="qr-wrap"><canvas id="qrCanvas" width="300" height="300"></canvas></div>
+            <div class="room-code">방 코드 <b id="roomCode">----</b></div>
+            <div class="server-status" id="serverStatus">서버 연결 중…</div>
+            <div class="guide">폰 카메라로 QR을 찍고 자기 팀 번호를 선택하세요.<br>타격 챌린지에서 연결한 미트 폰은 그대로 이어집니다.<br>무료 서버라 첫 연결이 느릴 수 있어요.</div>
+          </div>
+          <div class="lobby-right">
+            <div class="setting-label">연결팀 (1~10팀)</div>
+            <div class="slot-list" id="slotList"></div>
+            <div class="setting-row">
+              <div class="setting-block">
+                <div class="setting-label">폰 감도 <span class="setting-hint">낮을수록 민감</span></div>
+                <div class="stepper">
+                  <button type="button" class="ctrl-btn step-btn" id="sensMinusBtn">−</button>
+                  <div class="stepper-value" id="sensValue">12</div>
+                  <button type="button" class="ctrl-btn step-btn" id="sensPlusBtn">+</button>
+                </div>
+              </div>
+              <div class="setting-block grow">
+                <div class="setting-label">판수</div>
+                <div class="preset-row" id="roundsRow">
+                  <button type="button" class="ctrl-btn preset-btn" data-rounds="3">3판</button>
+                  <button type="button" class="ctrl-btn preset-btn selected" data-rounds="5">5판</button>
+                  <button type="button" class="ctrl-btn preset-btn" data-rounds="10">10판</button>
+                </div>
+              </div>
+            </div>
+            <div class="guide left">「준비」 뒤 1.5~4.5초 사이 랜덤으로 「차!」 신호가 나옵니다.<br>신호 전에 차면 부정출발, 1초 안에 못 차면 놓침으로 1.000초 처리됩니다.</div>
+            <button type="button" class="ctrl-btn huge primary wide" id="startBtn">⚡ 대결 시작</button>
+            <button type="button" class="ctrl-btn big danger wide" id="resetAllBtn">전체 초기화 (연결 해제)</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 진행 -->
+      <section class="view" id="playView" style="display:none">
+        <div class="signal-banner" id="signalBanner">
+          <div class="signal-text" id="signalText">준비…</div>
+          <div class="signal-sub" id="signalSub"></div>
+          <button type="button" class="ctrl-btn big primary next-btn" id="nextBtn" style="display:none">다음 판 ▶</button>
+        </div>
+        <div class="team-grid" id="teamGrid"></div>
+      </section>
+
+      <!-- 결과 -->
+      <section class="view" id="resultView" style="display:none">
+        <div class="result-title">🏆 반응 대결 결과 <span class="result-sub">평균 반응속도 순위</span></div>
+        <div class="podium" id="podium"></div>
+        <div class="rank-list" id="rankList"></div>
+        <div class="result-btns">
+          <button type="button" class="ctrl-btn huge primary" id="againBtn">⚡ 다시 대결</button>
+          <button type="button" class="ctrl-btn huge" id="resultLobbyBtn">로비로</button>
+        </div>
+      </section>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+
+  <!-- 모바일 센서 뷰 (기존 strike 패턴 재사용) -->
+  <div class="mobile-view" id="mobileView" style="display:none">
+    <section class="mobile-screen" id="teamSelectScreen">
+      <div class="mobile-title">⚡ 반응 대결</div>
+      <div class="mobile-guide">내 팀 번호를 선택하세요</div>
+      <div class="mobile-team-grid" id="mobileTeamGrid"></div>
+      <div class="mobile-msg" id="mobileMsg"></div>
+    </section>
+    <section class="mobile-screen" id="sensorScreen" style="display:none">
+      <div class="mobile-team-label" id="mobileTeamLabel">1팀</div>
+      <div class="mobile-round" id="mobileRound"></div>
+      <div class="mobile-phase" id="mobilePhase">대기 중</div>
+      <div class="mobile-stats">
+        <div>직전 기록<b id="myLast">—</b></div>
+        <div>내 평균<b id="myAvg">—</b></div>
+      </div>
+      <button type="button" class="mobile-btn" id="motionPermBtn" style="display:none">센서 권한 허용하기</button>
+      <button type="button" class="mobile-btn lock-btn" id="lockBtn">🔒 터치 잠금 (미트 부착용)</button>
+      <div class="mobile-guide">미트에 폰을 단단히 붙이세요.<br>「차!」 신호가 나오면 바로 차세요!</div>
+    </section>
+    <div class="touch-lock" id="touchLock" style="display:none">
+      <div class="lock-icon">🔒</div>
+      <div>터치 잠금 중<br><small>해제하려면 3초간 길게 누르세요</small></div>
+    </div>
+  </div>
+
+  <script src="../../assets/live/qrcode.js"></script>
+  <script src="../../assets/live/live-client.js"></script>
+<script src="../../assets/live/shared-sensor.js"></script>
+  <script src="../../assets/sound.js"></script>
+  <script src="../../assets/end-sound.js"></script>
+  <script src="../../assets/tts.js"></script>
+  <script src="app.js"></script>
+  <script src="../../assets/fs-keep.js"></script>
+  <script src="../../assets/mobile-lock.js"></script>
+</body>
+</html>

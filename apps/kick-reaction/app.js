@@ -1,0 +1,690 @@
+(function () {
+  "use strict";
+  var HOME_KEY = "ifirst_playroom_home_v1";
+  var KEY = "ifirst_kick_reaction_v1";
+  var TEAM_COLORS = ["#4ea8de", "#ef476f", "#52b788", "#ffd166", "#f77f00",
+    "#a78bfa", "#22d3ee", "#f472b6", "#a3e635", "#facc15"];
+  var PENALTY = 1.0;          // 부정출발·놓침 기록 (초)
+  var SIGNAL_WINDOW_MS = 1000; // 신호 후 이 안에 도착해야 유효
+  var FALSE_FLOOR_SEC = 0.1;   // 신호 직후 이보다 빠르면 신호 전 킥으로 판정
+  var DEFAULT_CAL = { sensitivity: 12, multiplier: 1.0, cooldownMs: 300 };
+
+  var params = new URLSearchParams(location.search);
+  var isDevice = params.get("join") === "1";
+
+  var soundOn = true, tvPad = false;
+  try {
+    var home = JSON.parse(localStorage.getItem(HOME_KEY) || "{}");
+    soundOn = home.soundOn !== false;
+    tvPad = Boolean(home.tvPad);
+  } catch (e) {}
+  document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
+
+  function $(id) { return document.getElementById(id); }
+  var viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+
+  function tone(freq, dur, vol, delay) {
+    if (soundOn && window.FxSound) FxSound.tone(freq, dur, delay || 0, vol || 0.12);
+  }
+  function speak(text) {
+    if (!soundOn || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "ko-KR"; u.rate = 1.1; u.volume = 1.0;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function fmtSec(sec) { return sec.toFixed(3); }
+  function recordText(rec) {
+    if (!rec) return "—";
+    if (rec.kind === "false") return "부정출발";
+    if (rec.kind === "miss") return "놓침";
+    return fmtSec(rec.score) + "초";
+  }
+
+  // ================= 모바일 센서 뷰 (기존 strike 패턴 재사용) =================
+  // 공용 센서 방("strike")을 타격·보스·릴레이와 공유한다.
+  // - 호스트가 반응 대결이면(app="kick-reaction") 판마다 임계값을 넘는 순간 1회만 즉시 전송
+  // - 다른 앱 호스트면(phase="running") strike식 피크 수집 후 파워 전송으로 호환
+  if (isDevice) {
+    viewportWrap.style.display = "none";
+    $("mobileView").style.display = "block";
+    var room = params.get("room") || "";
+    var mySlot = null;
+    var hostPhase = "idle";   // idle | running | paused | finished
+    var kickPhase = null;     // ready | signal | roundEnd (반응 대결 호스트일 때만)
+    var kickRound = 0, kickTotal = 0;
+    var sensitivity = DEFAULT_CAL.sensitivity;
+    var calib = { sensitivity: DEFAULT_CAL.sensitivity, multiplier: 1.0, cooldownMs: 300 };
+    var sentForRound = 0;
+    var peak = 0, peakAt = 0, lastSentAt = 0;
+
+    var dev = (window.SharedSensor && room) ? SharedSensor.createDevice("kick-reaction", room, {
+      onHostState: function (state) {
+        if (!state) return;
+        hostPhase = state.phase || "idle";
+        if (state.app === "kick-reaction") {
+          kickPhase = state.kickPhase || null;
+          kickRound = Number(state.round) || 0;
+          kickTotal = Number(state.totalRounds) || 0;
+          if (Number(state.sensitivity) > 0) sensitivity = Number(state.sensitivity);
+          if (hostPhase === "idle" || hostPhase === "finished") sentForRound = 0;
+        } else {
+          kickPhase = null;
+          if (mySlot && state.calibrations && state.calibrations[mySlot]) {
+            calib = {
+              sensitivity: Number(state.calibrations[mySlot].sensitivity) || DEFAULT_CAL.sensitivity,
+              multiplier: Number(state.calibrations[mySlot].multiplier) || 1.0,
+              cooldownMs: Number(state.calibrations[mySlot].cooldownMs) || 300
+            };
+            sensitivity = calib.sensitivity;
+          }
+        }
+        if (mySlot && state.results && state.results[mySlot]) {
+          $("myLast").textContent = state.results[mySlot].last || "—";
+          $("myAvg").textContent = state.results[mySlot].avg || "—";
+        }
+        syncMobile();
+      },
+      onKicked: function (reason) {
+        mySlot = null;
+        sentForRound = 0;
+        $("sensorScreen").style.display = "none";
+        $("touchLock").style.display = "none";
+        var reconnect = function () {
+          $("teamSelectScreen").style.display = "flex";
+          $("mobileMsg").textContent = "연결이 해제됐어요. 팀을 다시 선택하세요.";
+        };
+        if (window.showDisconnect) window.showDisconnect(reason, reconnect);
+        else reconnect();
+      }
+    }) : null;
+    if (!dev) $("mobileMsg").textContent = "방 정보가 없어요. TV 화면의 QR을 다시 스캔해 주세요.";
+
+    function syncMobile() {
+      var el = $("mobilePhase");
+      var cls = "mobile-phase", text = "대기 중";
+      if (kickPhase === "ready") { cls += " ready"; text = "준비… 차지 마세요!"; }
+      else if (kickPhase === "signal") { cls += " signal"; text = "차! 지금!"; }
+      else if (kickPhase === "roundEnd") { text = "판 종료"; }
+      else if (hostPhase === "running") { cls += " signal"; text = "🔥 측정 중!"; }
+      else if (hostPhase === "paused") { text = "일시정지"; }
+      else if (hostPhase === "finished") { cls += " finished"; text = "종료 (잠금)"; }
+      el.className = cls;
+      el.textContent = text;
+      $("mobileRound").textContent =
+        (kickPhase && kickTotal) ? kickRound + " / " + kickTotal + "판" : "";
+    }
+
+    var grid = $("mobileTeamGrid");
+    for (var i = 1; i <= 10; i++) {
+      (function (slot) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "mobile-team-btn";
+        btn.textContent = slot + "팀";
+        btn.addEventListener("click", function () {
+          if (!dev) { $("mobileMsg").textContent = "서버에 연결할 수 없어요."; return; }
+          var join = function () {
+            $("mobileMsg").textContent = "연결 중…";
+            dev.join(slot).then(function () {
+              mySlot = slot;
+              sentForRound = 0;
+              $("myLast").textContent = "—";
+              $("myAvg").textContent = "—";
+              $("mobileTeamLabel").textContent = slot + "팀";
+              $("teamSelectScreen").style.display = "none";
+              $("sensorScreen").style.display = "flex";
+              syncMobile();
+              if (typeof DeviceMotionEvent !== "undefined" &&
+                  typeof DeviceMotionEvent.requestPermission === "function") {
+                $("motionPermBtn").style.display = "block";
+              }
+            }).catch(function () {
+              $("mobileMsg").textContent = "입장에 실패했어요. 잠시 후 다시 눌러 주세요.";
+            });
+          };
+          if (SharedSensor.joinConfirm) {
+            SharedSensor.joinConfirm(slot + "팀으로 입장할까요?\n이미 다른 기기가 연결돼 있으면 그 기기는 나가고 이 기기가 대신 연결돼요.", join);
+          } else join();
+        });
+        grid.appendChild(btn);
+      })(i);
+    }
+
+    $("motionPermBtn").addEventListener("click", function () {
+      DeviceMotionEvent.requestPermission().then(function (r) {
+        if (r === "granted") $("motionPermBtn").style.display = "none";
+      }).catch(function () {});
+    });
+
+    // 터치 잠금: 3초 길게 눌러 해제 (strike 패턴)
+    $("lockBtn").addEventListener("click", function () { $("touchLock").style.display = "flex"; });
+    var lockTimer = null;
+    var lockEl = $("touchLock");
+    lockEl.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      lockTimer = setTimeout(function () { lockEl.style.display = "none"; }, 3000);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (ev) {
+      lockEl.addEventListener(ev, function () { if (lockTimer) clearTimeout(lockTimer); });
+    });
+
+    addEventListener("devicemotion", function (e) {
+      if (!mySlot || !dev) return;
+      var a = e.accelerationIncludingGravity;
+      if (!a || a.x == null) return;
+      var mag = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+      var impact = Math.abs(mag - 9.8);
+      var now = Date.now();
+
+      if (kickPhase === "ready" || kickPhase === "signal") {
+        // 반응 대결: 임계값을 넘는 순간 즉시 1회 전송 (피크 대기는 반응속도를 늦춘다)
+        if (impact >= sensitivity && sentForRound !== kickRound) {
+          sentForRound = kickRound;
+          if (navigator.vibrate) navigator.vibrate(40);
+          dev.send({
+            type: "hit",
+            power: Math.min(300, Math.round(impact * 10))
+          }).catch(function () {});
+        }
+        return;
+      }
+
+      // 다른 앱(타격·보스·릴레이) 호스트 호환: strike식 피크 수집 전송
+      if (hostPhase !== "running" || kickPhase) return;
+      if (impact > peak) { peak = impact; peakAt = now; }
+      var settled = now - peakAt > 120 || impact < calib.sensitivity * 0.4;
+      if (peak >= calib.sensitivity && settled && now - lastSentAt >= calib.cooldownMs) {
+        var power = Math.min(300, Math.round(peak * 10 * calib.multiplier));
+        lastSentAt = now;
+        peak = 0;
+        if (navigator.vibrate) navigator.vibrate(40);
+        dev.send({ type: "hit", power: power }).catch(function () {});
+      } else if (peak > 0 && now - peakAt > 400) {
+        peak = 0;
+      }
+    });
+
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("../../sw.js").catch(function () {});
+    return;
+  }
+
+  // ================= TV 호스트 =================
+  function fitStage() {
+    var s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280,
+      (viewportWrap.clientHeight || innerHeight) / 800);
+    stage.style.transform = "scale(" + (s > 0 ? s : 1) + ")";
+  }
+  new ResizeObserver(fitStage).observe(viewportWrap);
+  addEventListener("resize", fitStage);
+  fitStage();
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(function () { toastEl.classList.remove("show"); }, 2000);
+  }
+
+  var cfg = { sensitivity: 12, rounds: 5 };
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+    if (Number(saved.sensitivity) >= 4 && Number(saved.sensitivity) <= 30) {
+      cfg.sensitivity = Math.round(Number(saved.sensitivity));
+    }
+    if ([3, 5, 10].indexOf(Number(saved.rounds)) >= 0) cfg.rounds = Number(saved.rounds);
+  } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} }
+
+  // phase: lobby | ready | signal | roundEnd | finished
+  var phase = "lobby";
+  var participants = [];        // 경기 시작 시점의 연결팀 슬롯
+  var records = {};             // slot -> [{score, kind}] 완료된 판
+  var current = {};             // slot -> {score, kind} | null (진행 중인 판)
+  var round = 0;                // 0-based
+  var signalAt = 0;
+  var signalTimer = null, deadlineTimer = null, nextTimer = null;
+  var slots = [];
+  for (var s = 1; s <= 10; s++) slots.push({ slot: s, connected: false });
+  var serverOnline = null;
+
+  function connectedSlots() {
+    return slots.filter(function (x) { return x.connected; })
+      .map(function (x) { return x.slot; }).sort(function (a, b) { return a - b; });
+  }
+  function isConnected(slot) {
+    return slots.some(function (x) { return x.slot === slot && x.connected; });
+  }
+  function avgOf(slot) {
+    var list = records[slot] || [];
+    if (!list.length) return null;
+    var sum = list.reduce(function (acc, r) { return acc + r.score; }, 0);
+    return sum / list.length;
+  }
+
+  var host = window.SharedSensor ? SharedSensor.createHost("kick-reaction", {
+    onEvent: function (slot, event) {
+      if (!event || event.type !== "hit") return;
+      onHit(slot);
+    },
+    onSlots: function (next) {
+      if (Array.isArray(next) && next.length) slots = next;
+      renderSlots();
+      if (phase === "ready" || phase === "signal" || phase === "roundEnd") renderTeams();
+    },
+    onStatus: function (online) {
+      serverOnline = Boolean(online);
+      renderServerStatus();
+    }
+  }) : null;
+
+  // 다른 앱 페이지에 머문 미트 폰도 동작하도록 phase는 공용 규약(idle/running/paused/finished)으로,
+  // 반응 대결 전용 상태는 app/kickPhase로 함께 방송한다.
+  function broadcastState() {
+    if (!host) return;
+    var calibrations = {};
+    for (var i = 1; i <= 10; i++) {
+      calibrations[i] = { sensitivity: cfg.sensitivity, multiplier: 1.0, cooldownMs: 300 };
+    }
+    var results = {};
+    participants.forEach(function (slot) {
+      var list = records[slot] || [];
+      var last = current[slot] || list[list.length - 1] || null;
+      var avg = avgOf(slot);
+      results[slot] = {
+        last: recordText(last),
+        avg: avg == null ? "—" : fmtSec(avg) + "초"
+      };
+    });
+    host.setState({
+      app: "kick-reaction",
+      phase: phase === "lobby" ? "idle"
+        : (phase === "ready" || phase === "signal") ? "running"
+        : phase === "roundEnd" ? "paused" : "finished",
+      kickPhase: phase === "ready" ? "ready"
+        : phase === "signal" ? "signal"
+        : phase === "roundEnd" ? "roundEnd" : null,
+      round: round + 1,
+      totalRounds: cfg.rounds,
+      sensitivity: cfg.sensitivity,
+      calibrations: calibrations,
+      results: results
+    });
+  }
+
+  function renderServerStatus() {
+    var el = $("serverStatus");
+    el.className = "server-status" +
+      (serverOnline === true ? " online" : serverOnline === false ? " offline" : "");
+    el.textContent = serverOnline === true ? "● 서버 연결됨"
+      : serverOnline === false ? "● 서버 끊김 (자동 재연결 중)" : "서버 연결 중…";
+  }
+  function drawQr() {
+    if (host && host.room()) {
+      $("roomCode").textContent = host.room();
+      try {
+        if (window.drawQrToCanvas) drawQrToCanvas($("qrCanvas"), host.joinUrl());
+      } catch (e) {}
+    }
+  }
+  if (host) {
+    host.ready.then(function () { drawQr(); broadcastState(); }).catch(function () {});
+  }
+
+  // ---- 로비 ----
+  function renderSlots() {
+    var list = $("slotList");
+    list.innerHTML = "";
+    slots.forEach(function (item) {
+      var div = document.createElement("div");
+      div.className = "slot-item" + (item.connected ? " connected" : "");
+      var label = document.createElement("span");
+      label.textContent = (item.connected ? "🟢 " : "⚪ ") + item.slot + "팀" +
+        (item.connected ? "" : " 대기");
+      div.appendChild(label);
+      if (item.connected) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ctrl-btn kick-btn danger";
+        btn.textContent = "해제";
+        btn.addEventListener("click", function () { if (host) host.kick(item.slot); });
+        div.appendChild(btn);
+      }
+      list.appendChild(div);
+    });
+    var n = connectedSlots().length;
+    $("startBtn").textContent = n
+      ? "⚡ 대결 시작 (연결 " + n + "팀)"
+      : "⚡ 대결 시작 (연결된 팀 없음)";
+  }
+  function renderCfg() {
+    $("sensValue").textContent = cfg.sensitivity;
+    document.querySelectorAll("#roundsRow [data-rounds]").forEach(function (btn) {
+      btn.classList.toggle("selected", Number(btn.dataset.rounds) === cfg.rounds);
+    });
+  }
+  $("sensMinusBtn").addEventListener("click", function () {
+    cfg.sensitivity = Math.max(4, cfg.sensitivity - 1);
+    save(); renderCfg(); broadcastState();
+  });
+  $("sensPlusBtn").addEventListener("click", function () {
+    cfg.sensitivity = Math.min(30, cfg.sensitivity + 1);
+    save(); renderCfg(); broadcastState();
+  });
+  document.querySelectorAll("#roundsRow [data-rounds]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      cfg.rounds = Number(btn.dataset.rounds);
+      save(); renderCfg(); broadcastState();
+    });
+  });
+  $("resetAllBtn").addEventListener("click", function () {
+    if (!confirm("모든 기기 연결을 초기화할까요?")) return;
+    if (host) host.reset();
+    showToast("전체 초기화했습니다");
+  });
+
+  // ---- 화면 전환 ----
+  function showView(name) {
+    $("lobbyView").style.display = name === "lobby" ? "flex" : "none";
+    $("playView").style.display = name === "play" ? "flex" : "none";
+    $("resultView").style.display = name === "result" ? "flex" : "none";
+    $("lobbyBtn").style.display = name === "lobby" ? "none" : "";
+    if (name === "lobby") { drawQr(); renderSlots(); renderCfg(); }
+  }
+  function setStatus(text) { $("statusPill").textContent = text; }
+  function clearTimers() {
+    [signalTimer, deadlineTimer, nextTimer].forEach(function (t) {
+      if (t) clearTimeout(t);
+    });
+    signalTimer = deadlineTimer = nextTimer = null;
+  }
+  function goLobby() {
+    clearTimers();
+    phase = "lobby";
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setStatus("로비");
+    showView("lobby");
+    broadcastState();
+  }
+  $("lobbyBtn").addEventListener("click", goLobby);
+  $("resultLobbyBtn").addEventListener("click", goLobby);
+  $("exitBtn").addEventListener("click", function () {
+    clearTimers();
+    location.href = "../../index.html";
+  });
+
+  // ---- 경기 진행 ----
+  function startGame() {
+    var joined = connectedSlots();
+    if (!joined.length) {
+      showToast("연결된 팀이 없어요. 폰으로 QR을 찍어 먼저 연결해 주세요");
+      showView("lobby");
+      return;
+    }
+    clearTimers();
+    participants = joined;
+    records = {};
+    participants.forEach(function (slot) { records[slot] = []; });
+    round = 0;
+    showView("play");
+    beginRound();
+  }
+  $("startBtn").addEventListener("click", startGame);
+  $("againBtn").addEventListener("click", startGame);
+
+  function beginRound() {
+    clearTimers();
+    current = {};
+    participants.forEach(function (slot) { current[slot] = null; });
+    phase = "ready";
+    setStatus((round + 1) + " / " + cfg.rounds + "판 · 준비");
+    renderBanner();
+    renderTeams();
+    broadcastState();
+    speak("준비");
+    var delay = 1500 + Math.random() * 3000; // 1.5~4.5초 랜덤
+    signalTimer = setTimeout(fireSignal, delay);
+  }
+
+  function fireSignal() {
+    if (phase !== "ready") return;
+    phase = "signal";
+    signalAt = performance.now();
+    setStatus((round + 1) + " / " + cfg.rounds + "판 · 차!");
+    renderBanner();
+    renderTeams();
+    broadcastState();
+    if (soundOn && window.FxSound && FxSound.whistle) FxSound.whistle();
+    else tone(2200, 420, 0.3);
+    deadlineTimer = setTimeout(endRound, SIGNAL_WINDOW_MS);
+  }
+
+  function onHit(slot) {
+    if (phase !== "ready" && phase !== "signal") return;
+    if (participants.indexOf(slot) < 0) return;
+    if (current[slot]) return; // 판마다 첫 타격만 기록
+    if (phase === "ready") {
+      current[slot] = { score: PENALTY, kind: "false" };
+      tone(180, 320, 0.22, 0);
+    } else {
+      var dt = (performance.now() - signalAt) / 1000;
+      if (dt < FALSE_FLOOR_SEC) {
+        current[slot] = { score: PENALTY, kind: "false" };
+        tone(180, 320, 0.22, 0);
+      } else {
+        current[slot] = { score: Math.min(PENALTY, Math.round(dt * 1000) / 1000), kind: "ok" };
+        tone(1250, 90, 0.14, 0);
+      }
+    }
+    renderTeams();
+    broadcastState();
+    if (participants.every(function (s) { return current[s]; })) endRound();
+  }
+
+  function endRound() {
+    if (phase !== "ready" && phase !== "signal") return;
+    clearTimers();
+    participants.forEach(function (slot) {
+      if (!current[slot]) current[slot] = { score: PENALTY, kind: "miss" };
+      records[slot].push(current[slot]);
+    });
+    phase = "roundEnd";
+    var lastRound = round + 1 >= cfg.rounds;
+    setStatus((round + 1) + " / " + cfg.rounds + "판 종료");
+    renderBanner();
+    renderTeams();
+    broadcastState();
+    tone(784, 180, 0.14, 0);
+    tone(988, 260, 0.14, 170);
+    $("nextBtn").textContent = lastRound ? "결과 보기 ▶" : "다음 판 ▶";
+    $("nextBtn").style.display = "";
+    nextTimer = setTimeout(advance, 2800);
+  }
+  function advance() {
+    if (phase !== "roundEnd") return;
+    clearTimers();
+    $("nextBtn").style.display = "none";
+    if (round + 1 >= cfg.rounds) finish();
+    else { round++; beginRound(); }
+  }
+  $("nextBtn").addEventListener("click", advance);
+
+  function finish() {
+    clearTimers();
+    phase = "finished";
+    setStatus("경기 종료");
+    showView("result");
+    renderResult();
+    broadcastState();
+    if (soundOn && window.FxSound && FxSound.longAlarm) FxSound.longAlarm();
+    else { tone(784, 220, 0.14, 0); tone(988, 220, 0.14, 180); tone(1175, 380, 0.14, 360); }
+  }
+
+  // ---- 진행 화면 ----
+  function roundWinner() {
+    var best = null;
+    participants.forEach(function (slot) {
+      var rec = current[slot];
+      if (rec && rec.kind === "ok" && (!best || rec.score < best.score)) {
+        best = { slot: slot, score: rec.score };
+      }
+    });
+    return best;
+  }
+  function renderBanner() {
+    var banner = $("signalBanner"), text = $("signalText"), sub = $("signalSub");
+    $("nextBtn").style.display = phase === "roundEnd" ? "" : "none";
+    if (phase === "ready") {
+      banner.className = "signal-banner ready";
+      text.textContent = "준비…";
+      sub.textContent = (round + 1) + "판 · 신호 전에 차면 부정출발!";
+    } else if (phase === "signal") {
+      banner.className = "signal-banner signal";
+      text.textContent = "차!";
+      sub.textContent = (round + 1) + "판 · 지금 차세요!";
+    } else if (phase === "roundEnd") {
+      banner.className = "signal-banner end";
+      text.textContent = (round + 1) + "판 종료";
+      var winner = roundWinner();
+      sub.textContent = winner
+        ? "가장 빠름: " + winner.slot + "팀 " + fmtSec(winner.score) + "초"
+        : "유효 기록 없음 (부정출발·놓침 1.000초)";
+    }
+  }
+  function gridCols(n) {
+    if (n <= 1) return 1;
+    if (n <= 2) return 2;
+    if (n <= 4) return 2;
+    if (n <= 6) return 3;
+    if (n <= 8) return 4;
+    return 5;
+  }
+  function renderTeams() {
+    var grid = $("teamGrid");
+    var n = participants.length;
+    grid.style.gridTemplateColumns = "repeat(" + gridCols(n) + ", 1fr)";
+    grid.innerHTML = "";
+    var mainSize = n <= 2 ? 120 : n <= 4 ? 96 : n <= 6 ? 76 : 60;
+    var winner = phase === "roundEnd" ? roundWinner() : null;
+    participants.forEach(function (slot) {
+      var rec = current[slot];
+      var card = document.createElement("div");
+      card.className = "team-card" +
+        (winner && winner.slot === slot ? " winner" : "") +
+        (rec && rec.kind === "false" ? " false" : "");
+      card.style.setProperty("--team-color", TEAM_COLORS[slot - 1]);
+
+      var mainHtml, mainCls = "team-main";
+      if (rec && rec.kind === "ok") mainHtml = fmtSec(rec.score) + "<small>초</small>";
+      else if (rec && rec.kind === "false") { mainHtml = "부정출발"; mainCls += " bad"; }
+      else if (rec && rec.kind === "miss") { mainHtml = "놓침"; mainCls += " bad"; }
+      else if (phase === "signal") { mainHtml = "차!"; }
+      else { mainHtml = "대기…"; mainCls += " waiting"; }
+
+      var avg = avgOf(slot);
+      var chips = "";
+      for (var r = 0; r < cfg.rounds; r++) {
+        var done = records[slot] && records[slot][r];
+        // roundEnd에서는 방금 판 기록이 records에 이미 들어 있다
+        var isCurrent = r === round && phase !== "roundEnd";
+        if (done) {
+          var label = done.kind === "ok" ? fmtSec(done.score)
+            : done.kind === "false" ? "부정" : "놓침";
+          chips += '<span class="chip ' + done.kind + '"><b>' + (r + 1) + "판</b>" + label + "</span>";
+        } else if (isCurrent) {
+          var cur = current[slot];
+          var curLabel = !cur ? "…"
+            : cur.kind === "ok" ? fmtSec(cur.score)
+            : cur.kind === "false" ? "부정" : "놓침";
+          chips += '<span class="chip current"><b>' + (r + 1) + "판</b>" + curLabel + "</span>";
+        } else {
+          chips += '<span class="chip future"><b>' + (r + 1) + "판</b>—</span>";
+        }
+      }
+
+      card.innerHTML =
+        '<div class="team-head"><span class="conn-dot">' +
+          (isConnected(slot) ? "🟢" : "⚪") + "</span>" + slot + "팀</div>" +
+        '<div class="' + mainCls + '" style="font-size:' + mainSize + 'px">' + mainHtml + "</div>" +
+        '<div class="team-avg">평균 ' + (avg == null ? "—" : fmtSec(avg) + "초") + "</div>" +
+        '<div class="chips">' + chips + "</div>";
+      grid.appendChild(card);
+    });
+  }
+
+  // ---- 결과 (평균 순위) ----
+  function renderResult() {
+    var rows = participants.map(function (slot) {
+      var list = records[slot] || [];
+      var okScores = list.filter(function (r) { return r.kind === "ok"; })
+        .map(function (r) { return r.score; });
+      return {
+        slot: slot,
+        avg: avgOf(slot) == null ? PENALTY : avgOf(slot),
+        best: okScores.length ? Math.min.apply(null, okScores) : null,
+        falseCount: list.filter(function (r) { return r.kind === "false"; }).length,
+        missCount: list.filter(function (r) { return r.kind === "miss"; }).length
+      };
+    });
+    rows.sort(function (a, b) {
+      return a.avg - b.avg ||
+        (a.best == null ? 9 : a.best) - (b.best == null ? 9 : b.best) ||
+        a.slot - b.slot;
+    });
+    var rank = 0, prevAvg = null;
+    rows.forEach(function (row, idx) {
+      var key = Math.round(row.avg * 1000);
+      if (key !== prevAvg) { rank = idx + 1; prevAvg = key; }
+      row.rank = rank;
+    });
+
+    var medals = { 1: "🥇", 2: "🥈", 3: "🥉" };
+    var podium = $("podium"), list = $("rankList");
+    podium.innerHTML = "";
+    list.innerHTML = "";
+    var top = rows.filter(function (r) { return r.rank <= 3; });
+    if (!top.length) {
+      var empty = document.createElement("div");
+      empty.className = "podium-empty";
+      empty.textContent = "기록이 없어요";
+      podium.appendChild(empty);
+    }
+    [2, 1, 3].forEach(function (rankNo) {
+      var group = top.filter(function (r) { return r.rank === rankNo; });
+      if (!group.length) return;
+      var names = group.length >= 4
+        ? group[0].slot + "팀 외 " + (group.length - 1) + "팀"
+        : group.map(function (r) { return r.slot + "팀"; }).join(" · ");
+      var sub = group.length === 1
+        ? "최고 " + (group[0].best == null ? "—" : fmtSec(group[0].best) + "초")
+        : group.length + "팀 공동 " + rankNo + "위";
+      var card = document.createElement("div");
+      card.className = "podium-card rank-" + rankNo;
+      card.innerHTML = '<div class="medal">' + medals[rankNo] + "</div>" +
+        '<div class="p-team">' + names + "</div>" +
+        '<div class="p-score">평균 ' + fmtSec(group[0].avg) + "초</div>" +
+        '<div class="p-sub">' + sub + "</div>";
+      podium.appendChild(card);
+    });
+    rows.filter(function (r) { return r.rank > 3; }).forEach(function (r) {
+      var detail = "최고 " + (r.best == null ? "—" : fmtSec(r.best) + "초") +
+        (r.falseCount ? " · 부정 " + r.falseCount : "") +
+        (r.missCount ? " · 놓침 " + r.missCount : "");
+      var row = document.createElement("div");
+      row.className = "rank-row";
+      row.innerHTML = '<span class="rank-badge">' + r.rank + "위</span>" +
+        "<span>" + r.slot + "팀</span>" +
+        '<span class="rank-detail">' + detail + "</span>" +
+        '<span class="rank-score">평균 ' + fmtSec(r.avg) + "초</span>";
+      list.appendChild(row);
+    });
+  }
+
+  renderCfg();
+  renderSlots();
+  renderServerStatus();
+  showView("lobby");
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("../../sw.js").catch(function () {});
+})();

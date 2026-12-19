@@ -1,12 +1,12 @@
 // 아이퍼스트 플레이룸 공용 실시간 QR 동기화 서버 (의존성 없는 Node http + SSE)
-// 앱: referee(심판 전광판) / strike(타격 챌린지) / boss(보스 챌린지)
+// 앱: referee(심판 전광판) / sensor(미트 센서 공용 방: 타격·보스·릴레이) / strike·boss·relay(옛 방, 하위 호환)
 // 방(room)마다 슬롯 1~10(심판 전광판은 경기장 10×심판 5명=1~50), 강제 덮어쓰기, 개별 해제·전체 초기화, 12초 하트비트 자동 해제.
 "use strict";
 const http = require("http");
 const crypto = require("crypto");
 
 const PORT = process.env.PORT || 10000;
-const APPS = new Set(["referee", "strike", "boss", "poomsae", "face", "relay"]);
+const APPS = new Set(["referee", "sensor", "strike", "boss", "poomsae", "face", "relay"]);
 const HEARTBEAT_LIMIT_MS = 12000;
 
 // rooms: key `${app}/${room}` -> { app, room, hostToken, hostState, slots: Map<slot,{token,lastSeen}>, hostClients:Set<res>, deviceClients:Map<token,res> }

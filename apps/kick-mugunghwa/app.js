@@ -1,0 +1,660 @@
+(function () {
+  "use strict";
+  const HOME_KEY = "ifirst_playroom_home_v1";
+  const KEY = "ifirst_kick_mugunghwa_v1";
+  const LANE_COLORS = ["#4ea8de", "#ef476f", "#52b788", "#ffd166", "#f77f00", "#a78bfa", "#22d3ee", "#f472b6", "#a3e635", "#facc15"];
+  const SYLLABLES = ["무", "궁", "화", "꽃", "이", "피", "었", "습", "니", "다"];
+  const SPEEDS = {
+    slow:   { label: "느림", chantMs: 4600, rate: 0.72, redMin: 1800, redMax: 2800 },
+    normal: { label: "보통", chantMs: 3400, rate: 1.0,  redMin: 1400, redMax: 2300 },
+    fast:   { label: "빠름", chantMs: 2400, rate: 1.35, redMin: 1000, redMax: 1800 }
+  };
+  const RED_GRACE_MS = 250; // 빨강 전환 직후 도착한 발차기는 초록으로 인정 (센서·통신 지연 보정)
+  const params = new URLSearchParams(location.search);
+  const isDevice = params.get("join") === "1";
+
+  let soundOn = true, tvPad = false;
+  try {
+    const home = JSON.parse(localStorage.getItem(HOME_KEY) || "{}");
+    soundOn = home.soundOn !== false;
+    tvPad = Boolean(home.tvPad);
+  } catch (e) {}
+  document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
+  const $ = (id) => document.getElementById(id);
+  const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
+
+  function tone(freq, durMs, delayMs, vol, type) {
+    if (!soundOn) return;
+    if (window.FxSound && FxSound.tone) { FxSound.tone(freq, durMs, delayMs || 0, vol || 0.14, type || "sine"); return; }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = tone._ctx || (tone._ctx = new AC());
+      if (ctx.state === "suspended") ctx.resume();
+      const t0 = ctx.currentTime + (delayMs || 0) / 1000;
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = type || "sine";
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(vol || 0.1, t0);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durMs / 1000);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(t0); osc.stop(t0 + durMs / 1000 + 0.02);
+    } catch (e) {}
+  }
+  function speak(text, rate) {
+    if (!soundOn || !("speechSynthesis" in window)) return;
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "ko-KR";
+      u.rate = rate || 1;
+      u.volume = 1;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function cancelSpeak() {
+    if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+  }
+
+  // ================= 모바일 센서 뷰 (기존 strike 패턴) =================
+  if (isDevice) {
+    viewportWrap.style.display = "none";
+    $("mobileView").style.display = "block";
+    const room = params.get("room") || "";
+    let mySlot = null, phase = "idle", light = "off", mode = "solo", goal = 20;
+    let calib = { sensitivity: 12, multiplier: 1, cooldownMs: 300 };
+    let myProgress = 0, myCount = 0, lastSentAt = 0, peak = 0, peakAt = 0;
+
+    const dev = (window.SharedSensor && room) ? SharedSensor.createDevice("kick-mugunghwa", room, {
+      onHostState(state) {
+        if (!state) return;
+        if (state.phase) phase = state.phase;
+        if (state.light) light = state.light;
+        if (state.mode === "solo" || state.mode === "team") mode = state.mode;
+        if (Number.isFinite(state.goal)) goal = state.goal;
+        if (mySlot && state.calibrations && state.calibrations[mySlot]) {
+          calib = { sensitivity: 12, multiplier: 1, cooldownMs: 300, ...state.calibrations[mySlot] };
+        }
+        if (mySlot && state.progress) {
+          const key = mode === "team" ? (mySlot % 2 === 1 ? "blue" : "red") : String(mySlot);
+          if (Number.isFinite(state.progress[key])) myProgress = state.progress[key];
+        }
+        syncMobile();
+      },
+      onKicked(reason) {
+        mySlot = null;
+        $("sensorScreen").style.display = "none";
+        $("touchLock").style.display = "none";
+        const reconnect = () => {
+          $("teamSelectScreen").style.display = "flex";
+          $("mobileMsg").textContent = "연결이 해제됐어요. 번호를 다시 선택하세요.";
+        };
+        if (window.showDisconnect) window.showDisconnect(reason, reconnect);
+        else reconnect();
+      }
+    }) : null;
+    if (!dev) $("mobileMsg").textContent = "방 정보가 없어요. TV 화면의 QR을 다시 스캔해 주세요.";
+
+    function syncMobile() {
+      const el = $("mobilePhase");
+      let cls = "mobile-phase", text = "대기 중";
+      if (phase === "running" && light === "green") { cls += " green"; text = "🟢 차세요!"; }
+      else if (phase === "running" && light === "red") { cls += " red"; text = "🔴 멈춰!"; }
+      else if (phase === "running") { text = "준비…"; }
+      else if (phase === "paused") { text = "일시정지"; }
+      else if (phase === "finished") { cls += " finished"; text = "종료 (잠금)"; }
+      el.className = cls;
+      el.textContent = text;
+      $("myProgress").textContent = myProgress + " / " + goal;
+      $("myCount").textContent = myCount + "회";
+      if (mySlot) {
+        $("mobileTeamLabel").textContent = mode === "team"
+          ? mySlot + "번 · " + (mySlot % 2 === 1 ? "🔵 청팀" : "🔴 홍팀")
+          : mySlot + "번";
+      }
+    }
+
+    const grid = $("mobileTeamGrid");
+    for (let i = 1; i <= 10; i++) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mobile-team-btn";
+      btn.textContent = i + "번";
+      btn.addEventListener("click", () => {
+        if (!dev) { $("mobileMsg").textContent = "서버에 연결할 수 없어요."; return; }
+        SharedSensor.joinConfirm(i + "번으로 입장할까요?\n이미 다른 기기가 연결돼 있으면 그 기기는 나가고 이 기기가 대신 연결돼요.", () => {
+          $("mobileMsg").textContent = "연결 중…";
+          dev.join(i).then(() => {
+            mySlot = i;
+            myProgress = 0; myCount = 0;
+            $("teamSelectScreen").style.display = "none";
+            $("sensorScreen").style.display = "flex";
+            syncMobile();
+            if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
+              $("motionPermBtn").style.display = "block";
+            }
+          }).catch(() => {
+            $("mobileMsg").textContent = "입장에 실패했어요. 잠시 후 다시 눌러 주세요.";
+          });
+        });
+      });
+      grid.appendChild(btn);
+    }
+    $("motionPermBtn").addEventListener("click", () => {
+      DeviceMotionEvent.requestPermission().then((r) => {
+        if (r === "granted") $("motionPermBtn").style.display = "none";
+      }).catch(() => {});
+    });
+
+    // 터치 잠금: 3초 길게 누르면 해제
+    $("lockBtn").addEventListener("click", () => { $("touchLock").style.display = "flex"; });
+    let lockTimer = null;
+    const lockEl = $("touchLock");
+    lockEl.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      lockTimer = setTimeout(() => { lockEl.style.display = "none"; }, 3000);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((ev) =>
+      lockEl.addEventListener(ev, () => { if (lockTimer) clearTimeout(lockTimer); }));
+
+    // 가속도 측정: 초록·빨강 모두 전송하고 판정은 TV(호스트)가 한다
+    addEventListener("devicemotion", (e) => {
+      if (!mySlot || phase !== "running") return;
+      const a = e.accelerationIncludingGravity;
+      if (!a || a.x == null) return;
+      const mag = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+      const impact = mag - 9.8;
+      const now = Date.now();
+      if (impact > peak) { peak = impact; peakAt = now; }
+      const settled = now - peakAt > 120 || impact < calib.sensitivity * 0.4;
+      if (peak >= calib.sensitivity && settled && now - lastSentAt >= calib.cooldownMs) {
+        const power = Math.min(300, Math.round(peak * 10 * calib.multiplier));
+        lastSentAt = now;
+        peak = 0;
+        myCount++;
+        syncMobile();
+        if (navigator.vibrate) navigator.vibrate(40);
+        dev.send({ type: "hit", power }).catch(() => {});
+      } else if (peak > 0 && now - peakAt > 400) {
+        peak = 0;
+      }
+    });
+
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("../../sw.js").catch(() => {});
+    return;
+  }
+
+  // ================= TV 호스트 =================
+  function fitStage() {
+    const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
+    stage.style.transform = "scale(" + (s > 0 ? s : 1) + ")";
+  }
+  new ResizeObserver(fitStage).observe(viewportWrap);
+  addEventListener("resize", fitStage);
+  fitStage();
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.remove("show"), 2000);
+  }
+
+  // 설정 (로비)
+  const settings = { mode: "solo", goal: 20, sensitivity: 12, speed: "normal" };
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || "{}");
+    if (s.mode === "solo" || s.mode === "team") settings.mode = s.mode;
+    if (Number.isFinite(s.goal)) settings.goal = Math.min(50, Math.max(10, Math.round(s.goal / 5) * 5));
+    if (Number.isFinite(s.sensitivity)) settings.sensitivity = Math.min(24, Math.max(4, Math.round(s.sensitivity)));
+    if (SPEEDS[s.speed]) settings.speed = s.speed;
+  } catch (e) {}
+  function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} }
+  function calibrations() {
+    const out = {};
+    for (let i = 1; i <= 10; i++) out[i] = { sensitivity: settings.sensitivity, multiplier: 1, cooldownMs: 300 };
+    return out;
+  }
+
+  // 게임 상태
+  let phase = "idle"; // idle | preparing | running | paused | finished
+  let light = "off";  // off | green | red
+  let lanes = [];     // {key, name, color, slots:[], progress, resets, hits}
+  let elapsedMs = 0, elapsedTimer = null, lastElapsedTick = 0;
+  let lightTimer = null, sylTimer = null, redStartedAt = 0;
+  let slots = [];
+  for (let i = 1; i <= 10; i++) slots.push({ slot: i, connected: false });
+  let serverOnline = null;
+  let resultFinal = false, resumeAfterResult = false;
+  const lastHitAt = {}; // slot -> ms (중복 타격 방지)
+
+  const seq = window.StartSequence
+    ? StartSequence.create({ soundOn: function () { return soundOn; } })
+    : { run: function (o) { if (o && o.onStart) o.onStart(); return true; }, cancel: function () {} };
+
+  const host = window.SharedSensor ? SharedSensor.createHost("kick-mugunghwa", {
+    onEvent(slot, event) {
+      if (!event || event.type !== "hit") return;
+      applyHit(slot);
+    },
+    onSlots(next) {
+      if (Array.isArray(next) && next.length) slots = next;
+      renderSlots();
+      renderLaneDots();
+    },
+    onStatus(online) { serverOnline = online; renderServerStatus(); }
+  }) : null;
+
+  let broadcastTimer = null;
+  function broadcastState(immediate) {
+    if (!host) return;
+    const send = () => {
+      broadcastTimer = null;
+      const progress = {};
+      lanes.forEach((l) => { progress[l.key] = l.progress; });
+      host.setState({
+        app: "kick-mugunghwa",
+        phase: phase === "preparing" ? "idle" : phase,
+        light, mode: settings.mode, goal: settings.goal,
+        progress, calibrations: calibrations()
+      });
+    };
+    if (immediate) { clearTimeout(broadcastTimer); send(); }
+    else if (!broadcastTimer) broadcastTimer = setTimeout(send, 300);
+  }
+  function renderServerStatus() {
+    const el = $("serverStatus");
+    el.className = "server-status" + (serverOnline === true ? " online" : serverOnline === false ? " offline" : "");
+    el.textContent = serverOnline === true ? "● 서버 연결됨" : serverOnline === false ? "● 서버 끊김 (자동 재연결 중)" : "서버 연결 중…";
+  }
+  if (host) {
+    host.ready.then(() => {
+      $("roomCode").textContent = host.room() || "----";
+      try { if (window.drawQrToCanvas) drawQrToCanvas($("qrCanvas"), host.joinUrl()); } catch (e) {}
+      broadcastState(true);
+    }).catch(() => {});
+  }
+
+  // ---- 로비 렌더/설정 ----
+  function connectedSlots() { return slots.filter((s) => s.connected).map((s) => s.slot); }
+  function renderSlots() {
+    const list = $("slotList");
+    list.innerHTML = "";
+    slots.forEach((s) => {
+      const item = document.createElement("div");
+      item.className = "slot-item" + (s.connected ? " connected" : "");
+      const teamNote = settings.mode === "team" ? (s.slot % 2 === 1 ? " 청" : " 홍") : "";
+      item.innerHTML = "<span>" + (s.connected ? "🟢" : "⚪") + " " + s.slot + "번" + teamNote + "</span>";
+      if (s.connected) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ctrl-btn kick-btn danger";
+        btn.textContent = "해제";
+        btn.addEventListener("click", () => { if (host) host.kick(s.slot); });
+        item.appendChild(btn);
+      }
+      list.appendChild(item);
+    });
+    const n = connectedSlots().length;
+    $("connectedNote").textContent = n ? n + "대 연결됨" : "아직 없음 (연결 없이 수동으로도 가능)";
+  }
+  function renderSettings() {
+    document.querySelectorAll("#modeRow [data-mode]").forEach((b) =>
+      b.classList.toggle("selected", b.dataset.mode === settings.mode));
+    document.querySelectorAll("#speedRow [data-speed]").forEach((b) =>
+      b.classList.toggle("selected", b.dataset.speed === settings.speed));
+    $("goalValue").textContent = settings.goal;
+    $("goalRange").value = settings.goal;
+    $("sensValue").textContent = settings.sensitivity;
+    $("sensRange").value = settings.sensitivity;
+    renderSlots();
+  }
+  document.querySelectorAll("#modeRow [data-mode]").forEach((b) => b.addEventListener("click", () => {
+    settings.mode = b.dataset.mode; saveSettings(); renderSettings(); broadcastState(true);
+  }));
+  document.querySelectorAll("#speedRow [data-speed]").forEach((b) => b.addEventListener("click", () => {
+    settings.speed = b.dataset.speed; saveSettings(); renderSettings();
+  }));
+  document.querySelectorAll("[data-goal-step]").forEach((b) => b.addEventListener("click", () => {
+    settings.goal = Math.min(50, Math.max(10, settings.goal + Number(b.dataset.goalStep)));
+    saveSettings(); renderSettings(); broadcastState(true);
+  }));
+  $("goalRange").addEventListener("input", () => {
+    settings.goal = Number($("goalRange").value); saveSettings(); renderSettings(); broadcastState();
+  });
+  document.querySelectorAll("[data-sens-step]").forEach((b) => b.addEventListener("click", () => {
+    settings.sensitivity = Math.min(24, Math.max(4, settings.sensitivity + Number(b.dataset.sensStep)));
+    saveSettings(); renderSettings(); broadcastState(true);
+  }));
+  $("sensRange").addEventListener("input", () => {
+    settings.sensitivity = Number($("sensRange").value); saveSettings(); renderSettings(); broadcastState();
+  });
+  $("resetAllBtn").addEventListener("click", () => {
+    if (!confirm("모든 기기 연결을 초기화할까요?")) return;
+    if (host) host.reset();
+    showToast("전체 초기화했습니다");
+  });
+  $("exitBtn").addEventListener("click", () => { stopGame(); location.href = "../../index.html"; });
+  $("playExitBtn").addEventListener("click", () => { stopGame(); location.href = "../../index.html"; });
+
+  // ---- 레인 구성/렌더 ----
+  function buildLanes() {
+    lanes = [];
+    if (settings.mode === "team") {
+      lanes.push({ key: "blue", name: "🔵 청팀", sub: "홀수 1·3·5·7·9번", color: "#4ea8de", slots: [1, 3, 5, 7, 9], progress: 0, resets: 0, hits: 0 });
+      lanes.push({ key: "red", name: "🔴 홍팀", sub: "짝수 2·4·6·8·10번", color: "#ef476f", slots: [2, 4, 6, 8, 10], progress: 0, resets: 0, hits: 0 });
+    } else {
+      const joined = connectedSlots();
+      const nums = joined.length ? joined : [1, 2, 3, 4];
+      nums.forEach((n) => lanes.push({
+        key: String(n), name: n + "번", sub: joined.length ? "" : "수동", color: LANE_COLORS[n - 1],
+        slots: [n], progress: 0, resets: 0, hits: 0
+      }));
+    }
+  }
+  function laneOfSlot(slot) { return lanes.find((l) => l.slots.includes(slot)) || null; }
+  function renderLanes() {
+    const list = $("trackList");
+    list.className = "track-list" + (lanes.length > 5 ? " compact" : lanes.length <= 2 ? " big" : "");
+    list.innerHTML = "";
+    lanes.forEach((lane) => {
+      const el = document.createElement("div");
+      el.className = "lane";
+      el.id = "lane-" + lane.key;
+      el.style.setProperty("--lane-color", lane.color);
+      el.innerHTML =
+        '<div class="lane-name"><span class="lane-dot"></span>' + lane.name +
+          (lane.sub ? "<small>" + lane.sub + "</small>" : "") + "</div>" +
+        '<div class="lane-track"><div class="lane-fill"></div><div class="lane-finish">🏁</div><div class="lane-runner">🥋</div></div>' +
+        '<div class="lane-count"><span class="lane-num">0</span><small> / ' + settings.goal + "</small></div>" +
+        '<button type="button" class="lane-manual" title="수동 발차기">👟</button>';
+      el.querySelector(".lane-manual").addEventListener("click", () => applyHit(lane.slots[0], true));
+      list.appendChild(el);
+      updateLane(lane);
+    });
+    renderLaneDots();
+  }
+  function updateLane(lane) {
+    const el = $("lane-" + lane.key);
+    if (!el) return;
+    const pct = Math.min(100, lane.progress / settings.goal * 100);
+    el.querySelector(".lane-fill").style.width = pct + "%";
+    el.querySelector(".lane-runner").style.left = "calc(" + pct + "% )";
+    el.querySelector(".lane-num").textContent = lane.progress;
+  }
+  function renderLaneDots() {
+    lanes.forEach((lane) => {
+      const el = $("lane-" + lane.key);
+      if (!el) return;
+      const any = lane.slots.some((n) => slots.some((s) => s.slot === n && s.connected));
+      const dot = el.querySelector(".lane-dot");
+      if (dot) dot.textContent = any ? "🟢 " : "⚪ ";
+    });
+  }
+  function lanePopup(lane, text, kind) {
+    const el = $("lane-" + lane.key);
+    if (!el) return;
+    el.classList.remove("hit-plus", "hit-reset");
+    void el.offsetWidth;
+    el.classList.add(kind === "plus" ? "hit-plus" : "hit-reset");
+    const pop = document.createElement("div");
+    pop.className = "lane-popup " + kind;
+    pop.textContent = text;
+    el.appendChild(pop);
+    setTimeout(() => pop.remove(), 900);
+  }
+
+  // ---- 진행 헤더 ----
+  const phraseEl = $("phrase");
+  SYLLABLES.forEach((syl, i) => {
+    const span = document.createElement("span");
+    span.className = "syl";
+    span.textContent = syl;
+    phraseEl.appendChild(span);
+    if (i === 2 || i === 4) phraseEl.appendChild(document.createTextNode(" "));
+  });
+  function setSyllables(onCount) {
+    phraseEl.querySelectorAll(".syl").forEach((el, i) => el.classList.toggle("on", i < onCount));
+  }
+  function fmtElapsed(ms) {
+    const sec = Math.floor(ms / 1000);
+    return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
+  }
+  function renderHead() {
+    const badge = $("statusBadge"), sub = $("phraseSub"), tagger = $("tagger");
+    stage.classList.toggle("light-green", phase === "running" && light === "green");
+    stage.classList.toggle("light-red", phase === "running" && light === "red");
+    phraseEl.classList.toggle("red", phase === "running" && light === "red");
+    tagger.classList.toggle("front", phase === "running" && light === "red");
+    badge.className = "status-badge" +
+      (phase === "running" && light === "green" ? " green" : phase === "running" && light === "red" ? " red" : "");
+    if (phase === "preparing") { badge.textContent = "준비 중"; sub.textContent = "술래가 등을 돌리면 차세요!"; sub.className = "phrase-sub"; $("taggerLabel").textContent = "술래"; }
+    else if (phase === "running" && light === "green") { badge.textContent = "🟢 차세요!"; sub.textContent = "지금 차면 +1 전진!"; sub.className = "phrase-sub green"; $("taggerLabel").textContent = "술래 등 돌림"; }
+    else if (phase === "running" && light === "red") { badge.textContent = "🔴 멈춰!"; sub.textContent = "차면 처음으로 돌아가요!"; sub.className = "phrase-sub red"; $("taggerLabel").textContent = "술래가 봤다!"; }
+    else if (phase === "paused") { badge.textContent = "⏸ 일시정지"; sub.textContent = "계속을 누르면 다시 시작해요"; sub.className = "phrase-sub"; }
+    else if (phase === "finished") { badge.textContent = "🏁 종료"; sub.textContent = "수고했어요!"; sub.className = "phrase-sub"; }
+    else { badge.textContent = "대기 중"; sub.textContent = "준비하세요"; sub.className = "phrase-sub"; }
+    $("elapsedValue").textContent = fmtElapsed(elapsedMs);
+    $("goalNote").textContent = "목표 " + settings.goal + "회 · 술래 " + SPEEDS[settings.speed].label +
+      " · " + (settings.mode === "team" ? "팀전" : "개인전");
+    $("pauseBtn").textContent = phase === "paused" ? "▶ 계속" : "⏸ 일시정지";
+    $("pauseBtn").disabled = phase === "preparing" || phase === "finished" || phase === "idle";
+  }
+
+  // ---- 술래 사이클 ----
+  function clearCycleTimers() {
+    clearTimeout(lightTimer); lightTimer = null;
+    clearInterval(sylTimer); sylTimer = null;
+  }
+  function startGreen() {
+    if (phase !== "running") return;
+    light = "green";
+    const sp = SPEEDS[settings.speed];
+    const chantMs = Math.round(sp.chantMs * (0.92 + Math.random() * 0.2));
+    setSyllables(0);
+    renderHead();
+    broadcastState(true);
+    cancelSpeak();
+    speak("무궁화 꽃이 피었습니다", sp.rate);
+    let shown = 0;
+    sylTimer = setInterval(() => {
+      shown++;
+      setSyllables(shown);
+      if (shown >= SYLLABLES.length) { clearInterval(sylTimer); sylTimer = null; }
+    }, chantMs / SYLLABLES.length);
+    lightTimer = setTimeout(startRed, chantMs);
+  }
+  function startRed() {
+    if (phase !== "running") return;
+    light = "red";
+    redStartedAt = Date.now();
+    clearInterval(sylTimer); sylTimer = null;
+    setSyllables(SYLLABLES.length);
+    renderHead();
+    broadcastState(true);
+    tone(1568, 260, 0, 0.2, "square");
+    tone(1568, 260, 300, 0.14, "square");
+    const sp = SPEEDS[settings.speed];
+    const holdMs = Math.round(sp.redMin + Math.random() * (sp.redMax - sp.redMin));
+    lightTimer = setTimeout(startGreen, holdMs);
+  }
+
+  // ---- 타격 판정 ----
+  function applyHit(slot, manual) {
+    if (phase !== "running") return;
+    const now = Date.now();
+    if (!manual && lastHitAt[slot] && now - lastHitAt[slot] < 250) return;
+    lastHitAt[slot] = now;
+    const lane = laneOfSlot(slot);
+    if (!lane) return;
+    lane.hits++;
+    const isGreen = light === "green" || (light === "red" && now - redStartedAt < RED_GRACE_MS);
+    if (isGreen) {
+      lane.progress = Math.min(settings.goal, lane.progress + 1);
+      updateLane(lane);
+      lanePopup(lane, "+1", "plus");
+      tone(660 + lane.progress * 12, 110, 0, 0.12, "triangle");
+      broadcastState(false);
+      if (lane.progress >= settings.goal) finishGame(lane);
+    } else if (light === "red") {
+      if (lane.progress > 0) {
+        lane.progress = 0;
+        lane.resets++;
+        updateLane(lane);
+        lanePopup(lane, "처음으로!", "reset");
+        tone(520, 220, 0, 0.16, "sawtooth");
+        tone(330, 320, 170, 0.16, "sawtooth");
+        showToast("🔴 " + lane.name + " 빨강에 차서 처음으로!");
+        broadcastState(false);
+      }
+    }
+  }
+
+  // ---- 게임 흐름 ----
+  function startElapsed() {
+    stopElapsed();
+    lastElapsedTick = Date.now();
+    elapsedTimer = setInterval(() => {
+      const now = Date.now();
+      elapsedMs += now - lastElapsedTick;
+      lastElapsedTick = now;
+      $("elapsedValue").textContent = fmtElapsed(elapsedMs);
+    }, 200);
+  }
+  function stopElapsed() { clearInterval(elapsedTimer); elapsedTimer = null; }
+
+  function startGame() {
+    buildLanes();
+    elapsedMs = 0;
+    light = "off";
+    phase = "preparing";
+    $("lobbyView").style.display = "none";
+    $("playView").style.display = "flex";
+    $("resultModal").classList.remove("open");
+    renderLanes();
+    setSyllables(0);
+    renderHead();
+    broadcastState(true);
+    if (!connectedSlots().length) showToast("연결된 폰이 없어 수동 👟 버튼으로 진행해요");
+    const started = seq.run({
+      delay: 1.0,
+      onStart: function () {
+        if (phase !== "preparing") return;
+        phase = "running";
+        startElapsed();
+        startGreen();
+      }
+    });
+    if (!started) { phase = "running"; startElapsed(); startGreen(); }
+  }
+  function pauseGame() {
+    if (phase !== "running") return;
+    phase = "paused";
+    clearCycleTimers();
+    cancelSpeak();
+    stopElapsed();
+    renderHead();
+    broadcastState(true);
+  }
+  function resumeGame() {
+    if (phase !== "paused") return;
+    phase = "running";
+    startElapsed();
+    startGreen(); // 재개 시 술래 구호부터 다시 (공정·단순)
+  }
+  function stopGame() {
+    seq.cancel();
+    clearCycleTimers();
+    cancelSpeak();
+    stopElapsed();
+    phase = "idle";
+    light = "off";
+    renderHead();
+    broadcastState(true);
+  }
+  function finishGame(winner) {
+    phase = "finished";
+    light = "off";
+    clearCycleTimers();
+    cancelSpeak();
+    stopElapsed();
+    setSyllables(SYLLABLES.length);
+    renderHead();
+    broadcastState(true);
+    [523, 659, 784, 1046].forEach((f, i) => tone(f, 340, i * 170, 0.14));
+    speak(winner.name.replace(/[🔵🔴]\s*/, "") + " 우승!", 1.05);
+    setTimeout(() => showResult(true), 700);
+  }
+
+  $("startBtn").addEventListener("click", startGame);
+  $("restartBtn").addEventListener("click", () => { seq.cancel(); clearCycleTimers(); cancelSpeak(); stopElapsed(); startGame(); });
+  $("pauseBtn").addEventListener("click", () => { phase === "paused" ? resumeGame() : pauseGame(); });
+  $("lobbyBtn").addEventListener("click", goLobby);
+  $("rankBtn").addEventListener("click", () => {
+    resumeAfterResult = phase === "running";
+    if (phase === "running") pauseGame();
+    showResult(phase === "finished");
+  });
+  function goLobby() {
+    stopGame();
+    $("resultModal").classList.remove("open");
+    $("playView").style.display = "none";
+    $("lobbyView").style.display = "flex";
+    renderSettings();
+    broadcastState(true);
+  }
+
+  // ---- 결과 순위 ----
+  function rankedLanes() {
+    const rows = lanes.slice().sort((a, b) =>
+      b.progress - a.progress || a.resets - b.resets || b.hits - a.hits);
+    let rank = 0, prev = null;
+    rows.forEach((r, i) => {
+      const key = r.progress + "/" + r.resets;
+      if (key !== prev) { rank = i + 1; prev = key; }
+      r.rank = rank;
+    });
+    return rows;
+  }
+  function showResult(final) {
+    resultFinal = Boolean(final);
+    const rows = rankedLanes();
+    const medals = { 1: "🥇", 2: "🥈", 3: "🥉" };
+    $("resultTitle").textContent = resultFinal && rows.length
+      ? "🏆 " + rows[0].name + " 우승!"
+      : "🏆 현재 순위";
+    $("resultSub").textContent = "목표 " + settings.goal + "회 · 경과시간 " + fmtElapsed(elapsedMs) +
+      " · 술래 " + SPEEDS[settings.speed].label + " · " + (settings.mode === "team" ? "팀전" : "개인전");
+    const list = $("rankList");
+    list.innerHTML = "";
+    if (!rows.length) {
+      list.innerHTML = '<div class="rank-row"><span class="rank-name">아직 참가자가 없어요</span></div>';
+    }
+    rows.forEach((r) => {
+      const row = document.createElement("div");
+      row.className = "rank-row" + (r.rank === 1 ? " first" : "");
+      row.innerHTML =
+        '<span class="rank-badge">' + (medals[r.rank] || "") + " " + r.rank + "위</span>" +
+        '<span class="rank-name">' + r.name + "</span>" +
+        '<span class="rank-score">' + r.progress + " / " + settings.goal + "회</span>" +
+        '<span class="rank-reset">처음으로 ' + r.resets + "번</span>";
+      list.appendChild(row);
+    });
+    $("resultAgainBtn").textContent = resultFinal ? "▶ 다시 하기" : "▶ 계속하기";
+    $("resultModal").classList.add("open");
+  }
+  $("resultCloseBtn").addEventListener("click", () => {
+    $("resultModal").classList.remove("open");
+    if (resumeAfterResult && phase === "paused") resumeGame();
+    resumeAfterResult = false;
+  });
+  $("resultLobbyBtn").addEventListener("click", () => { resumeAfterResult = false; goLobby(); });
+  $("resultAgainBtn").addEventListener("click", () => {
+    resumeAfterResult = false;
+    $("resultModal").classList.remove("open");
+    if (resultFinal) { seq.cancel(); clearCycleTimers(); cancelSpeak(); stopElapsed(); startGame(); }
+    else if (phase === "paused") resumeGame();
+  });
+
+  renderSettings();
+  renderServerStatus();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("../../sw.js").catch(() => {});
+})();

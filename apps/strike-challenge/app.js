@@ -50,7 +50,7 @@
     let mySlot = null, phase = "idle", calib = { ...DEFAULT_CALIB };
     let myBest = 0, myCount = 0, lastSentAt = 0, peak = 0, peakAt = 0;
 
-    const dev = window.LiveSync ? LiveSync.createDevice("strike", room, {
+    const dev = window.SharedSensor ? SharedSensor.createDevice("strike", room, {
       onHostState(state) {
         if (!state) return;
         if (state.phase) phase = state.phase;
@@ -88,7 +88,7 @@
       btn.textContent = i + "팀";
       btn.addEventListener("click", () => {
         if (!dev) { $("mobileMsg").textContent = "서버에 연결할 수 없어요."; return; }
-        window.joinConfirm(i+"팀으로 입장할까요?\n이미 다른 기기가 연결돼 있으면 그 기기는 나가고 이 기기가 대신 연결돼요.",()=>{ $("mobileMsg").textContent = "연결 중…"; dev.join(i).then(() => {
+        SharedSensor.joinConfirm(i+"팀으로 입장할까요?\n이미 다른 기기가 연결돼 있으면 그 기기는 나가고 이 기기가 대신 연결돼요.",()=>{ $("mobileMsg").textContent = "연결 중…"; dev.join(i).then(() => {
           mySlot = i;
           myBest = 0; myCount = 0;
           $("mobileTeamLabel").textContent = i + "팀";
@@ -206,7 +206,7 @@
   for (let i = 1; i <= 10; i++) slots.push({ slot: i, connected: false });
   let serverOnline = null;
 
-  const host = window.LiveSync ? LiveSync.createHost("strike", {
+  const host = window.SharedSensor ? SharedSensor.createHost("strike", {
     onEvent(slot, event) {
       if (!event || event.type !== "hit" || phase !== "running") return;
       const t = teams[slot];
@@ -220,7 +220,11 @@
       renderTeams(slot, isNew);
     },
     onSlots(next) { slots = next; renderTeams(); renderSlots(); },
-    onStatus(online) { serverOnline = online; renderServerStatus(); }
+    onStatus(online) { serverOnline = online; renderServerStatus(); },
+    onRoomChange(room, joinUrl) {
+      $("roomCode").textContent = room || "----";
+      try { if (window.drawQrToCanvas) drawQrToCanvas($("qrCanvas"), joinUrl); } catch (e) {}
+    }
   }) : null;
 
   function broadcastState() {
@@ -421,12 +425,12 @@
     slots.forEach((s) => {
       const item = document.createElement("div");
       item.className = "slot-item";
-      item.innerHTML = `<span>${s.connected ? "🟢" : "⚪"} ${s.slot}팀 ${s.connected ? "연결됨" : "빈자리"}</span>`;
+      item.innerHTML = `<span>${s.connected ? "🟢" : "⚪"} ${s.slot}팀${s.connected ? "" : " 대기"}</span>`;
       if (s.connected) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "ctrl-btn kick-btn danger";
-        btn.textContent = "강제 해제";
+        btn.textContent = "해제";
         btn.addEventListener("click", () => { if (host) host.kick(s.slot); });
         item.appendChild(btn);
       }
@@ -482,6 +486,22 @@
     cancelStartSequence();
     if (host) host.reset();
     showToast("전체 초기화했습니다");
+  });
+  $("newRoomBtn").addEventListener("click", () => {
+    if (!host) return;
+    if (!confirm("새 QR을 만들까요?\n지금 연결된 폰은 모두 해제되고, 새 QR을 다시 스캔해야 해요.")) return;
+    const btn = $("newRoomBtn");
+    btn.disabled = true;
+    btn.textContent = "새 QR 만드는 중…";
+    const restore = () => { btn.disabled = false; btn.textContent = "새 QR 만들기 (기존 연결 해제)"; };
+    host.newRoom().then(() => {
+      restore();
+      broadcastState();
+      showToast("새 QR을 만들었어요. 폰으로 다시 스캔해 주세요");
+    }, () => {
+      restore();
+      showToast("새 QR 만들기에 실패했어요. 인터넷을 확인해 주세요");
+    });
   });
 
   document.querySelectorAll("#startDelayRow [data-delay]").forEach((btn) => btn.addEventListener("click", () => {

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>무궁화 꽃이 피었습니다 · 아이퍼스트 플레이룸</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="../../manifest.json">
+<meta name="theme-color" content="#090c12">
+</head>
+<body>
+<div class="viewport-wrap" id="viewportWrap">
+  <div class="stage" id="stage">
+
+    <!-- ===== 로비 ===== -->
+    <section class="view" id="lobbyView">
+      <div class="top-bar">
+        <div class="brand-title">🌸 무궁화 꽃이 피었습니다</div>
+        <div class="server-status" id="serverStatus">서버 연결 중…</div>
+        <div class="top-actions">
+          <button type="button" class="ctrl-btn big" id="exitBtn">✕ 나가기</button>
+        </div>
+      </div>
+      <div class="lobby-cols">
+        <div class="lobby-left">
+          <div class="qr-wrap"><canvas id="qrCanvas" width="300" height="300"></canvas></div>
+          <div class="room-code">방 코드 <b id="roomCode">----</b></div>
+          <div class="guide">미트 폰 카메라로 QR을 찍고 자기 번호를 선택하세요.<br>타격 챌린지·보스·릴레이와 같은 공용 QR이라<br>이미 연결된 폰은 다시 찍지 않아도 돼요.</div>
+          <button type="button" class="ctrl-btn danger wide" id="resetAllBtn">전체 초기화 (연결 해제)</button>
+        </div>
+        <div class="lobby-right">
+          <div class="setting-label">연결된 팀 <span class="label-note" id="connectedNote">아직 없음</span></div>
+          <div class="slot-list" id="slotList"></div>
+
+          <div class="setting-label">경기 방식</div>
+          <div class="option-row" id="modeRow">
+            <button type="button" class="ctrl-btn option-btn selected" data-mode="solo">개인전 <small>번호마다 따로</small></button>
+            <button type="button" class="ctrl-btn option-btn" data-mode="team">팀전 <small>홀수 청팀 · 짝수 홍팀</small></button>
+          </div>
+
+          <div class="setting-label">목표 발차기 <span class="label-note">먼저 닿으면 우승</span></div>
+          <div class="stepper-row">
+            <button type="button" class="ctrl-btn step-btn" data-goal-step="-5">-5</button>
+            <div class="stepper-value"><b id="goalValue">20</b>회</div>
+            <button type="button" class="ctrl-btn step-btn" data-goal-step="5">+5</button>
+            <input type="range" class="range-input" id="goalRange" min="10" max="50" step="5" value="20" aria-label="목표 발차기">
+          </div>
+
+          <div class="setting-label">센서 감도 <span class="label-note">숫자가 낮을수록 살짝 차도 인정</span></div>
+          <div class="stepper-row">
+            <button type="button" class="ctrl-btn step-btn" data-sens-step="-1">-</button>
+            <div class="stepper-value"><b id="sensValue">12</b></div>
+            <button type="button" class="ctrl-btn step-btn" data-sens-step="1">+</button>
+            <input type="range" class="range-input" id="sensRange" min="4" max="24" step="1" value="12" aria-label="센서 감도">
+          </div>
+
+          <div class="setting-label">술래 속도</div>
+          <div class="option-row" id="speedRow">
+            <button type="button" class="ctrl-btn option-btn" data-speed="slow">🐢 느림 <small>유아 추천</small></button>
+            <button type="button" class="ctrl-btn option-btn selected" data-speed="normal">🌸 보통</button>
+            <button type="button" class="ctrl-btn option-btn" data-speed="fast">⚡ 빠름 <small>고학년</small></button>
+          </div>
+
+          <button type="button" class="ctrl-btn huge primary wide" id="startBtn">▶ 게임 시작</button>
+          <div class="guide left">초록일 때 차면 <b class="green-text">+1 전진</b>, 술래가 돌아본 빨강일 때 차면 <b class="red-text">처음(0)으로</b> 돌아가요.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 진행 ===== -->
+    <section class="view" id="playView" style="display:none">
+      <div class="play-head">
+        <div class="tagger-panel">
+          <div class="tagger-tree">🌸</div>
+          <div class="tagger" id="tagger">
+            <div class="tagger-face">
+              <span class="eye left"></span><span class="eye right"></span>
+              <span class="mouth"></span>
+            </div>
+            <div class="tagger-hair"></div>
+          </div>
+          <div class="tagger-label" id="taggerLabel">술래</div>
+        </div>
+        <div class="phrase-panel">
+          <div class="phrase" id="phrase"></div>
+          <div class="phrase-sub" id="phraseSub">준비하세요</div>
+        </div>
+        <div class="play-meta">
+          <div class="status-badge" id="statusBadge">준비 중</div>
+          <div class="elapsed-box"><small>경과시간</small><b id="elapsedValue">00:00</b></div>
+          <div class="goal-note" id="goalNote">목표 20회</div>
+        </div>
+      </div>
+      <div class="track-list" id="trackList"></div>
+      <div class="control-bar">
+        <button type="button" class="ctrl-btn big primary" id="pauseBtn">⏸ 일시정지</button>
+        <button type="button" class="ctrl-btn big" id="restartBtn">↺ 처음부터</button>
+        <button type="button" class="ctrl-btn big" id="rankBtn">🏆 순위</button>
+        <button type="button" class="ctrl-btn big" id="lobbyBtn">⚙ 로비로</button>
+        <button type="button" class="ctrl-btn big" id="playExitBtn">✕ 나가기</button>
+      </div>
+    </section>
+
+    <!-- ===== 결과 ===== -->
+    <div class="modal-backdrop" id="resultModal">
+      <div class="modal-box result-box">
+        <div class="modal-title" id="resultTitle">🏆 결과</div>
+        <div class="result-sub" id="resultSub"></div>
+        <div class="rank-list" id="rankList"></div>
+        <div class="modal-actions">
+          <button type="button" class="ctrl-btn big" id="resultCloseBtn">닫기</button>
+          <button type="button" class="ctrl-btn big" id="resultLobbyBtn">⚙ 로비로</button>
+          <button type="button" class="ctrl-btn big primary" id="resultAgainBtn">▶ 다시 하기</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+
+<!-- ===== 모바일 센서 뷰 (기존 strike 패턴) ===== -->
+<div class="mobile-view" id="mobileView" style="display:none">
+  <section class="mobile-screen" id="teamSelectScreen">
+    <div class="mobile-title">🌸 무궁화 꽃이 피었습니다</div>
+    <div class="mobile-guide">내 번호를 선택하세요</div>
+    <div class="mobile-team-grid" id="mobileTeamGrid"></div>
+    <div class="mobile-msg" id="mobileMsg"></div>
+  </section>
+  <section class="mobile-screen" id="sensorScreen" style="display:none">
+    <div class="mobile-team-label" id="mobileTeamLabel">1번</div>
+    <div class="mobile-phase" id="mobilePhase">대기 중</div>
+    <div class="mobile-stats">
+      <div>내 진행<b id="myProgress">0 / 20</b></div>
+      <div>발차기<b id="myCount">0회</b></div>
+    </div>
+    <button type="button" class="mobile-btn" id="motionPermBtn" style="display:none">센서 권한 허용하기</button>
+    <button type="button" class="mobile-btn lock-btn" id="lockBtn">🔒 터치 잠금 (미트 부착용)</button>
+    <div class="mobile-guide">미트에 폰을 단단히 붙이세요.<br>초록일 때만 차고, 빨강이면 멈춰요!</div>
+  </section>
+  <div class="touch-lock" id="touchLock" style="display:none">
+    <div class="lock-icon">🔒</div>
+    <div>터치 잠금 중<br><small>해제하려면 3초간 길게 누르세요</small></div>
+  </div>
+</div>
+
+<script src="../../assets/live/qrcode.js"></script>
+<script src="../../assets/live/live-client.js"></script>
+<script src="../../assets/live/shared-sensor.js"></script>
+<script src="../../assets/sound.js"></script>
+<script src="../../assets/start-sound.js"></script>
+<script src="../../assets/end-sound.js"></script>
+<script src="../../assets/start-sequence.js"></script>
+<script src="../../assets/tts.js"></script>
+<script src="app.js"></script>
+<script src="../../assets/fs-keep.js"></script>
+<script src="../../assets/mobile-lock.js"></script>
+</body>
+</html>
