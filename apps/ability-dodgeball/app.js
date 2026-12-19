@@ -110,6 +110,32 @@
   // 준비·시작 음성은 기존에 없어 기본 꺼짐. 기존 숫자 음성 버튼과 count8을 같은 값으로 유지한다.
   function count8On() { const v = soundStored("count8"); return v === null ? voiceOn : v; }
 
+  // 시작 시퀀스(assets/start-sequence.js): 준비 TTS → 시작 TTS → 출발 휘슬 → 경기 타이머.
+  // 토글이 꺼진 항목은 대기 없이 건너뛰고, 전부 꺼짐/홈 소리 꺼짐이면
+  // ensureSpeakerAwake 대기 없이 즉시 onStart가 실행된다(모듈이 보장).
+  // 기본값은 위 SOUND_DEFAULTS 그대로(준비·시작·출발 꺼짐, 종료 켜짐)이며 켜면 동작한다.
+  let startSeq = null;
+  let seqPending = false; // 시퀀스 진행 중(타이머 아직 시작 전)
+  function ensureStartSeq() {
+    if (!startSeq && window.StartSequence && typeof StartSequence.create === "function") {
+      startSeq = StartSequence.create({ soundOn: () => soundOn });
+    }
+    return startSeq;
+  }
+  function cancelStartSeq() {
+    seqPending = false;
+    if (startSeq) startSeq.cancel();
+  }
+  // 강제 복구: 진행 중 시퀀스·타이머·TTS 취소(start-sequence 자체 바인딩에 더해 앱 상태도 정리)
+  window.addEventListener("message", (e) => {
+    const d = e && e.data;
+    if (d === "FORCE_CLEANUP" || (d && typeof d === "object" && d.type === "FORCE_CLEANUP")) {
+      cancelStartSeq();
+      stopTimer();
+      if ("speechSynthesis" in window) speechSynthesis.cancel();
+    }
+  });
+
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify({ powers, matchSec, voiceOn })); } catch (e) {}
   }
@@ -359,9 +385,17 @@
     timerId = null;
     running = false;
   }
+  function beginBattleTimer() {
+    seqPending = false;
+    stopTimer();
+    running = true;
+    paused = false;
+    timerId = setInterval(tick, 1000);
+    syncBattle();
+  }
   function startBattle() {
     const power = drawn[chosenIdx];
-    if (!power) return;
+    if (!power || seqPending) return; // 연타 방지(시퀀스 자체 락과 이중)
     $("abilityName").textContent = power.name;
     $("abilityName").style.fontSize =
       (power.name.length <= 7 ? 96 : power.name.length <= 11 ? 78 : 62) + "px";
@@ -372,8 +406,17 @@
     show(battleView);
     syncBattle();
     stopTimer();
-    running = true;
-    timerId = setInterval(tick, 1000);
+    $("battleStartBtn").disabled = true;
+    const seq = ensureStartSeq();
+    if (!seq) { beginBattleTimer(); return; }
+    seqPending = true;
+    const started = seq.run({
+      appId: SOUND_APP_ID,
+      soundDefaults: SOUND_DEFAULTS,
+      startWhistle: true,
+      onStart: beginBattleTimer
+    });
+    if (!started) seqPending = false;
   }
   function tick() {
     if (paused) return;
@@ -395,7 +438,7 @@
     syncBattle();
   }
 
-  $("homeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
+  $("homeBtn").addEventListener("click", () => { cancelStartSeq(); stopTimer(); location.href = "../../index.html"; });
   $("minusBtn").addEventListener("click", () => setMatchSec(matchSec - 10));
   $("plusBtn").addEventListener("click", () => setMatchSec(matchSec + 10));
   $("timeInput").addEventListener("change", (e) => setMatchSec(Number(e.target.value)));
@@ -409,21 +452,34 @@
     drawCards();
     show(pickView);
   });
-  $("pickExitBtn").addEventListener("click", () => { show(setupView); syncSetup(); });
+  $("pickExitBtn").addEventListener("click", () => { cancelStartSeq(); show(setupView); syncSetup(); });
   $("redrawBtn").addEventListener("click", drawCards);
   $("battleStartBtn").addEventListener("click", startBattle);
   $("battleExitBtn").addEventListener("click", () => {
+    cancelStartSeq();
     stopTimer();
     if ("speechSynthesis" in window) speechSynthesis.cancel();
     show(setupView);
     syncSetup();
   });
   $("pauseBtn").addEventListener("click", () => {
-    if (!running) return;
+    if (seqPending) {
+      // 시작 시퀀스 중 일시정지: 시퀀스 취소 후 대기 상태로 두고, 계속을 누르면 타이머 시작
+      cancelStartSeq();
+      paused = true;
+      syncBattle();
+      return;
+    }
+    if (!running) {
+      if (paused && remainSec > 0) beginBattleTimer();
+      return;
+    }
     paused = !paused;
+    if (paused && "speechSynthesis" in window) speechSynthesis.cancel();
     syncBattle();
   });
   $("resetTimeBtn").addEventListener("click", () => {
+    cancelStartSeq();
     remainSec = matchSec;
     paused = false;
     lastSpoken = -1;
@@ -434,6 +490,7 @@
     syncBattle();
   });
   $("nextRoundBtn").addEventListener("click", () => {
+    cancelStartSeq();
     stopTimer();
     drawCards();
     show(pickView);

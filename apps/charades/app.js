@@ -151,7 +151,49 @@
     }
   }
   mountSoundToggles();
-  // 준비·시작 음성은 기존 3·2·1 카운트다운이 대신해 기본 꺼짐.
+  // 준비·시작 음성/출발 휘슬은 기존 3·2·1 카운트다운이 대신해 기본 꺼짐.
+  // 토글을 켜면 시작 시퀀스(준비→시작→출발 휘슬)가 실제로 동작하고,
+  // 카운트다운 연출은 그 순서 안에 그대로 끼워 넣는다(아래 startCountdown).
+  function refreshSoundOn() {
+    try {
+      const home = JSON.parse(localStorage.getItem(HOME_KEY) || "{}");
+      soundOn = home.soundOn !== false;
+    } catch (e) {}
+    return soundOn;
+  }
+  const startSeq = window.StartSequence
+    ? StartSequence.create({ soundOn: () => refreshSoundOn() })
+    : null;
+  let preparing = false, startGen = 0;
+  // 연타/취소/나가기/FORCE_CLEANUP: 시퀀스·카운트다운 타이머를 함께 취소한다.
+  // startGen을 올려 이미 예약된 콜백이 뒤늦게 라운드를 시작하지 못하게 한다.
+  function cancelStartFlow() {
+    startGen++;
+    const wasPreparing = preparing;
+    preparing = false;
+    countTimers.forEach(clearTimeout);
+    countTimers = [];
+    if (startSeq && (wasPreparing || startSeq.isRunning())) startSeq.cancel();
+  }
+  function playEndWhistle() {
+    if (!soundGate("endWhistle")) return;
+    if (window.SoundToggles && typeof SoundToggles.playEndWhistle === "function"
+      && SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS)) return;
+    // FxSound가 없을 때만 기존 종료 톤으로 폴백한다.
+    tone(440, 500, 0, 0.12);
+    tone(440, 700, 560, 0.12);
+  }
+  function onForceCleanup() {
+    cancelStartFlow();
+    stopRound();
+    if ("speechSynthesis" in window) { try { speechSynthesis.cancel(); } catch (e) {} }
+  }
+  window.addEventListener("message", (e) => {
+    const d = e && e.data;
+    if (d === "FORCE_CLEANUP" || (d && typeof d === "object" && d.type === "FORCE_CLEANUP")) onForceCleanup();
+  });
+  window.addEventListener("FORCE_CLEANUP", onForceCleanup);
+  window.addEventListener("ifirst-force-cleanup", onForceCleanup);
 
   // 8초 카운트 음성(기본 꺼짐): 토글을 켰을 때만 팔~일을 읽는다.
   let lastCount8Sec = null;
@@ -342,6 +384,7 @@
     }
   }
   function startRound() {
+    preparing = false;
     lastCount8Sec = null;
     shuffleDeck();
     correctCount = 0;
@@ -391,6 +434,7 @@
     syncPlay();
   }
   function finishRound() {
+    if (!playing) return; // 시간 종료 중복 호출 시 종료 휘슬·기록 중복 방지
     playing = false;
     try {
       const rounds = JSON.parse(localStorage.getItem("ifirst_charades_recent_v1") || "[]");
@@ -399,10 +443,8 @@
     } catch (e) {}
     if (timerId) clearInterval(timerId);
     timerId = null;
-    if (soundGate("endWhistle")) {
-      tone(440, 500, 0, 0.12);
-      tone(440, 700, 560, 0.12);
-    }
+    refreshSoundOn();
+    playEndWhistle(); // 시간 종료/완료 시 종료 휘슬(토글·홈 소리 게이트 적용)
     $("resultTopic").textContent = topicLabel();
     $("resultScore").textContent = `🎉 ${correctCount}개 맞췄어요!`;
     $("gradeBadge").textContent = (correctCount >= 20 ? "👑 전설의 표현왕" : correctCount >= 12 ? "🔥 환상의 팀워크" : correctCount >= 6 ? "⭐ 몸짓 에이스" : "👏 도전 완료!") + (maxCombo >= 2 ? ` · 최대 ${maxCombo}연속` : "");
@@ -424,29 +466,78 @@
     timerId = null;
   }
 
-  $("homeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
+  $("homeBtn").addEventListener("click", () => { cancelStartFlow(); stopRound(); location.href = "../../index.html"; });
   $("modeTvBtn").addEventListener("click", () => { mode = "tv"; save(); syncSetup(); });
   $("modePhoneBtn").addEventListener("click", () => { mode = "phone"; save(); syncSetup(); });
   $("switchBtn").addEventListener("click", () => { syncWait(); show(waitView); });
-  $("waitExitBtn").addEventListener("click", () => { show(setupView); syncSetup(); });
+  $("waitExitBtn").addEventListener("click", () => { cancelStartFlow(); show(setupView); syncSetup(); });
+  function showCountLabel(label) {
+    const el = $("countNum");
+    el.textContent = label;
+    el.style.fontSize = (label === "출발!" || label === "준비") ? "220px" : "340px";
+    el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
+    if (label !== "준비") tone(label === "출발!" ? 1568 : 880, label === "출발!" ? 420 : 180, 0, 0.12);
+  }
+  // 기존 3·2·1 연출(800ms 간격) 그대로. 끝나면 done()을 부른다.
+  function runCountdown321(gen, done) {
+    ["3", "2", "1"].forEach((label, i) => {
+      countTimers.push(setTimeout(() => {
+        if (gen !== startGen) return;
+        showCountLabel(label);
+        if (label === "1") {
+          countTimers.push(setTimeout(() => { if (gen === startGen) done(); }, 800));
+        }
+      }, i * 800));
+    });
+  }
+  function showGoAndStart(gen) {
+    if (gen !== startGen) return;
+    showCountLabel("출발!");
+    countTimers.push(setTimeout(() => { if (gen === startGen) startRound(); }, 650));
+  }
   function startCountdown() {
+    if (preparing || playing) return; // 연타 방지(시퀀스 자체 락과 이중)
+    refreshSoundOn();
+    preparing = true;
+    const gen = ++startGen;
     show(countView);
     $("countGuide").textContent = mode === "phone" ? "스마트폰을 이마에 대고 준비하세요!" : "맞추는 친구들은 화면을 등지고 준비하세요!";
     countTimers.forEach(clearTimeout); countTimers = [];
-    ["3", "2", "1", "출발!"].forEach((label, i) => {
-      countTimers.push(setTimeout(() => {
-        const el = $("countNum");
-        el.textContent = label;
-        el.style.fontSize = label === "출발!" ? "220px" : "340px";
-        el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
-        tone(label === "출발!" ? 1568 : 880, label === "출발!" ? 420 : 180, 0, 0.12);
-        if (label === "출발!") countTimers.push(setTimeout(startRound, 650));
-      }, i * 800));
+    const readyOn = soundGate("readyVoice");
+    const anyStartSound = readyOn || soundGate("startVoice") || soundGate("startWhistle");
+    // 전부 꺼짐/홈 소리 꺼짐: 깨우기·음성 대기 없이 기존 카운트다운 즉시.
+    // (시퀀스 모듈이 없을 때도 멈추지 않고 카운트다운으로 진행한다.)
+    if (!anyStartSound || !startSeq) {
+      runCountdown321(gen, () => showGoAndStart(gen));
+      return;
+    }
+    // waitStartVoice: 시작 음성이 끝난 뒤 출발 휘슬 → onStart(출발!→제시어/타이머).
+    // 음성이 나오는 동안에는 타이머가 시작되지 않아 시간이 줄지 않는다.
+    const runSeq = (delay, onPhase) => startSeq.run({
+      appId: SOUND_APP_ID,
+      soundDefaults: SOUND_DEFAULTS,
+      startWhistle: true,
+      waitStartVoice: true,
+      delay,
+      onPhase,
+      onStart: () => showGoAndStart(gen)
+    });
+    if (readyOn) {
+      // 준비 음성 → (대기 구간에 3·2·1) → 시작 음성 → 출발 휘슬 → 출발!
+      showCountLabel("준비");
+      if (!runSeq(2.4, (phase) => {
+        if (phase === "wait" && gen === startGen) runCountdown321(gen, () => {});
+      })) runCountdown321(gen, () => showGoAndStart(gen));
+      return;
+    }
+    // 준비 꺼짐: 준비 대기 없이 3·2·1 먼저 → 시작 음성/출발 휘슬 → 출발!
+    runCountdown321(gen, () => {
+      if (!runSeq(1.0)) showGoAndStart(gen);
     });
   }
   $("startBtn").addEventListener("click", startCountdown);
   $("countCancelBtn").addEventListener("click", () => {
-    countTimers.forEach(clearTimeout); countTimers = [];
+    cancelStartFlow();
     syncWait(); show(waitView);
   });
   const resetRecentBtn = $("resetRecentBtn");
@@ -462,15 +553,17 @@
   $("pauseBtn").addEventListener("click", () => {
     if (!playing) return;
     paused = !paused;
+    if (paused) cancelStartFlow(); // 중지 시 남은 시퀀스/음성 취소
     syncPlay();
   });
   $("playExitBtn").addEventListener("click", () => {
+    cancelStartFlow();
     stopRound();
     show(setupView);
     syncSetup();
   });
-  $("againBtn").addEventListener("click", () => { syncWait(); show(waitView); });
-  $("resultExitBtn").addEventListener("click", () => { show(setupView); syncSetup(); });
+  $("againBtn").addEventListener("click", () => { cancelStartFlow(); syncWait(); show(waitView); });
+  $("resultExitBtn").addEventListener("click", () => { cancelStartFlow(); show(setupView); syncSetup(); });
   // 레시피 팝업
   const recipeBtn = $("recipeBtn");
   if (recipeBtn) recipeBtn.addEventListener("click", () => {
@@ -529,7 +622,7 @@
     if (["Space", "Enter", "ArrowRight", "PageDown"].includes(e.code)) { e.preventDefault(); judge(true); }
     else if (["KeyX", "ArrowLeft", "PageUp"].includes(e.code)) { e.preventDefault(); judge(false); }
     else if (e.key === "p" || e.key === "P") {
-      if (playing) { paused = !paused; syncPlay(); }
+      if (playing) { paused = !paused; if (paused) cancelStartFlow(); syncPlay(); }
     }
   });
 

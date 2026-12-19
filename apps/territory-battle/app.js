@@ -81,6 +81,20 @@
   if (window.SoundToggles && typeof SoundToggles.mount === "function") {
     SoundToggles.mount(SOUND_APP_ID, { timer: true, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
   }
+  // 시작 시퀀스(준비 음성 -> 시작 음성 -> 출발 휘슬 -> 입력/타이머 출발).
+  // 토글 게이트·꺼짐 시 대기 생략·전부 꺼짐/soundOn false 시 깨우기 없이
+  // 즉시 출발은 start-sequence.js가 appId/soundDefaults로 판단한다.
+  var startSeq = window.StartSequence
+    ? StartSequence.create({ soundOn: function () { return soundOn; } })
+    : null;
+  var startPending = false;
+  function cancelStartSequence() {
+    if (!startPending) return;
+    startPending = false;
+    if (startSeq) startSeq.cancel();
+    paused = true; // 타이머·입력은 멈춘 채로 두고 '계속'으로 재개한다
+    render();
+  }
   // 8초 카운트 음성(기본 꺼짐): 토글을 켰을 때만 팔~일을 읽는다.
   var lastCount8Sec = null;
   function speakCount8(remain) {
@@ -173,12 +187,42 @@
     pendingCell = -1; awaitingTeam = -1;
     currentMission = ""; missionDrawn = false;
     undoStack = [];
-    started = true; finished = false; paused = false;
+    if (rouletteTimer) { clearInterval(rouletteTimer); rouletteTimer = null; }
+    // 보드만 세팅하고 출발 전에는 일시정지 상태로 둔다(입력·타이머 차단).
+    // 실제 출발은 activateGame()에서만 일어난다.
+    started = true; finished = false; paused = true;
     remainSec = cfg.minutes * 60;
-    endAt = Date.now() + remainSec * 1000;
+    endAt = 0;
     lastTickSec = -1; justPlaced = -1; rouletteCell = -1; lastCount8Sec = null;
     startTick();
     render();
+  }
+  function activateGame() {
+    startPending = false;
+    if (finished) return;
+    paused = false;
+    endAt = Date.now() + remainSec * 1000;
+    startTick();
+    render();
+  }
+  // 대결 시작: 준비 TTS -> 시작 TTS -> 출발 휘슬 -> 입력/타이머 출발.
+  // waitStartVoice로 시작 음성이 끝난 뒤 휘슬과 출발이 이어진다.
+  // 꺼진 항목은 start-sequence가 대기를 생략하고, 전부 꺼짐이거나
+  // soundOn이 false면 깨우기 없이 즉시 activateGame()으로 출발한다.
+  function startBattle() {
+    if (startPending) return; // 연타: 진행 중인 시퀀스를 다시 걸지 않는다
+    newGame();
+    if (!startSeq) { activateGame(); return; }
+    startPending = true;
+    render();
+    startSeq.run({
+      delay: 1.0,
+      appId: SOUND_APP_ID,
+      soundDefaults: SOUND_DEFAULTS,
+      startWhistle: true,
+      waitStartVoice: true,
+      onStart: activateGame
+    });
   }
 
   /* ---------- 타이머 ---------- */
@@ -203,7 +247,7 @@
     el.textContent = fmt(remainSec);
     el.classList.toggle("urgent", started && !finished && remainSec <= 30);
     el.classList.toggle("paused", paused);
-    $("pauseBtn").textContent = paused ? "계속" : "일시정지";
+    $("pauseBtn").textContent = startPending ? "중지" : paused ? "계속" : "일시정지";
   }
 
   /* ---------- 렌더 ---------- */
@@ -214,7 +258,7 @@
     renderBottom();
   }
   function winEnabled() {
-    if (!started || finished || paused || rouletteTimer) return false;
+    if (!started || finished || paused || startPending || rouletteTimer) return false;
     if (cfg.pick === "post") return awaitingTeam < 0;
     return pendingCell >= 0;
   }
@@ -302,9 +346,9 @@
     var label = cfg.pick === "random" ? "🎲 칸 뽑기" : "🥋 미션 뽑기";
     if (cfg.pick === "random" && cfg.missionOn) label = "🥋 미션·칸 뽑기";
     drawBtn.textContent = label + " (Space)";
-    drawBtn.disabled = !started || finished || paused || !!rouletteTimer ||
+    drawBtn.disabled = !started || finished || paused || startPending || !!rouletteTimer ||
       (cfg.pick === "random" && pendingCell >= 0) || awaitingTeam >= 0;
-    $("drawGameBtn").disabled = !started || finished || paused;
+    $("drawGameBtn").disabled = !started || finished || paused || startPending;
     $("undoBtn").disabled = !undoStack.length || finished;
     $("missionToggleBtn").textContent = "미션 카드 " + (cfg.missionOn ? "ON" : "OFF");
     var badge = $("missionBadge");
@@ -313,7 +357,8 @@
       badge.textContent = "🥋 " + currentMission;
     } else badge.style.display = "none";
     var hint = "";
-    if (!started) hint = "설정에서 경기를 시작하세요";
+    if (startPending) hint = "준비 중…";
+    else if (!started) hint = "설정에서 경기를 시작하세요";
     else if (finished) hint = "경기가 끝났어요";
     else if (paused) hint = "일시정지 중이에요 (P)";
     else if (awaitingTeam >= 0) hint = (awaitingTeam + 1) + "팀 " + TEAMS[awaitingTeam].name + "팀, 돌을 놓을 빈 칸을 눌러 주세요!";
@@ -321,7 +366,7 @@
     else if (cfg.pick === "pre") hint = "다음 판에 걸릴 빈 칸을 먼저 눌러 선택하세요";
     else if (cfg.pick === "post") hint = cfg.missionOn && !missionDrawn ? "미션을 뽑고 경기를 진행하세요" : "이긴 팀 버튼을 누른 뒤 빈 칸을 선택하세요";
     else hint = "칸 뽑기를 눌러 다음 칸을 정하세요";
-    if (started && !finished && !cornerUnlocked) hint += " · 🔒 모서리는 절반 이상 차면 열려요";
+    if (started && !finished && !startPending && !cornerUnlocked) hint += " · 🔒 모서리는 절반 이상 차면 열려요";
     $("hintText").textContent = hint;
   }
 
@@ -366,7 +411,7 @@
     renderBottom();
   }
   function drawAction() {
-    if (!started || finished || paused || rouletteTimer || awaitingTeam >= 0) return;
+    if (!started || finished || paused || startPending || rouletteTimer || awaitingTeam >= 0) return;
     if (cfg.pick === "random" && pendingCell >= 0) return;
     if (cfg.pick === "random") {
       if (cfg.missionOn && !missionDrawn) {
@@ -386,7 +431,7 @@
     else showToast(cfg.pick === "pre" ? "빈 칸을 눌러 선택하세요" : "이긴 팀 버튼을 눌러 주세요");
   }
   function cellClick(i) {
-    if (!started || finished || paused || rouletteTimer) return;
+    if (!started || finished || paused || startPending || rouletteTimer) return;
     if (cells[i].owner >= 0) return;
     if (isLocked(i)) { showToast("🔒 모서리 칸은 아직 잠겨 있어요"); return; }
     if (cfg.pick === "post") {
@@ -506,10 +551,14 @@
   }
   function finishGame(reason) {
     if (finished) return;
+    cancelStartSequence(); // 승부/시간 종료/보드 완료: 남은 시작 시퀀스 취소
     finished = true;
     paused = false;
     if (rouletteTimer) { clearInterval(rouletteTimer); rouletteTimer = null; }
-    if (soundGate("endWhistle") && soundOn && window.FxSound && FxSound.longAlarm) FxSound.longAlarm();
+    // 종료 휘슬 토글 게이트(홈 소리 끔 포함)는 공용 헬퍼가 판단한다.
+    if (window.SoundToggles && typeof SoundToggles.playEndWhistle === "function") {
+      SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    } else if (soundGate("endWhistle") && soundOn && window.FxSound && FxSound.longAlarm) FxSound.longAlarm();
     render();
     var ranking = [];
     for (var t = 0; t < cfg.teamCount; t++) ranking.push(t);
@@ -525,7 +574,7 @@
         teamScore(t) + "점</td></tr>";
     }).join("");
     showModal(title, esc(reason) + '<table class="rank-table">' + rows + "</table>", [
-      { label: "같은 설정으로 다시 하기", primary: true, fn: function () { newGame(); } },
+      { label: "같은 설정으로 다시 하기", primary: true, fn: function () { startBattle(); } },
       { label: "설정", fn: function () { openSettings(); } }
     ]);
   }
@@ -581,6 +630,7 @@
     $("settingsCloseBtn").disabled = !started;
   }
   function openSettings() {
+    cancelStartSequence(); // 설정으로 빠지면 준비 시퀀스 중지(타이머가 모달 뒤에서 출발 방지)
     syncSettings();
     $("settingsBackdrop").style.display = "flex";
     modalOpen = true;
@@ -609,7 +659,7 @@
   $("missionOnBtn").addEventListener("click", function () { cfg.missionOn = true; save(); syncSettings(); renderBottom(); });
   $("missionOffBtn").addEventListener("click", function () { cfg.missionOn = false; save(); syncSettings(); renderBottom(); });
   $("settingsCloseBtn").addEventListener("click", closeSettings);
-  $("startGameBtn").addEventListener("click", function () { closeSettings(); newGame(); });
+  $("startGameBtn").addEventListener("click", function () { closeSettings(); startBattle(); });
   $("settingsBtn").addEventListener("click", openSettings);
 
   /* ---------- 미션 목록 ---------- */
@@ -654,9 +704,13 @@
   });
 
   /* ---------- 상단·하단 버튼 ---------- */
-  $("homeBtn").addEventListener("click", function () { location.href = "../../index.html"; });
+  $("homeBtn").addEventListener("click", function () {
+    cancelStartSequence(); // 나가기: 대기/TTS 취소 후 이동
+    location.href = "../../index.html";
+  });
   $("pauseBtn").addEventListener("click", togglePause);
   function togglePause() {
+    if (startPending) { cancelStartSequence(); return; } // 중지
     if (!started || finished) return;
     paused = !paused;
     if (paused) remainSec = Math.max(0, (endAt - Date.now()) / 1000);
@@ -664,7 +718,7 @@
     render();
   }
   $("plusMinBtn").addEventListener("click", function () {
-    if (!started || finished) return;
+    if (!started || finished || startPending) return;
     remainSec += 60;
     if (!paused) endAt += 60000;
     showToast("⏰ 1분 연장했어요");
@@ -685,7 +739,7 @@
   });
   $("drawBtn").addEventListener("click", drawAction);
   $("drawGameBtn").addEventListener("click", function () {
-    if (!started || finished || paused) return;
+    if (!started || finished || paused || startPending) return;
     if (rouletteTimer) { clearInterval(rouletteTimer); rouletteTimer = null; rouletteCell = -1; }
     pendingCell = -1; awaitingTeam = -1;
     currentMission = ""; missionDrawn = false;
@@ -714,8 +768,17 @@
     if (e.key === "p" || e.key === "P") togglePause();
   });
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden && started && !finished && !paused) togglePause();
+    if (!document.hidden) return;
+    if (startPending) { cancelStartSequence(); return; }
+    if (started && !finished && !paused) togglePause();
   });
+  // 강제 복구: start-sequence 자체 취소에 더해 앱 상태(startPending)도 정리해
+  // 늦은 onStart로 타이머·입력이 출발하지 않게 한다.
+  window.addEventListener("message", function (e) {
+    var d = e && e.data;
+    if (d === "FORCE_CLEANUP" || (d && typeof d === "object" && d.type === "FORCE_CLEANUP")) cancelStartSequence();
+  });
+  window.addEventListener("FORCE_CLEANUP", cancelStartSequence);
 
   if ("serviceWorker" in navigator) {
     addEventListener("load", function () { navigator.serviceWorker.register("../../sw.js").catch(function () {}); });
