@@ -847,12 +847,18 @@
           renderJoinNames();
         },
         onKicked(reason) {
+          mySlot = null;
           $("joinPanel").style.display = "none";
-          $("joinSelect").style.display = "block";
-          $("joinMsg").textContent = reason === "replaced"
-            ? "다른 기기가 같은 심판 번호로 입장해 연결이 종료됐습니다."
-            : "연결이 종료됐습니다. 다시 입장해 주세요.";
+          $("joinLock").style.display = "none";
           if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+          const reconnect = () => {
+            $("joinSelect").style.display = "block";
+            $("joinMsg").textContent = reason === "replaced"
+              ? "다른 기기가 같은 심판 번호로 입장해 연결이 종료됐습니다."
+              : "연결이 종료됐습니다. 다시 입장해 주세요.";
+          };
+          if (window.showDisconnect) window.showDisconnect(reason, reconnect);
+          else reconnect();
         }
       });
       $("joinMsg").textContent = "연결 중…";

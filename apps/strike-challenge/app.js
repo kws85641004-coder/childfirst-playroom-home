@@ -62,11 +62,13 @@
       onKicked(reason) {
         mySlot = null;
         $("sensorScreen").style.display = "none";
-        $("teamSelectScreen").style.display = "flex";
         $("touchLock").style.display = "none";
-        $("mobileMsg").textContent = reason === "reset"
-          ? "선생님이 연결을 초기화했어요. 팀을 다시 선택하세요."
-          : "연결이 해제됐어요. 팀을 다시 선택하세요.";
+        const reconnect = () => {
+          $("teamSelectScreen").style.display = "flex";
+          $("mobileMsg").textContent = "연결이 해제됐어요. 팀을 다시 선택하세요.";
+        };
+        if (window.showDisconnect) window.showDisconnect(reason, reconnect);
+        else reconnect();
       }
     }) : null;
 

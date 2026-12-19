@@ -132,9 +132,13 @@
       onKicked(reason) {
         mySlot = 0;
         $("devicePlay").style.display = "none";
-        $("devicePick").style.display = "flex";
         $("lockOverlay").style.display = "none";
-        setMsg(reason === "replaced" ? "다른 기기가 교체 입장했어요. 팀을 다시 골라 주세요." : "연결이 해제됐어요. 팀을 다시 골라 주세요.");
+        const reconnect = () => {
+          $("devicePick").style.display = "flex";
+          setMsg(reason === "replaced" ? "다른 기기가 교체 입장했어요. 팀을 다시 골라 주세요." : "연결이 해제됐어요. 팀을 다시 골라 주세요.");
+        };
+        if (window.showDisconnect) window.showDisconnect(reason, reconnect);
+        else reconnect();
       }
     }) : null;
     if (!dev) setMsg("방 정보가 없어요. TV 화면의 QR을 다시 스캔해 주세요.");

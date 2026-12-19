@@ -129,16 +129,20 @@
     const dev = (window.LiveSync && room)
       ? LiveSync.createDevice("referee", room, {
           onHostState(state) { hostState = state; syncJoinPanel(); },
-          onKicked() {
+          onKicked(reason) {
             mySlot = null; myCourt = null; mySeat = null;
             lastSent = null;
             $("joinPanel").style.display = "none";
-            $("joinSelect").style.display = "block";
             $("joinSeat").style.display = "none";
-            $("joinGrid").style.display = "grid";
-            $("joinMsg").textContent = "연결이 해제되었습니다. 경기장을 다시 선택해 주세요.";
-            refreshJoinState();
             if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+            const reconnect = () => {
+              $("joinSelect").style.display = "block";
+              $("joinGrid").style.display = "grid";
+              $("joinMsg").textContent = "연결이 해제되었습니다. 경기장을 다시 선택해 주세요.";
+              refreshJoinState();
+            };
+            if (window.showDisconnect) window.showDisconnect(reason, reconnect);
+            else reconnect();
           }
         })
       : null;

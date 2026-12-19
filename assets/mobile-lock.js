@@ -22,11 +22,96 @@ addEventListener('resize',checkOrient);addEventListener('orientationchange',func
 if(document.body)checkOrient();else addEventListener('DOMContentLoaded',checkOrient);
 
 history.pushState(null,'',location.href);addEventListener('popstate',function(){history.pushState(null,'',location.href);});
-window.joinConfirm=function(msg,ok){var slot=parseInt(msg,10);var room=new URLSearchParams(location.search).get('room');
-fetch('https://childfirst-playroom-live.onrender.com/api/live/strike/'+room+'/state').then(function(r){return r.json();}).then(function(d){var occ=d.slots&&d.slots.some(function(x){return x.slot===slot&&x.connected;});if(!occ){fs();ok();return;}show();}).catch(function(){show();});
-function show(){var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:9999';
-d.innerHTML='<div style="background:#141923;color:#fff;padding:28px;border-radius:18px;max-width:86vw;text-align:center;font-size:20px;font-weight:800;line-height:1.5"><div style="white-space:pre-line"></div><div style="display:flex;gap:12px;margin-top:22px"><button id="jcNo" style="flex:1;padding:16px;font-size:20px;font-weight:900;border:none;border-radius:12px;background:#2a3040;color:#fff">취소</button><button id="jcYes" style="flex:1;padding:16px;font-size:20px;font-weight:900;border:none;border-radius:12px;background:#00df86;color:#071018">입장</button></div></div>';
-d.querySelector('div div').textContent=msg;document.body.appendChild(d);
-d.querySelector('#jcNo').onclick=function(){d.remove();};
-d.querySelector('#jcYes').onclick=function(){d.remove();fs();ok();};}};
+var jcBusy=false,jcGen=0;
+window.joinConfirm=function(msg,ok){
+  if(jcBusy)return;
+  jcBusy=true;
+  var gen=++jcGen,done=false,popup=null;
+  var slot=parseInt(msg,10);
+  var room=new URLSearchParams(location.search).get('room');
+  function finish(proceed){
+    if(done)return;
+    done=true;jcBusy=false;jcGen++;
+    if(popup){popup.remove();popup=null;}
+    if(proceed){fs();ok();}
+  }
+  function show(){
+    if(done||gen!==jcGen||popup)return;
+    popup=document.createElement('div');
+    popup.id='joinConfirmPopup';
+    popup.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:9999';
+    var card=document.createElement('div');
+    card.style.cssText='background:#141923;color:#fff;padding:28px;border-radius:18px;max-width:86vw;text-align:center;font-size:20px;font-weight:800;line-height:1.5;word-break:keep-all';
+    var msgEl=document.createElement('div');
+    msgEl.style.cssText='white-space:pre-line';
+    msgEl.textContent=msg;
+    var btnRow=document.createElement('div');
+    btnRow.style.cssText='display:flex;gap:12px;margin-top:22px';
+    var noBtn=document.createElement('button');
+    noBtn.type='button';noBtn.textContent='취소';
+    noBtn.style.cssText='flex:1;padding:16px;font-size:20px;font-weight:900;border:none;border-radius:12px;background:#2a3040;color:#fff;white-space:nowrap';
+    noBtn.onclick=function(e){e.stopPropagation();finish(false);};
+    var yesBtn=document.createElement('button');
+    yesBtn.type='button';yesBtn.textContent='입장';
+    yesBtn.style.cssText='flex:1;padding:16px;font-size:20px;font-weight:900;border:none;border-radius:12px;background:#00df86;color:#071018;white-space:nowrap';
+    yesBtn.onclick=function(e){e.stopPropagation();finish(true);};
+    btnRow.appendChild(noBtn);btnRow.appendChild(yesBtn);
+    card.appendChild(msgEl);card.appendChild(btnRow);
+    popup.appendChild(card);
+    document.body.appendChild(popup);
+  }
+  fetch('https://childfirst-playroom-live.onrender.com/api/live/strike/'+room+'/state')
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(done||gen!==jcGen)return;
+      var occ=d.slots&&d.slots.some(function(x){return x.slot===slot&&x.connected;});
+      if(!occ){finish(true);return;}
+      show();
+    })
+    .catch(function(){if(!done&&gen===jcGen)show();});
+};
+var dcOverlay=null;
+window.showDisconnect=function(reason,onReconnect){
+  var teacher=(reason==='kicked'||reason==='reset');
+  if(dcOverlay){dcOverlay.remove();dcOverlay=null;}
+  var stale=document.getElementById('joinConfirmPopup');
+  if(stale)stale.remove();
+  jcBusy=false;jcGen++;
+  if(teacher){try{history.replaceState(null,'',location.pathname);}catch(e){}}
+  var ov=document.createElement('div');
+  ov.id='disconnectOverlay';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.94);display:flex;align-items:center;justify-content:center;z-index:10001;padding:24px';
+  var card=document.createElement('div');
+  card.style.cssText='color:#fff;text-align:center;max-width:86vw;word-break:keep-all';
+  var msgEl=document.createElement('div');
+  msgEl.style.cssText='font-size:26px;font-weight:900;line-height:1.5;white-space:pre-line';
+  msgEl.textContent=teacher?'선생님이 연결을 종료했어요. 이 창을 닫아 주세요.':'연결이 끊겼어요.';
+  var btnRow=document.createElement('div');
+  btnRow.style.cssText='display:flex;gap:12px;margin-top:28px;justify-content:center';
+  function mkBtn(label,primary){
+    var b=document.createElement('button');
+    b.type='button';b.textContent=label;
+    b.style.cssText='padding:16px 28px;font-size:20px;font-weight:900;border:none;border-radius:12px;white-space:nowrap;'+(primary?'background:#00df86;color:#071018':'background:#2a3040;color:#fff');
+    return b;
+  }
+  if(!teacher){
+    var reBtn=mkBtn('다시 접속',true);
+    reBtn.onclick=function(e){e.stopPropagation();
+      if(dcOverlay){dcOverlay.remove();dcOverlay=null;}
+      if(onReconnect)onReconnect();
+    };
+    btnRow.appendChild(reBtn);
+  }
+  var exitBtn=mkBtn('나가기',teacher);
+  exitBtn.onclick=function(e){e.stopPropagation();
+    try{window.close();}catch(e){}
+    msgEl.textContent='창을 닫아 주세요.';
+  };
+  btnRow.appendChild(exitBtn);
+  card.appendChild(msgEl);card.appendChild(btnRow);
+  ov.appendChild(card);
+  document.body.appendChild(ov);
+  dcOverlay=ov;
+  if(teacher){try{window.close();}catch(e){}}
+};
 })();
