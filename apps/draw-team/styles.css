@@ -57,3 +57,13 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .pin-note{font-size:16px;font-weight:700;color:var(--text-sub);word-break:keep-all}
 .pin-input{height:60px;border-radius:12px;border:1px solid var(--border-strong);background:#0e1118;color:#fff;font-size:28px;font-weight:900;text-align:center;letter-spacing:6px;outline:none;font-family:inherit}
 .pin-btns{display:flex;gap:12px}
+
+/* 분리 카드 첫 페인트: app.js 실행 전에도 탭·반대 옵션을 숨기고 제목을 맞춘다(옛 화면 번쩍임 방지) */
+html[data-fixed-mode] #modeDrawBtn,html[data-fixed-mode] #modeTeamBtn{display:none!important}
+html[data-fixed-mode="draw"] #teamOptions{display:none!important}
+html[data-fixed-mode="team"] #drawOptions{display:none!important}
+html[data-fixed-mode="team"] #teamOptions{display:block!important}
+html[data-fixed-mode] .brand-title{font-size:0}
+html[data-fixed-mode] .brand-title::after{font-size:24px;font-weight:900}
+html[data-fixed-mode="draw"] .brand-title::after{content:"제비뽑기"}
+html[data-fixed-mode="team"] .brand-title::after{content:"팀 나누기"}

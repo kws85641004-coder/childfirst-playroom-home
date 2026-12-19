@@ -4,7 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>추첨·조편성 · 아이퍼스트 플레이룸</title>
-  <link rel="stylesheet" href="styles.css" />
+  <script>
+    // 분리 카드(?mode=draw/team)는 첫 페인트 전에 모드를 확정해 옛 공용 화면(탭·반대 옵션)이 번쩍이지 않게 한다.
+    (function () {
+      var m = new URLSearchParams(location.search).get("mode");
+      if (m === "draw" || m === "team") {
+        document.documentElement.dataset.fixedMode = m;
+        document.title = (m === "draw" ? "제비뽑기" : "팀 나누기") + " · 아이퍼스트 플레이룸";
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css?v=132" />
   <link rel="manifest" href="../../manifest.json" />
   <meta name="theme-color" content="#090c12" />
 </head>
@@ -109,8 +119,8 @@
   <script src="../../assets/sound.js"></script>
   <script src="../../assets/start-sound.js"></script>
   <script src="../../assets/end-sound.js"></script>
-  <script src="../../assets/sound-toggles.js?v=131"></script>
-  <script src="app.js?v=131"></script>
+  <script src="../../assets/sound-toggles.js?v=132"></script>
+  <script src="app.js?v=132"></script>
 <script src="../../assets/fs-keep.js"></script>
 </body>
 </html>
