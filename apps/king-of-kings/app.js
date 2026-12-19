@@ -14,7 +14,7 @@
   let intervalSec = 20, randomOrder = false;
   let actions = [...DEFAULT_ACTIONS];
   let voiceTime = true, voiceAction = true, previewNext = false;
-  let startDelay = 1.5;
+  let startDelay = 1.5; let rosterText=''; let players=[];
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if ([15, 20, 30, 45, 60].includes(s.intervalSec)) intervalSec = s.intervalSec;
@@ -25,7 +25,7 @@
     voiceTime = s.voiceTime !== false;
     voiceAction = s.voiceAction !== false;
     previewNext = Boolean(s.previewNext);
-    if ([1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
+    if ([1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay; rosterText=s.rosterText||'';
   } catch (e) {}
 
   const $ = (id) => document.getElementById(id);
@@ -90,7 +90,7 @@
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify({
-        intervalSec, randomOrder, actions, voiceTime, voiceAction, previewNext, startDelay
+        intervalSec, randomOrder, actions, voiceTime, voiceAction, previewNext, startDelay, rosterText
       }));
     } catch (e) {}
   }
@@ -169,6 +169,39 @@
     winnerBtn.disabled = phase !== "running" && phase !== "paused";
   }
 
+  function buildPlayers(){
+    players = rosterText.split(/[\n,]/).map(x=>x.trim()).filter(Boolean).map(name=>({name,outAt:null}));
+    renderPlayers();
+  }
+  function alive(){ return players.filter(p=>p.outAt===null); }
+  function renderPlayers(){
+    const bar=$("playerBar"); bar.innerHTML="";
+    players.forEach(p=>{
+      const b=document.createElement("button"); b.type="button";
+      b.textContent=(p.outAt!==null?"✕ ":"")+p.name;
+      b.style.cssText="font-size:22px;font-weight:900;padding:10px 18px;border-radius:999px;border:2px solid "+(p.outAt!==null?"#444":"#00df86")+";background:"+(p.outAt!==null?"#1a1a1a":"#0c2a1e")+";color:"+(p.outAt!==null?"#777":"#fff")+";text-decoration:"+(p.outAt!==null?"line-through":"none");
+      b.addEventListener("click",()=>eliminate(p));
+      bar.appendChild(b);
+    });
+  }
+  function eliminate(p){
+    if(phase!=="running"&&phase!=="paused")return;
+    if(p.outAt!==null)return;
+    p.outAt=elapsed; renderPlayers(); tone(392,200,0,0.1);
+    if(players.length>1&&alive().length===1) declareWinner(alive()[0]);
+  }
+  function declareWinner(w){
+    if(seq)seq.cancel(); preparing=false;
+    if(phase==="running") elapsed=elapsedBase+(Date.now()-runStartedAt)/1000;
+    phase="done"; if(tickTimer)clearInterval(tickTimer); tickTimer=null;
+    $("winnerName").textContent=w?("👑 "+w.name+" 우승!"):"";
+    const ranked=[...players].sort((a,b)=>(b.outAt===null?1e9:b.outAt)-(a.outAt===null?1e9:a.outAt));
+    $("rankList").innerHTML=ranked.map((p,i)=>`${i+1}위 ${p.name}${p.outAt!==null?" · "+fmt(p.outAt)+" 탈락":""}`).join("<br>");
+    $("winnerDetail").textContent=`최종 경과 시간 ${fmt(elapsed)} · 동작 ${actionCount}개`;
+    $("winnerOverlay").classList.add("open");
+    if(window.FxSound&&soundOn)FxSound.longAlarm();
+    syncRun();
+  }
   function resetRun() {
     if (seq) seq.cancel();
     preparing = false;
@@ -182,6 +215,7 @@
     lastVoiceTen = 0;
     if (tickTimer) clearInterval(tickTimer);
     tickTimer = null;
+    buildPlayers();
     hugeAction.textContent = "왕중왕전";
     hugeAction.style.fontSize = "190px";
     nextPreview.style.display = "none";
@@ -268,7 +302,8 @@
   });
 
   $("homeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
-  $("switchBtn").addEventListener("click", () => {
+  $("rosterInput").value=rosterText; $("rosterInput").addEventListener("input",e=>{rosterText=e.target.value;save();});
+  $("switchBtn").addEventListener("click", () => { rosterText=$("rosterInput").value;
     actions = actions.map((a) => a.trim() || "동작");
     save();
     resetRun();
@@ -295,22 +330,7 @@
     });
   });
   $("resetBtn").addEventListener("click", resetRun);
-  winnerBtn.addEventListener("click", () => {
-    if (seq) seq.cancel();
-    preparing = false;
-    if (phase !== "running" && phase !== "paused") return;
-    if (phase === "running") {
-      elapsed = elapsedBase + (Date.now() - runStartedAt) / 1000;
-    }
-    phase = "done";
-    if (tickTimer) clearInterval(tickTimer);
-    tickTimer = null;
-    $("winnerDetail").textContent = `최종 경과 시간 ${fmt(elapsed)} · 동작 ${actionCount}개`;
-    $("winnerOverlay").classList.add("open");
-    if (window.FxSound && soundOn) FxSound.longAlarm();
-    else { tone(784, 240, 0, 0.12); tone(988, 240, 260, 0.12); tone(1175, 240, 520, 0.12); tone(1568, 620, 780, 0.12); }
-    syncRun();
-  });
+  winnerBtn.addEventListener("click", () => { if(phase==="running"||phase==="paused") declareWinner(alive().length===1?alive()[0]:null); });
   $("winnerCloseBtn").addEventListener("click", () => {
     $("winnerOverlay").classList.remove("open");
   });

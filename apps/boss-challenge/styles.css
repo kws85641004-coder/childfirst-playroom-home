@@ -132,3 +132,19 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .lock-overlay{position:fixed;inset:0;background:rgba(4,6,10,.94);z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:26px;touch-action:none;user-select:none;-webkit-user-select:none}
 .lock-text{font-size:56px;font-weight:900;color:#fff}
 .lock-sub{font-size:26px;font-weight:800;color:var(--text-sub)}
+
+/* 퀄리티 개선 */
+.boss-area{background:radial-gradient(ellipse at 50% 42%,#1b2436 0%,#0c111c 58%,#090c12 100%);border-radius:24px;border:1px solid rgba(255,255,255,.07)}
+.boss-ring{width:400px;height:400px;background:radial-gradient(circle,#232f47 0%,#131b2b 70%);border-color:rgba(255,209,102,.35)}
+.boss-emoji{font-size:300px;animation:bossIdle 2.6s ease-in-out infinite}
+@keyframes bossIdle{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+.boss-name{font-size:58px;color:#ffe01b;text-shadow:0 3px 0 rgba(0,0,0,.45)}
+.hp-bar{height:58px;box-shadow:inset 0 3px 8px rgba(0,0,0,.6)}
+.hp-fill{background:repeating-linear-gradient(90deg,#dc2626 0 46px,#b91c1c 46px 50px)}
+.hp-fill.low{background:repeating-linear-gradient(90deg,#ef4444 0 46px,#991b1b 46px 50px);animation:hpLow .6s ease-in-out infinite alternate}
+@keyframes hpLow{from{filter:brightness(.85)}to{filter:brightness(1.25)}}
+.dmg-popup{text-shadow:0 4px 0 rgba(0,0,0,.55),0 8px 22px rgba(0,0,0,.8)}
+.result-title{font-size:84px}
+.award-card{border-color:rgba(255,209,102,.45);background:linear-gradient(180deg,#1a2130,#0e1118)}
+.team-dot{font-size:21px;padding:8px 18px}
+.huge-btn{font-size:36px}

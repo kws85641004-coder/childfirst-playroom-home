@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>왕중왕전 · 아이퍼스트 플레이룸</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=79" />
   <link rel="manifest" href="../../manifest.json" />
   <meta name="theme-color" content="#090c12" />
 </head>
@@ -61,7 +61,9 @@
           </div>
         </div>
 
-        <button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
+        <div class="panel"><div class="panel-title">참가자 명단 (한 줄에 한 명, 비우면 명단 없이 진행)</div>
+<textarea id="rosterInput" rows="3" style="width:100%;font-size:22px;border-radius:12px;padding:12px;background:#0e1118;color:#fff;border:2px solid rgba(255,255,255,.22)" placeholder="예: 김민준&#10;이서연&#10;박지호"></textarea></div>
+<button type="button" class="switch-btn" id="switchBtn">화면 전환</button>
       </section>
 
       <section class="view" id="runView" style="display: none;">
@@ -73,7 +75,7 @@
           <div class="huge-action" id="hugeAction">왕중왕전</div>
           <div class="next-preview" id="nextPreview" style="display: none;"></div>
         </div>
-        <div class="info-line" id="infoLine">동작 0 · 경과 시간 0:00 · 다음 동작까지 20초</div>
+        <div id="playerBar" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:6px 20px"></div><div class="info-line" id="infoLine">동작 0 · 경과 시간 0:00 · 다음 동작까지 20초</div>
         <div class="control-bar">
           <button type="button" class="ctrl-btn huge-btn bright" id="startBtn">시작</button>
           <button type="button" class="ctrl-btn huge-btn" id="resetBtn">리셋</button>
@@ -87,7 +89,7 @@
     <div class="winner-box">
       <div class="winner-crown">👑</div>
       <div class="winner-title">우승 확정!</div>
-      <div class="winner-detail" id="winnerDetail">최종 경과 시간 0:00 · 동작 0개</div>
+      <div class="winner-detail" id="winnerName"></div><div id="rankList" style="font-size:24px;font-weight:800;line-height:1.6;max-height:300px;overflow-y:auto"></div><div class="winner-detail" id="winnerDetail">최종 경과 시간 0:00 · 동작 0개</div>
       <div class="winner-actions">
         <button type="button" class="ctrl-btn huge-btn primary" id="winnerRestartBtn">다시 시작</button>
         <button type="button" class="ctrl-btn huge-btn" id="winnerCloseBtn">닫기</button>
@@ -99,7 +101,7 @@
 <script src="../../assets/start-sound.js"></script>
 <script src="../../assets/end-sound.js"></script>
 <script src="../../assets/start-sequence.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=79"></script>
 <script src="../../assets/fs-keep.js"></script>
 </body>
 </html>
