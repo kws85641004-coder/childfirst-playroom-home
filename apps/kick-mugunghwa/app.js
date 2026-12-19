@@ -5,9 +5,9 @@
   const LANE_COLORS = ["#4ea8de", "#ef476f", "#52b788", "#ffd166", "#f77f00", "#a78bfa", "#22d3ee", "#f472b6", "#a3e635", "#facc15"];
   const SYLLABLES = ["무", "궁", "화", "꽃", "이", "피", "었", "습", "니", "다"];
   const SPEEDS = {
-    slow:   { label: "느림", chantMs: 4600, rate: 0.72, redMin: 1800, redMax: 2800 },
-    normal: { label: "보통", chantMs: 3400, rate: 1.0,  redMin: 1400, redMax: 2300 },
-    fast:   { label: "빠름", chantMs: 2400, rate: 1.35, redMin: 1000, redMax: 1800 }
+    slow:   { label: "초보", rateMin: 0.65, rateMax: 0.85, chantMin: 3000, chantMax: 5000, redMin: 1800, redMax: 2800 },
+    normal: { label: "중급", rateMin: 0.95, rateMax: 1.25, chantMin: 2000, chantMax: 3500, redMin: 1400, redMax: 2300 },
+    fast:   { label: "고수", rateMin: 1.35, rateMax: 1.75, chantMin: 1200, chantMax: 2200, redMin: 1000, redMax: 1800 }
   };
   const RED_GRACE_MS = 250; // 빨강 전환 직후 도착한 발차기는 초록으로 인정 (센서·통신 지연 보정)
   const params = new URLSearchParams(location.search);
@@ -219,7 +219,7 @@
   let light = "off";  // off | green | red
   let lanes = [];     // {key, name, color, slots:[], progress, resets, hits}
   let elapsedMs = 0, elapsedTimer = null, lastElapsedTick = 0;
-  let lightTimer = null, sylTimer = null, redStartedAt = 0;
+  let lightTimer = null, sylTimer = null, redStartedAt = 0, turnId = 0;
   let slots = [];
   for (let i = 1; i <= 10; i++) slots.push({ slot: i, connected: false });
   let serverOnline = null;
@@ -441,6 +441,7 @@
 
   // ---- 술래 사이클 ----
   function clearCycleTimers() {
+    turnId++;
     clearTimeout(lightTimer); lightTimer = null;
     clearInterval(sylTimer); sylTimer = null;
   }
@@ -448,19 +449,51 @@
     if (phase !== "running") return;
     light = "green";
     const sp = SPEEDS[settings.speed];
-    const chantMs = Math.round(sp.chantMs * (0.92 + Math.random() * 0.2));
+    const id = ++turnId;
     setSyllables(0);
     renderHead();
     broadcastState(true);
     cancelSpeak();
-    speak("무궁화 꽃이 피었습니다", sp.rate);
-    let shown = 0;
-    sylTimer = setInterval(() => {
-      shown++;
-      setSyllables(shown);
-      if (shown >= SYLLABLES.length) { clearInterval(sylTimer); sylTimer = null; }
-    }, chantMs / SYLLABLES.length);
-    lightTimer = setTimeout(startRed, chantMs);
+    const toRed = () => {
+      if (id !== turnId || phase !== "running" || light !== "green") return;
+      clearTimeout(lightTimer); lightTimer = null;
+      startRed();
+    };
+    if (soundOn && "speechSynthesis" in window) {
+      const rate = sp.rateMin + Math.random() * (sp.rateMax - sp.rateMin);
+      const expectedMs = 1800 / rate;
+      let shown = 0;
+      sylTimer = setInterval(() => {
+        if (id !== turnId) return;
+        shown = Math.min(SYLLABLES.length, shown + 1);
+        setSyllables(shown);
+        if (shown >= SYLLABLES.length) { clearInterval(sylTimer); sylTimer = null; }
+      }, expectedMs / SYLLABLES.length);
+      lightTimer = setTimeout(toRed, expectedMs + 600);
+      try {
+        const u = new SpeechSynthesisUtterance("무궁화 꽃이 피었습니다");
+        u.lang = "ko-KR"; u.rate = rate; u.volume = 1;
+        const pos = [0, 1, 2, 4, 5, 7, 8, 9, 10, 11];
+        u.onboundary = (e) => {
+          if (id !== turnId || !Number.isFinite(e.charIndex)) return;
+          const n = pos.filter((x) => x <= e.charIndex).length;
+          if (n > shown) { shown = n; setSyllables(shown); }
+        };
+        u.onend = toRed;
+        u.onerror = toRed;
+        window.speechSynthesis.speak(u);
+      } catch (e) { /* 폴백 타이머가 전환 */ }
+    } else {
+      const chantMs = Math.round(sp.chantMin + Math.random() * (sp.chantMax - sp.chantMin));
+      let shown = 0;
+      sylTimer = setInterval(() => {
+        if (id !== turnId) return;
+        shown++;
+        setSyllables(shown);
+        if (shown >= SYLLABLES.length) { clearInterval(sylTimer); sylTimer = null; }
+      }, chantMs / SYLLABLES.length);
+      lightTimer = setTimeout(toRed, chantMs);
+    }
   }
   function startRed() {
     if (phase !== "running") return;
