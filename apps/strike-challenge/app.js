@@ -85,7 +85,6 @@
       btn.className = "mobile-team-btn";
       btn.textContent = i + "팀";
       btn.addEventListener("click", () => {
-        if(window.__joinTap!==arguments[0]&&window.__joinTap!==slot&&window.__joinTap!==i){window.__joinTap=(typeof slot!=="undefined"?slot:i);this.textContent="한 번 더 누르면 입장";return;}window.__joinTap=null;
         if (!dev) { $("mobileMsg").textContent = "서버에 연결할 수 없어요."; return; }
         $("mobileMsg").textContent = "연결 중…";
         dev.join(i).then(() => {

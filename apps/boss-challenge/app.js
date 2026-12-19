@@ -141,7 +141,6 @@
 
     function joinTeam(slot) {
       if (!dev) return;
-      if(window.__joinTap!==arguments[0]&&window.__joinTap!==slot&&window.__joinTap!==i){window.__joinTap=(typeof slot!=="undefined"?slot:i);this.textContent="한 번 더 누르면 입장";return;}window.__joinTap=null;
       setMsg("입장 중… (서버 첫 연결은 조금 걸릴 수 있어요)");
       Promise.resolve(dev.join(slot)).then(() => {
         mySlot = slot;
