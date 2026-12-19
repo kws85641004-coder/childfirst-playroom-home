@@ -1,4 +1,4 @@
-const CACHE_NAME = "ifirst-playroom-home-v106";
+const CACHE_NAME = "ifirst-playroom-home-v107";
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -118,7 +118,7 @@ const CORE_FILES = [
   "./apps/card-match/app.js",
   "./apps/territory-battle/index.html",
   "./apps/territory-battle/styles.css",
-  "./apps/territory-battle/app.js","./assets/live/shared-sensor.js","./apps/kick-reaction/index.html","./apps/kick-reaction/styles.css","./apps/kick-reaction/app.js","./apps/kick-mugunghwa/index.html","./apps/kick-mugunghwa/styles.css","./apps/kick-mugunghwa/app.js","./apps/kick-target/index.html","./apps/kick-target/styles.css","./apps/kick-target/app.js",
+  "./apps/territory-battle/app.js","./assets/live/shared-sensor.js","./apps/kick-reaction/index.html","./apps/kick-reaction/styles.css","./apps/kick-reaction/app.js","./apps/kick-mugunghwa/index.html","./apps/kick-mugunghwa/styles.css","./apps/kick-mugunghwa/app.js","./apps/kick-target/index.html","./apps/kick-target/styles.css","./apps/kick-target/app.js","./apps/video-looper/index.html","./apps/video-looper/styles.css","./apps/video-looper/app.js",
   "./apps/spec-records/index.html",
   "./apps/spec-records/styles.css",
   "./apps/spec-records/app.js",

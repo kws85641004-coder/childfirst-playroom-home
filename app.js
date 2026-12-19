@@ -21,7 +21,7 @@
     "보고 맞추기", "발차기 콤보", "발차기 카운트", "능력피구", "몸으로 말해요", "제비뽑기", "팀 나누기",
     "주사위", "순서 정하기", "미션 뽑기", "스펙쌓기", "출석 체크", "오늘의 목표", "칭찬 스티커",
     "도장 규칙", "준비 운동", "마무리 스트레칭", "호신술 안내", "겨루기 안내", "공지 보드", "자유 활동",
-    "차량 추적", "와이파이 QR", "서킷", "운동 룰렛", "기본동작", "띠 묶기", "도복 정리", "보스 챌린지", "기록실", "연간 타임라인", "얼굴 출석", "품새 대회", "카운트", "릴레이 배틀", "금고 털기", "카드 짝 맞추기", "영역 배틀", "반응 대결", "무궁화 꽃이 피었습니다", "목표 채우기"
+    "차량 추적", "와이파이 QR", "서킷", "운동 룰렛", "기본동작", "띠 묶기", "도복 정리", "보스 챌린지", "기록실", "연간 타임라인", "얼굴 출석", "품새 대회", "카운트", "릴레이 배틀", "금고 털기", "카드 짝 맞추기", "영역 배틀", "반응 대결", "무궁화 꽃이 피었습니다", "목표 채우기", "구간 반복 플레이어"
   ];
 
   function buildDefaultState() {
@@ -686,6 +686,7 @@
     if (item.id === "card_default_53" || item.title === "반응 대결") { openApp("./apps/kick-reaction/index.html"); return; }
     if (item.id === "card_default_54" || item.title === "무궁화 꽃이 피었습니다") { openApp("./apps/kick-mugunghwa/index.html"); return; }
     if (item.id === "card_default_55" || item.title === "목표 채우기") { openApp("./apps/kick-target/index.html"); return; }
+    if (item.id === "card_default_56" || item.title === "구간 반복 플레이어") { openApp("./apps/video-looper/index.html"); return; }
     if (item.id === "card_default_25" || item.title === "스펙쌓기") {
       openApp("./apps/spec-records/index.html");
       return;
