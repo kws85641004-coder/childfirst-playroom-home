@@ -48,17 +48,22 @@
     super: () => { tone(880, 160, 0, 0.13); tone(1174, 160, 90, 0.13); tone(1760, 320, 180, 0.14); tone(45, 450, 0, 0.3, "sine"); },
     shield: () => tone(720, 180, 0, 0.1, "square"),
     combo: () => { tone(659, 150, 0, 0.13); tone(988, 150, 110, 0.13); tone(1318, 300, 220, 0.14); },
+    warn: () => { tone(196, 320, 0, 0.2, "square"); tone(196, 320, 380, 0.2, "square"); tone(147, 600, 760, 0.22, "square"); },
     fanfare: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, 340, i * 170, 0.13)),
     fail: () => { tone(392, 300, 0, 0.11); tone(330, 300, 260, 0.11); tone(262, 520, 520, 0.11); }
   };
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("../../sw.js").catch(() => {});
 
   const BOSSES = [
-    { name: "바위 골렘", emoji: "🗿" },
-    { name: "화염 타이거", emoji: "🐯" },
-    { name: "강철 드래곤", emoji: "🐲" },
-    { name: "암흑 대마왕", emoji: "👹" }
+    { name: "화염 골렘", emoji: "🔥", key: "fire" },
+    { name: "얼음 예티 거인", emoji: "❄️", key: "ice" },
+    { name: "천둥 도깨비", emoji: "⚡", key: "thunder" },
+    { name: "어둠의 드래곤 마왕", emoji: "🐲", key: "dark" }
   ];
+  function bossImg(boss, kind) {
+    const set = window.BossImages && window.BossImages[boss.key];
+    return set ? set[kind] : "";
+  }
   const DEFAULT_CAL = { sensitivity: 12, multiplier: 1.0, cooldownMs: 300 };
   const KEY = "ifirst_boss_challenge_v1";
   const settings = {
@@ -220,6 +225,7 @@
   // ================= TV 호스트 =================
   let phase = "idle"; // idle | running | paused | finished
   let hp = settings.maxHp;
+  let lowTransformed = false;
   let remainSec = settings.timeSec;
   let elapsedSec = 0;
   let totalHits = 0;
@@ -298,7 +304,29 @@
   }
   function renderBattle() {
     const boss = BOSSES[settings.bossIdx];
-    $("bossEmoji").textContent = boss.emoji;
+    const ratioNow = settings.maxHp > 0 ? Math.max(0, hp / settings.maxHp) : 0;
+    const isLow = hp > 0 && ratioNow <= 0.3;
+    const imgEl = $("bossEmoji");
+    const wantSrc = bossImg(boss, isLow ? "low" : "normal");
+    if (wantSrc && imgEl.getAttribute("src") !== wantSrc) imgEl.src = wantSrc;
+    imgEl.alt = boss.name;
+    const bgSrc = bossImg(boss, "bg");
+    if (bgSrc && stage.dataset.bossBg !== boss.key) {
+      stage.dataset.bossBg = boss.key;
+      stage.style.backgroundImage = "linear-gradient(rgba(5,8,14,.42),rgba(5,8,14,.55)),url(" + bgSrc + ")";
+    }
+    if (isLow && !lowTransformed) {
+      lowTransformed = true;
+      if (phase === "running" || phase === "paused") {
+        const area = $("bossArea");
+        area.classList.remove("low-transform"); void area.offsetWidth; area.classList.add("low-transform");
+        shakeBoss();
+        sfx.warn();
+        showToast("⚠️ 보스가 폭주했어요!");
+      }
+    } else if (!isLow) {
+      lowTransformed = false;
+    }
     $("bossName").textContent = boss.name;
     $("hpBossName").textContent = boss.name + (settings.mode === "hard" ? " 🛡️" : "");
     $("hpText").textContent = Math.max(0, Math.ceil(hp)) + " / " + settings.maxHp;
@@ -316,6 +344,7 @@
     $("bossState").textContent =
       hp <= 0 ? "💥 보스를 쓰러뜨렸어요!" :
       ratio <= 0.2 ? "🔥 마지막 일격 찬스!" :
+      ratio <= 0.3 ? "⚠️ 보스가 폭주했어요!" :
       ratio <= 0.5 ? "😡 보스가 분노했어요!" :
       settings.mode === "hard" ? "🛡️ 방어막! 커트라인 " + settings.cutline + " 이상만 관통" : "";
     const startBtn = $("startBtn");
@@ -637,7 +666,8 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "boss-pick" + (settings.bossIdx === idx ? " selected" : "");
-      btn.innerHTML = '<span class="pick-emoji">' + boss.emoji + "</span>" + boss.name;
+      const thumb = bossImg(boss, "normal");
+      btn.innerHTML = (thumb ? '<img class="pick-img" src="' + thumb + '" alt="" />' : '<span class="pick-emoji">' + boss.emoji + "</span>") + boss.name;
       btn.addEventListener("click", () => {
         settings.bossIdx = idx;
         saveSettings();
