@@ -50,11 +50,11 @@
 
   // ---------- 종목 ----------
   const DEFAULT_EVENTS = [
-    { id: "jumprope", name: "줄넘기", unit: "회", durations: [30, 60, 120], lowerBetter: false },
-    { id: "shuttle", name: "셔틀런", unit: "회", durations: null, lowerBetter: false },
-    { id: "longjump", name: "제자리 멀리뛰기", unit: "cm", durations: null, lowerBetter: false },
-    { id: "situp", name: "윗몸일으키기", unit: "회", durations: [30, 60], lowerBetter: false },
-    { id: "kick", name: "발차기", unit: "회", units: ["회", "점"], durations: null, lowerBetter: false }
+    { id: "jumprope", name: "줄넘기", unit: "회", durations: [30, 60, 120], lowerBetter: false, defaultGoal: 100 },
+    { id: "shuttle", name: "셔틀런", unit: "회", durations: null, lowerBetter: false, defaultGoal: 50 },
+    { id: "longjump", name: "제자리 멀리뛰기", unit: "cm", durations: null, lowerBetter: false, defaultGoal: 150 },
+    { id: "situp", name: "윗몸일으키기", unit: "회", durations: [30, 60], lowerBetter: false, defaultGoal: 30 },
+    { id: "kick", name: "발차기", unit: "회", units: ["회", "점"], durations: null, lowerBetter: false, defaultGoal: 50 }
   ];
 
   // ---------- 상태 ----------
@@ -65,6 +65,12 @@
   let syncStatus = "연동 상태 확인 중…";
   let selectedYear = new Date().getFullYear();
   let unlocked = !!(window.CoachSession && CoachSession.has());
+  let goals = {}; // "이름|종목|시간" -> 개인 목표
+  let currentTab = "board";
+  let pendingTab = "manage";
+  let qGroup = "all", qEventId = null, qDuration = null;
+  let tPeriod = "month", tGroup = "all", tEventId = null, tDuration = null;
+  let gSearch = "", gName = "", gPeriod = 6, gEventId = null, gDuration = null;
   let editing = null; // 수정 중인 record 참조
 
   // 필터
@@ -81,11 +87,12 @@
     if (Array.isArray(s.students)) students = s.students;
     if (Array.isArray(s.records)) records = s.records;
     if (s.fEventId && events.some((e) => e.id === s.fEventId)) fEventId = s.fEventId;
+    if (s.goals && typeof s.goals === "object") goals = s.goals;
   } catch (e) {}
 
   function save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ pin, events, students, records, fEventId }));
+      localStorage.setItem(KEY, JSON.stringify({ pin, events, students, records, fEventId, goals }));
     } catch (e) {}
   }
   function currentEvent() { return events.find((e) => e.id === fEventId) || events[0]; }
@@ -482,6 +489,323 @@
     showToast("CSV 파일을 내려받았어요");
   }
 
+
+  // ---------- 공통 헬퍼 (빠른 입력·기록표·성장) ----------
+  const FALLBACK_GOALS = { "줄넘기": 100, "셔틀런": 50, "제자리 멀리뛰기": 150, "윗몸일으키기": 30, "발차기": 50, "팔굽혀펴기": 20, "스쿼트": 30, "50m 달리기": 10, "플랭크": 60 };
+  function isReadOnlyYear() { return selectedYear < new Date().getFullYear(); }
+  function evOf(id) { return events.find((e) => e.id === id) || events[0]; }
+  function goalKey(name, ev, duration) { return name + "|" + ev.name + "|" + (duration || ""); }
+  function goalFor(name, ev, duration) {
+    const g = Number(goals[goalKey(name, ev, duration)]);
+    if (isFinite(g) && g > 0) return g;
+    const d = Number(ev.defaultGoal);
+    return isFinite(d) && d > 0 ? d : (FALLBACK_GOALS[ev.name] || 0);
+  }
+  function eventRecords(ev, duration) {
+    return records.filter((r) => r.event === ev.name &&
+      (!ev.durations || duration == null || Number(r.duration) === Number(duration)));
+  }
+  function bestOf(list, lowerBetter) {
+    if (!list.length) return null;
+    return list.reduce((acc, r) => better(Number(r.value), Number(acc.value), lowerBetter) ? r : acc, list[0]);
+  }
+  function fillSelect(sel, items, value) {
+    sel.innerHTML = "";
+    items.forEach(([v, label]) => {
+      const o = document.createElement("option");
+      o.value = v; o.textContent = label;
+      sel.appendChild(o);
+    });
+    if (items.some(([v]) => String(v) === String(value))) sel.value = value;
+    return sel.value;
+  }
+  function fillGroupFilter(sel, value) {
+    const groups = [...new Set(students.map((x) => x.group).filter(Boolean))];
+    records.forEach((r) => { if (r.group && !groups.includes(r.group)) groups.push(r.group); });
+    const list = groups.length ? groups : groupList();
+    return fillSelect(sel, [["all", "전체"]].concat(list.map((g) => [g, g])), value);
+  }
+  function syncDurationSelect(fieldEl, sel, ev, value) {
+    if (ev.durations && ev.durations.length) {
+      fieldEl.style.display = "";
+      let v = ev.durations.includes(Number(value)) ? Number(value) : null;
+      if (v == null) {
+        // 기록이 가장 많은 시간을 기본으로 (지난 기록이 바로 보이게)
+        v = ev.durations.slice().sort((a, b) =>
+          records.filter((r) => r.event === ev.name && Number(r.duration) === b).length -
+          records.filter((r) => r.event === ev.name && Number(r.duration) === a).length)[0];
+      }
+      fillSelect(sel, ev.durations.map((d) => [d, d + "초"]), v);
+      return Number(sel.value);
+    }
+    fieldEl.style.display = "none";
+    return null;
+  }
+  function rosterNames(group) {
+    let list = students.filter((x) => group === "all" || x.group === group)
+      .map((x) => ({ name: x.name, group: x.group || "" }));
+    if (!list.length) {
+      const seen = new Map();
+      records.forEach((r) => { if (group === "all" || r.group === group) seen.set(r.name, r.group || ""); });
+      list = [...seen.entries()].map(([name, g]) => ({ name, group: g }));
+    }
+    return list;
+  }
+  function diffBadge(cur, prev, lowerBetter) {
+    if (prev == null || !isFinite(prev)) return "";
+    const diff = Math.round((cur - prev) * 10) / 10;
+    if (diff === 0) return '<span class="diff-badge flat">=</span>';
+    const improved = lowerBetter ? diff < 0 : diff > 0;
+    const arrow = diff > 0 ? "▲" : "▼";
+    return '<span class="diff-badge ' + (improved ? "up" : "down") + '">' + arrow + fmtNum(Math.abs(diff)) + "</span>";
+  }
+
+  // ---------- 빠른 입력 ----------
+  function renderQuick() {
+    if (!qEventId || !events.some((e) => e.id === qEventId)) qEventId = fEventId;
+    if (!$("qDate").value) $("qDate").value = todayStr();
+    qGroup = fillGroupFilter($("qGroup"), qGroup);
+    fillSelect($("qEvent"), events.map((e) => [e.id, e.name]), qEventId);
+    qEventId = $("qEvent").value;
+    const ev = evOf(qEventId);
+    qDuration = syncDurationSelect($("qDurationField"), $("qDuration"), ev, qDuration);
+    const date = $("qDate").value || todayStr();
+    const roster = rosterNames(qGroup);
+    const evRecs = eventRecords(ev, qDuration);
+    const grid = $("quickGrid");
+    grid.innerHTML = "";
+    if (!roster.length) {
+      grid.innerHTML = '<div class="empty-msg">명단이 없어요. 먼저 새로고침으로 명단을 불러와 주세요.</div>';
+    }
+    roster.forEach((st) => {
+      const mine = evRecs.filter((r) => r.name === st.name)
+        .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      const todayRec = mine.filter((r) => String(r.date).slice(0, 10) === date).pop() || null;
+      const prevRec = mine.filter((r) => String(r.date).slice(0, 10) < date).pop() || null;
+      const card = document.createElement("div");
+      card.className = "quick-card" + (todayRec ? " done" : "");
+      card.innerHTML =
+        '<div class="quick-name"></div>' +
+        '<div class="quick-prev">' + (prevRec ? "지난 " + fmtNum(prevRec.value) + (prevRec.unit || ev.unit) : "지난 기록 없음") + "</div>" +
+        '<div class="quick-input-row"><input type="number" inputmode="decimal" class="quick-input" placeholder="0" /><span class="quick-unit">' + ev.unit + '</span><span class="quick-badge"></span></div>';
+      card.querySelector(".quick-name").textContent = st.name + (st.group ? " · " + st.group : "");
+      const input = card.querySelector(".quick-input");
+      const badge = card.querySelector(".quick-badge");
+      if (todayRec) {
+        input.value = todayRec.value;
+        input.dataset.saved = String(todayRec.value);
+        badge.innerHTML = diffBadge(Number(todayRec.value), prevRec ? Number(prevRec.value) : null, ev.lowerBetter);
+      }
+      input.disabled = isReadOnlyYear();
+      const commit = () => {
+        if (isReadOnlyYear()) { showToast("이전 연도는 읽기 전용입니다."); return; }
+        const raw = input.value.trim();
+        if (!raw || input.dataset.saved === raw) return;
+        const value = Number(raw);
+        if (!isFinite(value)) return;
+        const existing = records.filter((r) => r.name === st.name && r.event === ev.name &&
+          String(r.date).slice(0, 10) === date &&
+          (!ev.durations || Number(r.duration) === Number(qDuration))).pop();
+        if (existing) {
+          existing.value = value; existing.unit = ev.unit; existing.group = st.group || existing.group;
+          if (existing.rowNumber) postToSheet(Object.assign({ action: "update", rowNumber: existing.rowNumber }, existing));
+        } else {
+          const rec = { date, group: st.group, name: st.name, category: ev.name, event: ev.name,
+            duration: ev.durations ? Number(qDuration) : "", value, unit: ev.unit, localId: "local_" + Date.now() + "_" + st.name };
+          records.push(rec);
+          postToSheet(Object.assign({ action: "add" }, rec));
+        }
+        input.dataset.saved = raw;
+        card.classList.add("done");
+        badge.innerHTML = diffBadge(value, prevRec ? Number(prevRec.value) : null, ev.lowerBetter);
+        save();
+        tone(880, 120);
+        renderQuickSummary(ev, date);
+      };
+      input.addEventListener("change", commit);
+      input.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        commit();
+        const inputs = [...grid.querySelectorAll(".quick-input")];
+        const next = inputs[inputs.indexOf(input) + 1];
+        if (next) { next.focus(); next.select(); }
+      });
+      grid.appendChild(card);
+    });
+    renderQuickSummary(ev, date);
+  }
+  function renderQuickSummary(ev, date) {
+    const list = eventRecords(ev, qDuration).filter((r) => String(r.date).slice(0, 10) === date &&
+      (qGroup === "all" || r.group === qGroup));
+    const sum = list.reduce((a, r) => a + Number(r.value), 0);
+    const best = bestOf(list, ev.lowerBetter);
+    const achieved = list.filter((r) => {
+      const g = goalFor(r.name, ev, qDuration);
+      return g > 0 && (ev.lowerBetter ? Number(r.value) <= g : Number(r.value) >= g);
+    }).length;
+    $("quickSummary").innerHTML =
+      "<span>입력 <b>" + list.length + "명</b></span><span>합계 <b>" + fmtNum(sum) + "</b></span>" +
+      "<span>평균 <b>" + (list.length ? fmtNum(sum / list.length) : "-") + "</b></span>" +
+      "<span>최고 <b>" + (best ? fmtNum(best.value) + ev.unit : "-") + "</b></span>" +
+      "<span>목표 달성 <b>" + achieved + "명</b></span>";
+  }
+
+  // ---------- 기록표 ----------
+  function renderTable() {
+    if (!tEventId || !events.some((e) => e.id === tEventId)) tEventId = fEventId;
+    const pf = $("tablePeriodFilter");
+    pf.innerHTML = "";
+    [["month", "이번 달"], ["3m", "최근 3개월"], ["year", "올해"]].forEach(([val, label]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip-btn small" + (tPeriod === val ? " selected" : "");
+      b.textContent = label;
+      b.addEventListener("click", () => { tPeriod = val; renderTable(); });
+      pf.appendChild(b);
+    });
+    fillSelect($("tEvent"), events.map((e) => [e.id, e.name]), tEventId);
+    tEventId = $("tEvent").value;
+    const ev = evOf(tEventId);
+    tDuration = syncDurationSelect($("tDurationField"), $("tDuration"), ev, tDuration);
+    tGroup = fillGroupFilter($("tGroup"), tGroup);
+    const now = new Date();
+    const from = tPeriod === "month" ? new Date(now.getFullYear(), now.getMonth(), 1)
+      : tPeriod === "3m" ? new Date(now.getTime() - 92 * 86400000)
+      : new Date(now.getFullYear(), 0, 1);
+    const list = eventRecords(ev, tDuration).filter((r) => {
+      const d = parseDate(r.date);
+      return d && d >= from && d.getFullYear() === selectedYear && (tGroup === "all" || r.group === tGroup);
+    });
+    const dates = [...new Set(list.map((r) => String(r.date).slice(0, 10)))].sort();
+    const byName = new Map();
+    list.forEach((r) => {
+      if (!byName.has(r.name)) byName.set(r.name, { name: r.name, group: r.group || "", recs: [] });
+      byName.get(r.name).recs.push(r);
+    });
+    const wrap = $("recordTableWrap");
+    if (!dates.length || !byName.size) {
+      wrap.innerHTML = '<div class="empty-msg">이 기간에는 기록이 없어요.</div>';
+      return;
+    }
+    let html = '<table class="record-table"><thead><tr><th class="sticky-col">이름</th>' +
+      dates.map((d) => "<th>" + Number(d.slice(5, 7)) + "/" + Number(d.slice(8, 10)) + "</th>").join("") +
+      "<th>횟수</th><th>합계</th><th>평균</th><th>최고</th><th>목표</th><th>달성률</th></tr></thead><tbody>";
+    [...byName.values()].sort((a, b) => a.name.localeCompare(b.name, "ko")).forEach((row) => {
+      const best = bestOf(row.recs, ev.lowerBetter);
+      const sum = row.recs.reduce((a, r) => a + Number(r.value), 0);
+      const goal = goalFor(row.name, ev, tDuration);
+      const rate = goal > 0 && best ? Math.round((ev.lowerBetter ? goal / Number(best.value) : Number(best.value) / goal) * 100) : null;
+      html += '<tr><td class="sticky-col table-name"></td>';
+      dates.forEach((d) => {
+        const dayRecs = row.recs.filter((r) => String(r.date).slice(0, 10) === d);
+        const dayBest = bestOf(dayRecs, ev.lowerBetter);
+        const isBest = dayBest && best && Number(dayBest.value) === Number(best.value);
+        html += '<td class="' + (isBest ? "cell-best" : "") + '">' + (dayBest ? fmtNum(dayBest.value) : "-") + "</td>";
+      });
+      html += "<td>" + row.recs.length + "</td><td>" + fmtNum(sum) + "</td><td>" + fmtNum(sum / row.recs.length) + "</td>" +
+        '<td class="cell-best">' + fmtNum(best.value) + ev.unit + "</td>" +
+        '<td><button type="button" class="goal-btn" data-goal-name="">' + (goal > 0 ? fmtNum(goal) + ev.unit : "설정") + "</button></td>" +
+        "<td>" + (rate == null ? "-" : rate + "%") + "</td></tr>";
+    });
+    html += "</tbody></table>";
+    wrap.innerHTML = html;
+    const names = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+    wrap.querySelectorAll(".table-name").forEach((td, i) => { td.textContent = names[i].name + (names[i].group ? " · " + names[i].group : ""); });
+    wrap.querySelectorAll(".goal-btn").forEach((btn, i) => {
+      btn.addEventListener("click", () => {
+        const name = names[i].name;
+        const cur = goalFor(name, ev, tDuration);
+        const input = prompt(name + " 학생의 " + ev.name + " 목표 (" + ev.unit + ")", cur > 0 ? cur : "");
+        if (input == null) return;
+        const v = Number(input);
+        if (!isFinite(v) || v <= 0) { delete goals[goalKey(name, ev, tDuration)]; }
+        else goals[goalKey(name, ev, tDuration)] = v;
+        save();
+        renderTable();
+      });
+    });
+  }
+
+  // ---------- 성장 그래프 ----------
+  function renderGrowth() {
+    if (!gEventId || !events.some((e) => e.id === gEventId)) gEventId = fEventId;
+    fillSelect($("gEvent"), events.map((e) => [e.id, e.name]), gEventId);
+    gEventId = $("gEvent").value;
+    const ev = evOf(gEventId);
+    gDuration = syncDurationSelect($("gDurationField"), $("gDuration"), ev, gDuration);
+    const pf = $("growthPeriodFilter");
+    pf.innerHTML = "";
+    [[3, "3개월"], [6, "6개월"], [12, "1년"]].forEach(([val, label]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip-btn small" + (gPeriod === val ? " selected" : "");
+      b.textContent = label;
+      b.addEventListener("click", () => { gPeriod = val; renderGrowth(); });
+      pf.appendChild(b);
+    });
+    const names = rosterNames("all").filter((x) => !gSearch || x.name.indexOf(gSearch) !== -1);
+    const box = $("growthStudents");
+    box.innerHTML = "";
+    names.forEach((st) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "growth-student" + (gName === st.name ? " selected" : "");
+      b.textContent = st.name + (st.group ? " · " + st.group : "");
+      b.addEventListener("click", () => { gName = st.name; renderGrowth(); });
+      box.appendChild(b);
+    });
+    if (!gName && names.length) gName = names[0].name;
+    $("growthName").textContent = gName ? gName + " · " + ev.name + (gDuration ? " " + gDuration + "초" : "") : "학생을 선택해 주세요";
+    const from = new Date(Date.now() - gPeriod * 30.44 * 86400000);
+    const mine = eventRecords(ev, gDuration).filter((r) => r.name === gName && parseDate(r.date) && parseDate(r.date) >= from)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    // 날짜별 최고값 한 점
+    const byDate = new Map();
+    mine.forEach((r) => {
+      const d = String(r.date).slice(0, 10);
+      const cur = byDate.get(d);
+      if (!cur || better(Number(r.value), Number(cur.value), ev.lowerBetter)) byDate.set(d, r);
+    });
+    const points = [...byDate.entries()].map(([d, r]) => ({ date: d, value: Number(r.value) }));
+    const chart = $("growthChart");
+    const badge = $("growthBadge");
+    if (!points.length) {
+      chart.innerHTML = '<div class="empty-msg">이 기간에는 기록이 없어요.</div>';
+      badge.textContent = "";
+      return;
+    }
+    const first = points[0].value, last = points[points.length - 1].value;
+    const change = Math.round((last - first) * 10) / 10;
+    const improved = ev.lowerBetter ? change < 0 : change > 0;
+    badge.innerHTML = points.length < 2 ? "첫 기록 " + fmtNum(first) + ev.unit
+      : "처음보다 " + (change === 0 ? "=" : (change > 0 ? "▲" : "▼") + fmtNum(Math.abs(change))) + ev.unit;
+    badge.className = "growth-badge " + (change === 0 ? "flat" : improved ? "up" : "down");
+    const W = 760, H = 380, padL = 64, padR = 30, padT = 36, padB = 48;
+    const vals = points.map((x) => x.value);
+    let min = Math.min(...vals), max = Math.max(...vals);
+    if (min === max) { min -= 1; max += 1; }
+    const span = max - min; min -= span * 0.12; max += span * 0.12;
+    const x = (i) => padL + (points.length === 1 ? (W - padL - padR) / 2 : i * (W - padL - padR) / (points.length - 1));
+    const y = (v) => padT + (max - v) / (max - min) * (H - padT - padB);
+    const line = points.map((pt, i) => x(i).toFixed(1) + "," + y(pt.value).toFixed(1)).join(" ");
+    let svg = '<svg viewBox="0 0 ' + W + " " + H + '" class="growth-svg" role="img">';
+    [0, 0.5, 1].forEach((t) => {
+      const v = min + (max - min) * t, yy = y(v);
+      svg += '<line x1="' + padL + '" y1="' + yy + '" x2="' + (W - padR) + '" y2="' + yy + '" class="grid-line"/>' +
+        '<text x="' + (padL - 10) + '" y="' + (yy + 6) + '" class="axis-text" text-anchor="end">' + fmtNum(v) + "</text>";
+    });
+    if (points.length > 1) svg += '<polyline points="' + line + '" class="growth-line"/>';
+    points.forEach((pt, i) => {
+      svg += '<circle cx="' + x(i) + '" cy="' + y(pt.value) + '" r="8" class="growth-dot"/>' +
+        '<text x="' + x(i) + '" y="' + (y(pt.value) - 16) + '" class="point-text" text-anchor="middle">' + fmtNum(pt.value) + "</text>" +
+        '<text x="' + x(i) + '" y="' + (H - 14) + '" class="axis-text" text-anchor="middle">' +
+        Number(pt.date.slice(5, 7)) + "/" + Number(pt.date.slice(8, 10)) + "</text>";
+    });
+    svg += "</svg>";
+    chart.innerHTML = svg;
+  }
+
   // ---------- PIN ----------
   let pinMode = "unlock"; // unlock | change-new | change-confirm
   let pinBuffer = "";
@@ -510,7 +834,7 @@
         if (pinBuffer === pin) {
           unlocked = true;
           $("pinModal").style.display = "none";
-          showManage();
+          showTab(pendingTab);
           tone(880, 150);
         } else {
           showToast("PIN이 맞지 않아요");
@@ -549,34 +873,76 @@
   })();
 
   // ---------- 탭 ----------
-  function showBoard() {
-    $("boardView").style.display = "flex";
-    $("manageView").style.display = "none";
-    $("tabBoardBtn").classList.add("selected");
-    $("tabManageBtn").classList.remove("selected");
-    renderBoard();
+  const TAB_VIEWS = { board: "boardView", quick: "quickView", table: "tableView", growth: "growthView", manage: "manageView" };
+  const TAB_BTNS = { board: "tabBoardBtn", quick: "tabQuickBtn", table: "tabTableBtn", growth: "tabGrowthBtn", manage: "tabManageBtn" };
+  function showTab(tab) {
+    if ((tab === "quick" || tab === "manage") && !unlocked && !(window.CoachSession && CoachSession.has())) {
+      pendingTab = tab;
+      openPin("unlock");
+      return;
+    }
+    if (window.CoachSession && CoachSession.has()) unlocked = true;
+    currentTab = tab;
+    Object.entries(TAB_VIEWS).forEach(([key, id]) => { $(id).style.display = key === tab ? "flex" : "none"; });
+    Object.entries(TAB_BTNS).forEach(([key, id]) => { $(id).classList.toggle("selected", key === tab); });
+    if (tab === "board") renderBoard();
+    else if (tab === "quick") renderQuick();
+    else if (tab === "table") renderTable();
+    else if (tab === "growth") renderGrowth();
+    else if (tab === "manage") { fillGroupSelect(); fillEventSelect(); renderRecordList(); }
   }
-  function showManage() {
-    $("boardView").style.display = "none";
-    $("manageView").style.display = "flex";
-    $("tabManageBtn").classList.add("selected");
-    $("tabBoardBtn").classList.remove("selected");
-    fillGroupSelect();
-    fillEventSelect();
-    renderRecordList();
-  }
+  function showBoard() { showTab("board"); }
+  function showManage() { showTab("manage"); }
   function renderAll() {
     renderBoard();
-    if ($("manageView").style.display !== "none") {
-      fillGroupSelect();
-      renderRecordList();
+    if (currentTab === "quick") {
+      // 입력 중 시트 동기화가 화면을 다시 그려 포커스·입력값을 날리지 않게 보호
+      const ae = document.activeElement;
+      if (!(ae && ae.classList && ae.classList.contains("quick-input"))) renderQuick();
     }
+    else if (currentTab === "table") renderTable();
+    else if (currentTab === "growth") renderGrowth();
+    else if (currentTab === "manage") { fillGroupSelect(); renderRecordList(); }
   }
 
   // ---------- 이벤트 연결 ----------
   $("homeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
-  $("tabBoardBtn").addEventListener("click", showBoard);
-  $("tabManageBtn").addEventListener("click", () => { if (unlocked) showManage(); else openPin("unlock"); });
+  $("tabBoardBtn").addEventListener("click", () => showTab("board"));
+  $("tabQuickBtn").addEventListener("click", () => showTab("quick"));
+  $("tabTableBtn").addEventListener("click", () => showTab("table"));
+  $("tabGrowthBtn").addEventListener("click", () => showTab("growth"));
+  $("tabManageBtn").addEventListener("click", () => showTab("manage"));
+  $("qDate").addEventListener("change", renderQuick);
+  $("qGroup").addEventListener("change", (e) => { qGroup = e.target.value; renderQuick(); });
+  $("qEvent").addEventListener("change", (e) => { qEventId = e.target.value; qDuration = null; renderQuick(); });
+  $("qDuration").addEventListener("change", (e) => { qDuration = Number(e.target.value); renderQuick(); });
+  $("tEvent").addEventListener("change", (e) => { tEventId = e.target.value; tDuration = null; renderTable(); });
+  $("tDuration").addEventListener("change", (e) => { tDuration = Number(e.target.value); renderTable(); });
+  $("tGroup").addEventListener("change", (e) => { tGroup = e.target.value; renderTable(); });
+  $("gEvent").addEventListener("change", (e) => { gEventId = e.target.value; gDuration = null; renderGrowth(); });
+  $("gDuration").addEventListener("change", (e) => { gDuration = Number(e.target.value); renderGrowth(); });
+  $("growthSearch").addEventListener("input", (e) => { gSearch = e.target.value.trim(); renderGrowth(); });
+  function openTimerOverlay(title, src) {
+    $("timerTitle").textContent = title;
+    $("timerFrame").src = src;
+    $("timerOverlay").style.display = "flex";
+  }
+  $("openStopwatchBtn").addEventListener("click", () => openTimerOverlay("⏱ 스톱워치", "../stopwatch/index.html"));
+  $("openTimerBtn").addEventListener("click", () => openTimerOverlay("⏲ 수업 타이머", "../class-timer/index.html"));
+  $("timerCloseBtn").addEventListener("click", () => {
+    $("timerOverlay").style.display = "none";
+    $("timerFrame").src = "about:blank";
+  });
+  document.querySelectorAll("[data-quick-add]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const [name, unit, lower] = btn.dataset.quickAdd.split("|");
+      $("evName").value = name;
+      $("evUnit").value = unit;
+      $("evLowerBetter").checked = lower === "1";
+      if (!$("evGoal").value && FALLBACK_GOALS[name]) $("evGoal").value = FALLBACK_GOALS[name];
+      showToast("'" + name + "' 정보를 채웠어요. 추가를 눌러 주세요");
+    });
+  });
   $("pinCancelBtn").addEventListener("click", () => { $("pinModal").style.display = "none"; });
   $("nameSearch").addEventListener("input", (e) => { fName = e.target.value.trim(); renderBoard(); });
   $("inGroup").addEventListener("change", fillNameSelect);
@@ -616,13 +982,15 @@
       durations = $("evDurations").value.split(/[,\s]+/).map(Number).filter((n) => n > 0);
       if (!durations.length) durations = [30, 60];
     }
+    const goalVal = Number($("evGoal").value);
     events.push({
       id: "custom_" + Date.now(), name, unit, durations,
-      lowerBetter: $("evLowerBetter").checked, custom: true
+      lowerBetter: $("evLowerBetter").checked, custom: true,
+      defaultGoal: isFinite(goalVal) && goalVal > 0 ? goalVal : (FALLBACK_GOALS[name] || 0)
     });
     save();
     $("eventModal").style.display = "none";
-    $("evName").value = ""; $("evUnit").value = ""; $("evDurations").value = "";
+    $("evName").value = ""; $("evUnit").value = ""; $("evDurations").value = ""; $("evGoal").value = "";
     $("evUseDuration").checked = false; $("evLowerBetter").checked = false;
     $("evDurationsField").style.display = "none";
     fillEventSelect();

@@ -15,8 +15,13 @@
         <button type="button" class="ctrl-btn" id="homeBtn">← 홈으로</button>
         <div class="brand-title">🏆 기록실</div>
         <div class="tab-row">
-          <button type="button" class="tab-btn selected" id="tabBoardBtn">📺 우리의 최고 기록</button>
-          <button type="button" class="tab-btn" id="tabManageBtn">🔒 기록 입력·관리</button>
+          <button type="button" class="tab-btn selected" id="tabBoardBtn">📺 최고 기록</button>
+          <button type="button" class="tab-btn" id="tabQuickBtn">✏️ 빠른 입력</button>
+          <button type="button" class="tab-btn" id="tabTableBtn">📊 기록표</button>
+          <button type="button" class="tab-btn" id="tabGrowthBtn">📈 성장</button>
+          <button type="button" class="tab-btn" id="tabManageBtn">🔒 관리·설정</button>
+          <button type="button" class="ctrl-btn timer-btn" id="openStopwatchBtn">⏱ 스톱워치</button>
+          <button type="button" class="ctrl-btn timer-btn" id="openTimerBtn">⏲ 타이머</button>
         </div>
       </header>
 
@@ -42,6 +47,51 @@
           <div class="rank-list" id="rankList"></div>
         </div>
         <div class="sync-line" id="boardSyncLine">연동 상태 확인 중…</div>
+      </section>
+
+
+      <!-- 빠른 입력 -->
+      <section class="view" id="quickView" style="display:none">
+        <div class="tool-bar">
+          <label class="tool-field"><span>측정일</span><input type="date" id="qDate" class="field-input compact" /></label>
+          <label class="tool-field"><span>부별</span><select id="qGroup" class="field-input compact"></select></label>
+          <label class="tool-field"><span>종목</span><select id="qEvent" class="field-input compact"></select></label>
+          <label class="tool-field" id="qDurationField"><span>시간</span><select id="qDuration" class="field-input compact"></select></label>
+          <div class="quick-summary" id="quickSummary"></div>
+        </div>
+        <div class="quick-grid" id="quickGrid"></div>
+        <div class="sync-line">숫자를 적고 Enter를 누르면 바로 저장되고 다음 친구 칸으로 넘어가요.</div>
+      </section>
+
+      <!-- 기록표 -->
+      <section class="view" id="tableView" style="display:none">
+        <div class="tool-bar">
+          <div class="filter-group" id="tablePeriodFilter"></div>
+          <label class="tool-field"><span>종목</span><select id="tEvent" class="field-input compact"></select></label>
+          <label class="tool-field" id="tDurationField"><span>시간</span><select id="tDuration" class="field-input compact"></select></label>
+          <label class="tool-field"><span>부별</span><select id="tGroup" class="field-input compact"></select></label>
+          <div class="sync-line">목표 칸을 누르면 개인 목표를 바꿀 수 있어요.</div>
+        </div>
+        <div class="table-wrap" id="recordTableWrap"></div>
+      </section>
+
+      <!-- 성장 -->
+      <section class="view" id="growthView" style="display:none">
+        <div class="growth-layout">
+          <div class="growth-left panel-card">
+            <input type="text" class="search-input growth-search" id="growthSearch" placeholder="학생 검색" />
+            <div class="growth-students" id="growthStudents"></div>
+          </div>
+          <div class="growth-right panel-card">
+            <div class="tool-bar growth-tools">
+              <label class="tool-field"><span>종목</span><select id="gEvent" class="field-input compact"></select></label>
+              <label class="tool-field" id="gDurationField"><span>시간</span><select id="gDuration" class="field-input compact"></select></label>
+              <div class="filter-group" id="growthPeriodFilter"></div>
+            </div>
+            <div class="growth-head"><div class="growth-name" id="growthName">학생을 선택해 주세요</div><div class="growth-badge" id="growthBadge"></div></div>
+            <div class="growth-chart" id="growthChart"></div>
+          </div>
+        </div>
       </section>
 
       <!-- 기록 입력·관리 -->
@@ -95,11 +145,18 @@
       <div class="modal-backdrop" id="eventModal" style="display:none">
         <div class="modal-box">
           <div class="modal-title">새 종목 추가</div>
+          <div class="quick-add-row" id="quickAddRow">
+            <button type="button" class="chip-btn small" data-quick-add="팔굽혀펴기|회|0">+ 팔굽혀펴기(회)</button>
+            <button type="button" class="chip-btn small" data-quick-add="스쿼트|회|0">+ 스쿼트(회)</button>
+            <button type="button" class="chip-btn small" data-quick-add="50m 달리기|초|1">+ 50m 달리기(초·낮을수록 좋음)</button>
+            <button type="button" class="chip-btn small" data-quick-add="플랭크|초|0">+ 플랭크(초)</button>
+          </div>
           <label class="form-field"><span>종목 이름</span><input type="text" id="evName" class="field-input" placeholder="예: 팔굽혀펴기" /></label>
           <label class="form-field"><span>단위</span><input type="text" id="evUnit" class="field-input" placeholder="예: 회, cm, 점, 초" /></label>
           <label class="check-row"><input type="checkbox" id="evUseDuration" /> 시간 구분 사용 (예: 30초, 60초)</label>
           <label class="form-field" id="evDurationsField" style="display:none"><span>시간 목록 (초, 쉼표 구분)</span><input type="text" id="evDurations" class="field-input" placeholder="30, 60" /></label>
           <label class="check-row"><input type="checkbox" id="evLowerBetter" /> 낮을수록 상위 (예: 달리기 시간)</label>
+          <label class="form-field"><span>기본 목표</span><input type="number" id="evGoal" class="field-input" inputmode="decimal" placeholder="예: 50" /></label>
           <div class="modal-actions">
             <button type="button" class="ctrl-btn" id="evCancelBtn">취소</button>
             <button type="button" class="ctrl-btn save-btn" id="evSaveBtn">추가</button>
@@ -107,6 +164,12 @@
         </div>
       </div>
 
+      <div class="modal-backdrop timer-overlay" id="timerOverlay" style="display:none">
+        <div class="timer-box">
+          <div class="timer-head"><div class="modal-title" id="timerTitle">스톱워치</div><button type="button" class="ctrl-btn" id="timerCloseBtn">닫기 ✕</button></div>
+          <iframe id="timerFrame" title="타이머" allow="autoplay"></iframe>
+        </div>
+      </div>
       <div class="toast" id="toast"></div>
     </div>
   </div>
