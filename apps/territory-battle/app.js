@@ -271,8 +271,8 @@
   }
   function renderBottom() {
     var drawBtn = $("drawBtn");
-    var label = cfg.pick === "random" ? "🎲 칸 뽑기" : "🎴 미션 뽑기";
-    if (cfg.pick === "random" && cfg.missionOn) label = "🎴 미션·칸 뽑기";
+    var label = cfg.pick === "random" ? "🎲 칸 뽑기" : "🥋 미션 뽑기";
+    if (cfg.pick === "random" && cfg.missionOn) label = "🥋 미션·칸 뽑기";
     drawBtn.textContent = label + " (Space)";
     drawBtn.disabled = !started || finished || paused || !!rouletteTimer ||
       (cfg.pick === "random" && pendingCell >= 0) || awaitingTeam >= 0;
@@ -282,7 +282,7 @@
     var badge = $("missionBadge");
     if (currentMission) {
       badge.style.display = "";
-      badge.textContent = "🎴 " + currentMission;
+      badge.textContent = "🥋 " + currentMission;
     } else badge.style.display = "none";
     var hint = "";
     if (!started) hint = "설정에서 경기를 시작하세요";
@@ -305,12 +305,16 @@
     missionDrawn = true;
     return m;
   }
-  function showMissionModal(after) {
-    showModal("🎴 미션 카드", '<div style="font-size:40px;line-height:1.35">' + esc(currentMission) + "</div>",
-      [{ label: "시작!", primary: true, fn: after }]);
+  function showMissionModal(after, coordIdx) {
+    var coord = (typeof coordIdx === "number" && coordIdx >= 0) ? coordIdx : pendingCell;
+    var len = currentMission.length;
+    var fs = len <= 10 ? 96 : len <= 16 ? 86 : len <= 24 ? 76 : 72;
+    var title = coord >= 0 ? "🎯 " + coordName(coord) + " 칸 도전!" : "🥋 미션 카드";
+    showModal(title, '<div class="mission-big" style="font-size:' + fs + 'px">' + esc(currentMission) + "</div>",
+      [{ label: "닫기 / 경기 시작", primary: true, fn: after }], { boxClass: "mission-card-box" });
     speak(currentMission);
   }
-  function roulette() {
+  function roulette(after) {
     var pool = emptyPlayable();
     if (!pool.length) { showToast("놓을 수 있는 빈 칸이 없어요"); return; }
     var steps = 0, total = 14 + Math.floor(Math.random() * 6);
@@ -328,6 +332,7 @@
         tone(1560, 140, 0.1); tone(2090, 180, 0.1, 130);
         showToast("🎲 " + coordName(pendingCell) + " 칸이 걸렸어요!");
         render();
+        if (after) after(pendingCell);
       }
     }, 90);
     renderBottom();
@@ -335,13 +340,20 @@
   function drawAction() {
     if (!started || finished || paused || rouletteTimer || awaitingTeam >= 0) return;
     if (cfg.pick === "random" && pendingCell >= 0) return;
+    if (cfg.pick === "random") {
+      if (cfg.missionOn && !missionDrawn) {
+        drawMission();
+        renderBottom();
+        roulette(function (cellIdx) { showMissionModal(null, cellIdx); });
+      } else roulette();
+      return;
+    }
     if (cfg.missionOn && !missionDrawn) {
       drawMission();
       renderBottom();
-      showMissionModal(function () { if (cfg.pick === "random") roulette(); });
+      showMissionModal(null);
       return;
     }
-    if (cfg.pick === "random") roulette();
     else if (cfg.missionOn) { drawMission(); renderBottom(); showMissionModal(null); }
     else showToast(cfg.pick === "pre" ? "빈 칸을 눌러 선택하세요" : "이긴 팀 버튼을 눌러 주세요");
   }
@@ -395,7 +407,7 @@
     if (i < 0 || cells[i].owner >= 0 || isLocked(i)) return;
     undoStack.push(snapshot());
     if (undoStack.length > 100) undoStack.shift();
-    var wasStar = cells[i].star;
+    var wasStar = cells[i].star === true;
     cells[i].owner = t;
     cells[i].star = false;
     if (fever[t]) {
@@ -405,7 +417,10 @@
       showToast("🔥 피버 타임! " + (t + 1) + "팀 칸 점수 2배 (+200점)");
     }
     var flips = flipsFor(t, i);
-    flips.forEach(function (f) { cells[f].owner = t; cells[f].feverMark = false; });
+    flips.forEach(function (f) {
+      if (cells[f].star) { wasStar = true; cells[f].star = false; }
+      cells[f].owner = t; cells[f].feverMark = false;
+    });
     justPlaced = i;
     pendingCell = -1; awaitingTeam = -1;
     currentMission = ""; missionDrawn = false;
@@ -458,7 +473,7 @@
     }
     tone(1560, 130, 0.11); tone(2090, 130, 0.11, 120); tone(2630, 200, 0.11, 240);
     render();
-    showModal("★ 깜짝 효과 · " + title, esc(body), [{ label: "확인", primary: true, fn: after }]);
+    showModal("★ 깜짝 효과 · " + title, esc(body), [{ label: "확인", primary: true, fn: after }], { boxClass: "star-box" });
     speak(title.replace(/[^가-힣 ]/g, ""));
   }
   function finishGame(reason) {
@@ -488,8 +503,9 @@
   }
 
   /* ---------- 모달 ---------- */
-  function showModal(title, bodyHtml, buttons) {
+  function showModal(title, bodyHtml, buttons, opts) {
     modalOpen = true;
+    $("modalBox").className = "modal-box" + (opts && opts.boxClass ? " " + opts.boxClass : "");
     $("modalTitle").textContent = title;
     $("modalBody").innerHTML = bodyHtml;
     var box = $("modalBtns");
@@ -642,6 +658,7 @@
   $("drawBtn").addEventListener("click", drawAction);
   $("drawGameBtn").addEventListener("click", function () {
     if (!started || finished || paused) return;
+    if (rouletteTimer) { clearInterval(rouletteTimer); rouletteTimer = null; rouletteCell = -1; }
     pendingCell = -1; awaitingTeam = -1;
     currentMission = ""; missionDrawn = false;
     showToast("무승부! 다음 판으로 넘어가요");
@@ -653,7 +670,15 @@
 
   document.addEventListener("keydown", function (e) {
     var tag = (e.target && e.target.tagName) || "";
-    if (tag === "INPUT" || tag === "TEXTAREA" || modalOpen) return;
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    if (modalOpen) {
+      if ((e.code === "Space" || e.key === "Enter") && $("modalBackdrop").style.display !== "none") {
+        e.preventDefault();
+        var primary = $("modalBtns").querySelector(".primary") || $("modalBtns").querySelector("button");
+        if (primary) primary.click();
+      }
+      return;
+    }
     if (e.code === "Space") { e.preventDefault(); drawAction(); return; }
     if (e.key >= "1" && e.key <= "9") { var t = Number(e.key) - 1; if (t < cfg.teamCount) teamWin(t); return; }
     if (e.key === "0") { if (cfg.teamCount >= 10) teamWin(9); return; }

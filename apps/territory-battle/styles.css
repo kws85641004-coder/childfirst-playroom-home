@@ -40,11 +40,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .cell.just{animation:pop .45s cubic-bezier(.4,.1,.3,1.4)}
 @keyframes pulse{from{transform:scale(1)}to{transform:scale(1.045)}}
 @keyframes pop{0%{transform:scale(.7)}100%{transform:scale(1)}}
-.bottom-bar{flex:0 0 auto;display:flex;align-items:center;gap:11px;min-height:62px}
-.draw-btn{height:62px;padding:0 34px;border:none;border-radius:16px;background:#2563eb;color:#fff;font-size:25px;font-weight:900;cursor:pointer;white-space:nowrap}
+.bottom-bar{flex:0 0 auto;display:flex;align-items:center;gap:11px;min-height:62px;width:100%}
+.draw-btn{flex:0 0 auto;height:62px;padding:0 34px;border:none;border-radius:16px;background:#2563eb;color:#fff;font-size:25px;font-weight:900;cursor:pointer;white-space:nowrap}
 .draw-btn:disabled{opacity:.35;cursor:default}
-.draw-sub{height:62px;padding:0 24px;font-size:21px;border-radius:16px}
-.mission-badge{height:62px;max-width:430px;padding:0 22px;border-radius:16px;border:2px solid var(--accent-gold);background:rgba(255,209,102,.14);color:var(--accent-gold);font-size:21px;font-weight:900;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.draw-sub{flex:0 0 auto;height:62px;padding:0 24px;font-size:21px;border-radius:16px}
+.mission-badge{flex:1 1 auto;min-width:0;height:62px;padding:0 22px;border-radius:16px;border:2px solid var(--accent-gold);background:rgba(255,209,102,.14);color:var(--accent-gold);font-size:21px;font-weight:900;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hint{flex:0 0 auto;min-height:26px;font-size:19px;font-weight:800;color:var(--text-sub);white-space:nowrap}
 /* 모달·토스트 (스테이지 내부) */
 .modal-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;z-index:50}
@@ -74,3 +74,13 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .rank-table .dot{display:inline-block;width:20px;height:20px;border-radius:50%;vertical-align:-3px;margin-right:9px;border:2px solid rgba(255,255,255,.5)}
 .toast{position:absolute;left:50%;bottom:34px;transform:translateX(-50%) translateY(16px);background:rgba(20,25,35,.96);border:1px solid var(--border-strong);color:#fff;font-size:21px;font-weight:800;padding:14px 28px;border-radius:14px;opacity:0;pointer-events:none;transition:all .25s ease;z-index:60;word-break:keep-all;max-width:1150px;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+.modal-box.mission-card-box{width:1152px;height:680px;max-width:1152px;max-height:680px;display:flex;flex-direction:column;padding:36px 48px;overflow:hidden}
+.modal-box.mission-card-box .modal-title{font-size:58px;flex:0 0 auto}
+.modal-box.mission-card-box .modal-body{flex:1;display:flex;align-items:center;justify-content:center;margin-top:0;min-height:0}
+.mission-big{font-weight:900;line-height:1.25;word-break:keep-all;text-align:center;color:var(--accent-gold)}
+.modal-box.mission-card-box .modal-btns{flex:0 0 auto;margin-top:20px}
+.modal-box.mission-card-box .modal-btns .ctrl-btn{height:78px;padding:0 60px;font-size:31px;border-radius:18px}
+.modal-box.star-box{width:920px;padding:46px 52px}
+.modal-box.star-box .modal-body{font-size:42px}
+.modal-box.star-box .modal-btns .ctrl-btn{height:72px;padding:0 52px;font-size:28px}
