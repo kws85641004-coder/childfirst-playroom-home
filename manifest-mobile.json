@@ -1,0 +1,18 @@
+{
+  "background_color": "#090c12",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "name": "아이퍼스트 플레이룸",
+  "scope": "./",
+  "short_name": "플레이룸",
+  "start_url": "./index.html",
+  "theme_color": "#090c12",
+  "orientation": "portrait"
+}

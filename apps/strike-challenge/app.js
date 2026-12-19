@@ -86,8 +86,7 @@
       btn.textContent = i + "팀";
       btn.addEventListener("click", () => {
         if (!dev) { $("mobileMsg").textContent = "서버에 연결할 수 없어요."; return; }
-        $("mobileMsg").textContent = "연결 중…";
-        dev.join(i).then(() => {
+        window.joinConfirm(i+"팀으로 입장할까요?\n이미 다른 기기가 연결돼 있으면 그 기기는 나가고 이 기기가 대신 연결돼요.",()=>{ $("mobileMsg").textContent = "연결 중…"; dev.join(i).then(() => {
           mySlot = i;
           myBest = 0; myCount = 0;
           $("mobileTeamLabel").textContent = i + "팀";
@@ -97,7 +96,7 @@
           maybeShowPermBtn();
         }).catch(() => {
           $("mobileMsg").textContent = "입장에 실패했어요. 잠시 후 다시 눌러 주세요.";
-        });
+        }); });
       });
       grid.appendChild(btn);
     }

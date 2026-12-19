@@ -141,8 +141,7 @@
 
     function joinTeam(slot) {
       if (!dev) return;
-      setMsg("입장 중… (서버 첫 연결은 조금 걸릴 수 있어요)");
-      Promise.resolve(dev.join(slot)).then(() => {
+      window.joinConfirm(slot+"팀으로 입장할까요?\n이미 사용 중인 팀이면 기존 기기가 나가고 교체 입장됩니다.",()=>{ setMsg("입장 중… (서버 첫 연결은 조금 걸릴 수 있어요)"); Promise.resolve(dev.join(slot)).then(() => {
         mySlot = slot;
         myHits = 0; myBest = 0;
         $("deviceHits").textContent = "0";
@@ -155,7 +154,7 @@
         if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
           $("motionPermBtn").style.display = "";
         }
-      }).catch(() => setMsg("입장에 실패했어요. 잠시 뒤 다시 눌러 주세요."));
+      }).catch(() => setMsg("입장에 실패했어요. 잠시 뒤 다시 눌러 주세요.")); });
     }
     $("motionPermBtn").addEventListener("click", () => {
       DeviceMotionEvent.requestPermission().then((r) => {
