@@ -107,8 +107,10 @@
   async function loadStudents() {
     syncStatus = "출석부 불러오는 중…";
     renderSync();
+    const reqDate = currentDate;
+    const beforeLoad = Object.assign({}, attendance[reqDate] || {});
     try {
-      const q = "?date=" + encodeURIComponent(currentDate);
+      const q = "?date=" + encodeURIComponent(reqDate);
       const results = await Promise.all([
         specFetch("/api/spec/roster" + q),
         specFetch("/api/spec/attendance" + q)
@@ -124,7 +126,10 @@
         const mark = String(marks[st.name] || "").trim();
         if (mark) map[studentKey(st)] = markToStatus(mark);
       });
-      attendance[currentDate] = map;
+      const localNow = attendance[reqDate] || {};
+      Object.keys(localNow).forEach((k) => { if (localNow[k] !== beforeLoad[k]) map[k] = localNow[k]; });
+      Object.keys(beforeLoad).forEach((k) => { if (!(k in localNow)) delete map[k]; });
+      attendance[reqDate] = map;
       syncStatus = "🟢 출석부 연동됨 · 명단 " + students.length + "명 · 누르면 시트 칸에 바로 기록됩니다";
       save();
     } catch (e) {

@@ -2353,6 +2353,9 @@ var qrcode = function() {
   }
 
   function drawQr() {
+    if (qrcode.stringToBytesFuncs && qrcode.stringToBytesFuncs["UTF-8"]) {
+      qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+    }
     const canvas = $("qrCanvas");
     const ctx = canvas.getContext("2d");
     const qr = qrcode(0, "M");

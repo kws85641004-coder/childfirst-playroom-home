@@ -416,7 +416,7 @@
       return "6시부";
     }
     function saveRecords() {
-      try { localStorage.setItem(RECORD_KEY, JSON.stringify(records.slice(-500))); } catch (e) {}
+      try { localStorage.setItem(RECORD_KEY, JSON.stringify(records.slice(0, 500))); } catch (e) {}
     }
 
     // ---------- PIN ----------

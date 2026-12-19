@@ -226,12 +226,21 @@
     const totalRounds = Math.log2(size);
     rounds = [];
     const first = [];
+    const byes = size - names.length;
+    let cursor = 0;
     for (let i = 0; i < size / 2; i++) {
-      first.push({
-        blue: names[i * 2] || null,
-        red: names[i * 2 + 1] || null,
-        blueScore: null, redScore: null, winner: null, poomsae: []
-      });
+      if (i < byes) {
+        first.push({
+          blue: names[cursor++] || null, red: null,
+          blueScore: null, redScore: null, winner: null, poomsae: []
+        });
+      } else {
+        first.push({
+          blue: names[cursor++] || null,
+          red: names[cursor++] || null,
+          blueScore: null, redScore: null, winner: null, poomsae: []
+        });
+      }
     }
     rounds.push(first);
     for (let r = 1; r < totalRounds; r++) {

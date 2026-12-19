@@ -81,7 +81,7 @@
   }
 
   function speak(text) {
-    if (!soundOn || !voiceNumbers || !("speechSynthesis" in window)) return;
+    if (!soundOn || !("speechSynthesis" in window)) return; // 숫자 음성 토글은 카운트다운 호출부에서만 적용
     try {
       speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
@@ -223,7 +223,7 @@
     stateBadge.classList.toggle("rest", isRest);
     stationName.textContent = seg.name;
     stationName.classList.toggle("rest", isRest);
-    stationName.style.fontSize = (seg.name.length <= 6 ? 128 : seg.name.length <= 9 ? 108 : 88) + "px";
+    stationName.style.fontSize = (seg.name.length <= 6 ? 128 : seg.name.length <= 9 ? 108 : seg.name.length <= 12 ? 88 : seg.name.length <= 16 ? 68 : 52) + "px";
     if (isRest && seg.nextName) {
       nextBanner.textContent = "다음: " + seg.nextName;
       nextBanner.style.display = "";

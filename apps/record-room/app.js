@@ -118,8 +118,17 @@
         if (Array.isArray(j.students)) students = j.students.filter((s) => s && s.name);
         if (Array.isArray(j.records)) {
           // 시트에 아직 반영 안 된 로컬 전용 기록(rowNumber 없음)은 유지
-          const localOnly = records.filter((r) => !r.rowNumber);
-          records = j.records.filter((r) => r && r.name && r.event).concat(localOnly);
+          const sheetRecords = j.records.filter((r) => r && r.name && r.event);
+          const recKey = (r) => [r.date, r.group, r.name, r.event, r.duration || "", r.value, r.unit || ""].join("|");
+          const sheetKeys = sheetRecords.map(recKey);
+          const localOnly = records.filter((r) => {
+            if (r.rowNumber) return false;
+            const k = recKey(r);
+            const idx = sheetKeys.indexOf(k);
+            if (idx >= 0) { sheetKeys.splice(idx, 1); return false; }
+            return true;
+          });
+          records = sheetRecords.concat(localOnly);
         }
         save();
         setSyncStatus("🟢 구글 시트 연동됨 · 명단 " + students.length + "명 · 기록 " + records.length + "건 · " + new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }));

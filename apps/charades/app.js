@@ -104,7 +104,7 @@
   let roundSec = 30;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
-    if (Array.isArray(s.topics) && s.topics.length) { topics = s.topics; topics.forEach((t) => { const d = DEFAULT_TOPICS.find((x) => x.id === t.id); if (d && t.words.length <= 30) t.words = [...d.words]; }); }
+    if (Array.isArray(s.topics) && s.topics.length) { topics = s.topics; if (!(s.v >= 2)) topics.forEach((t) => { const d = DEFAULT_TOPICS.find((x) => x.id === t.id); if (d && t.words.length <= 30) t.words = [...d.words]; }); }
     if (s.mode === "tv" || s.mode === "phone") mode = s.mode;
     if (s.topicId && topics.some((t) => t.id === s.topicId)) topicId = s.topicId;
     if ([30, 60, 90, 120].includes(s.roundSec)) roundSec = s.roundSec;
@@ -119,7 +119,7 @@
   let modalMode = "add"; // add | edit
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ topics, mode, topicId, roundSec })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ v: 2, topics, mode, topicId, roundSec })); } catch (e) {}
   }
   function show(view) {
     [setupView, waitView, playView, resultView].forEach((v) => { v.style.display = v === view ? "flex" : "none"; });

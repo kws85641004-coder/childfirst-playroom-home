@@ -127,7 +127,7 @@
     if (restTimer) { clearInterval(restTimer); restTimer = null; }
   }
   function schedule() {
-    clearTimers();
+    if (timer) { clearInterval(timer); timer = null; }
     if (!running || resting) return;
     timer = setInterval(() => increment(true), intervalSec * 1000);
   }

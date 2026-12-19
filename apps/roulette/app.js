@@ -305,7 +305,7 @@
     syncRun();
   });
   $("exitBtn").addEventListener("click", () => {
-    if (spinning) return;
+    if (spinning) { showToast("돌아가는 중입니다. 멈추면 나갈 수 있어요"); return; }
     runView.style.display = "none";
     setupView.style.display = "flex";
     buildPresetBar(presetBar, false);

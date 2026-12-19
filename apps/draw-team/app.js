@@ -103,6 +103,15 @@
     save();
   }
 
+  function remainingNames(names) {
+    const counts = {};
+    history.forEach((n) => { counts[n] = (counts[n] || 0) + 1; });
+    return (names || parseNames()).filter((n) => {
+      if (counts[n] > 0) { counts[n]--; return false; }
+      return true;
+    });
+  }
+
   function syncHistory() {
     historyBar.innerHTML = "";
     history.forEach((name) => {
@@ -112,7 +121,7 @@
       historyBar.appendChild(badge);
     });
     if (exclude) {
-      const remain = parseNames().filter((n) => !history.includes(n)).length;
+      const remain = remainingNames().length;
       const note = document.createElement("div");
       note.className = "history-note";
       note.textContent = `남은 인원 ${remain}명`;
@@ -144,7 +153,7 @@
   function draw() {
     if (busy) return;
     const names = parseNames();
-    const pool = exclude ? names.filter((n) => !history.includes(n)) : names;
+    const pool = exclude ? remainingNames(names) : names;
     if (!pool.length) {
       showToast("남은 인원이 없습니다. 이력을 초기화해 주세요");
       return;

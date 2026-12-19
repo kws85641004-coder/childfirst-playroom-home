@@ -45,7 +45,14 @@
       };
     }
 
-    var ready = post("/api/live/" + app + "/rooms", { room: room, hostToken: hostToken }).then(function (j) {
+    function createRoom(attempt) {
+      return post("/api/live/" + app + "/rooms", { room: room, hostToken: hostToken }).catch(function (e) {
+        if (closed || attempt >= 12) throw e;
+        if (handlers.onStatus) handlers.onStatus(false);
+        return new Promise(function (r) { setTimeout(r, 5000); }).then(function () { return createRoom(attempt + 1); });
+      });
+    }
+    var ready = createRoom(0).then(function (j) {
       room = j.room; hostToken = j.hostToken;
       try { localStorage.setItem(KEY, JSON.stringify({ room: room, hostToken: hostToken })); } catch (e) {}
       connect();

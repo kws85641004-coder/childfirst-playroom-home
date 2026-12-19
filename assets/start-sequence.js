@@ -36,7 +36,7 @@
     osc.start(t);
     osc.stop(t + 0.4);
   }
-  function speakReady(done) {
+  function speakReady(done, alive) {
     var preTick = true;
     try {
       var h = JSON.parse(localStorage.getItem("ifirst_playroom_home_v1") || "{}");
@@ -44,7 +44,7 @@
     } catch (e) {}
     if (preTick && window.FxSound) {
       FxSound.tone(1500, 90, 0, 0.12);
-      setTimeout(function () { speakReadyVoice(done); }, 290);
+      setTimeout(function () { if (!alive || alive()) speakReadyVoice(done); }, 290);
       return;
     }
     speakReadyVoice(done);
@@ -112,7 +112,7 @@
           onStart();
         }, delay * 1000);
       };
-      if (soundOn()) speakReady(afterVoice);
+      if (soundOn()) speakReady(afterVoice, alive);
       else afterVoice();
       return true;
     }

@@ -76,12 +76,12 @@
   const eventsOf = (y) => (Array.isArray(store.years[String(y)]) ? store.years[String(y)] : []);
   function setEvents(y, events) { store.years[String(y)] = events; }
 
-  let syncTimer = null;
+  const syncTimers = {};
   function save(syncYear) {
     try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
     if (store.scriptUrl && syncYear != null) {
-      clearTimeout(syncTimer);
-      syncTimer = setTimeout(() => pushToSheet(syncYear), 600);
+      clearTimeout(syncTimers[syncYear]);
+      syncTimers[syncYear] = setTimeout(() => pushToSheet(syncYear), 600);
     }
     renderSyncStatus();
   }

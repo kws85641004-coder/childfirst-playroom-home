@@ -65,6 +65,7 @@
       motionImage.style.maxHeight = "410px";
     } else {
       motionDesc.style.display = "none";
+      motionImage.style.maxHeight = "";
     }
     runStatus.textContent = `도복 정리 방법 · ${currentIdx + 1}단계 · ${currentIdx + 1}/${motions.length}`;
     thumbBar.querySelectorAll(".thumb").forEach((thumb, i) => {

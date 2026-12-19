@@ -29,6 +29,7 @@
   } catch (e) {}
 
   const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
   document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
   stage.appendChild(toastEl);
@@ -196,7 +197,7 @@
     phase="done"; if(tickTimer)clearInterval(tickTimer); tickTimer=null;
     $("winnerName").textContent=w?("👑 "+w.name+" 우승!"):"";
     const ranked=[...players].sort((a,b)=>(b.outAt===null?1e9:b.outAt)-(a.outAt===null?1e9:a.outAt));
-    $("rankList").innerHTML=ranked.map((p,i)=>`${i+1}위 ${p.name}${p.outAt!==null?" · "+fmt(p.outAt)+" 탈락":""}`).join("<br>");
+    $("rankList").innerHTML=ranked.map((p,i)=>`${i+1}위 ${esc(p.name)}${p.outAt!==null?" · "+fmt(p.outAt)+" 탈락":""}`).join("<br>");
     $("winnerDetail").textContent=`최종 경과 시간 ${fmt(elapsed)} · 동작 ${actionCount}개`;
     $("winnerOverlay").classList.add("open");
     if(window.FxSound&&soundOn)FxSound.longAlarm();
@@ -330,7 +331,11 @@
     });
   });
   $("resetBtn").addEventListener("click", resetRun);
-  winnerBtn.addEventListener("click", () => { if(phase==="running"||phase==="paused") declareWinner(alive().length===1?alive()[0]:null); });
+  winnerBtn.addEventListener("click", () => {
+    if (phase !== "running" && phase !== "paused") return;
+    if (alive().length === 1) declareWinner(alive()[0]);
+    else showToast("생존자가 " + alive().length + "명입니다. 한 명이 남으면 우승 확정할 수 있어요");
+  });
   $("winnerCloseBtn").addEventListener("click", () => {
     $("winnerOverlay").classList.remove("open");
   });

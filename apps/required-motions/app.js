@@ -65,6 +65,7 @@
       motionImage.style.maxHeight = "410px";
     } else {
       motionDesc.style.display = "none";
+      motionImage.style.maxHeight = "";
     }
     runStatus.textContent = `유급자 필수 동작 · ${currentIdx + 1}동작 · ${currentIdx + 1}/${motions.length}`;
     thumbBar.querySelectorAll(".thumb").forEach((thumb, i) => {

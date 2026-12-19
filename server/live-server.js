@@ -45,10 +45,12 @@ function kickSlot(r, slot, reason) {
 // 하트비트 감시: 12초 무응답 슬롯 자동 해제
 setInterval(() => {
   const now = Date.now();
-  rooms.forEach((r) => {
+  rooms.forEach((r, key) => {
     [...r.slots.entries()].forEach(([slot, entry]) => {
       if (now - entry.lastSeen > HEARTBEAT_LIMIT_MS) kickSlot(r, slot, "timeout");
     });
+    if (!r.slots.size && !r.hostClients.size && !r.deviceClients.size &&
+        now - (r.lastActivity || 0) > 24 * 3600 * 1000) rooms.delete(key);
   });
 }, 2000).unref();
 
@@ -65,8 +67,16 @@ function json(res, code, obj) {
 function readBody(req) {
   return new Promise((resolve) => {
     let data = "";
-    req.on("data", (c) => { data += c; if (data.length > 1048576) req.destroy(); });
-    req.on("end", () => { try { resolve(JSON.parse(data || "{}")); } catch (e) { resolve({}); } });
+    let tooLarge = false;
+    req.on("data", (c) => {
+      if (tooLarge) return;
+      data += c;
+      if (data.length > 1048576) { tooLarge = true; data = ""; }
+    });
+    req.on("end", () => {
+      if (tooLarge) { resolve({ __tooLarge: true }); return; }
+      try { resolve(JSON.parse(data || "{}")); } catch (e) { resolve({}); }
+    });
     req.on("error", () => resolve({}));
   });
 }
@@ -90,13 +100,13 @@ const server = http.createServer(async (req, res) => {
         room = null; // 남의 방이면 새 코드 발급
       } else {
         const hostToken = typeof body.hostToken === "string" && body.hostToken.length >= 16 ? body.hostToken : token();
-        rooms.set(app + "/" + room, { app, room, hostToken, hostState: null, slots: new Map(), hostClients: new Set(), deviceClients: new Map() });
+        rooms.set(app + "/" + room, { app, room, hostToken, hostState: null, slots: new Map(), hostClients: new Set(), deviceClients: new Map(), lastActivity: Date.now() });
         json(res, 200, { room, hostToken, slots: slotsView(getRoom(app, room)) }); return;
       }
     }
     do { room = roomCode(); } while (getRoom(app, room));
     const hostToken = token();
-    rooms.set(app + "/" + room, { app, room, hostToken, hostState: null, slots: new Map(), hostClients: new Set(), deviceClients: new Map() });
+    rooms.set(app + "/" + room, { app, room, hostToken, hostState: null, slots: new Map(), hostClients: new Set(), deviceClients: new Map(), lastActivity: Date.now() });
     json(res, 200, { room, hostToken, slots: slotsView(getRoom(app, room)) });
     return;
   }
@@ -105,6 +115,7 @@ const server = http.createServer(async (req, res) => {
   const action = parts[4];
   const r = room ? getRoom(app, room) : null;
   if (!r) { json(res, 404, { error: "room not found" }); return; }
+  r.lastActivity = Date.now();
 
   if (req.method === "GET" && action === "state") {
     json(res, 200, { slots: slotsView(r), hostState: r.hostState });

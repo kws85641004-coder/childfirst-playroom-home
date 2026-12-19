@@ -9,6 +9,7 @@
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
   const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
   document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
   stage.appendChild(toastEl);
@@ -294,9 +295,9 @@
           '</div>' +
           '<div class="flip-face flip-back">' +
             `<span class="tier-badge tier-${power.tier}" style="font-size:21px;padding:8px 20px;">${TIER_LABEL[power.tier]}</span>` +
-            `<div class="card-name">${power.name}</div>` +
-            `<div class="card-desc">${power.desc}</div>` +
-            `<div class="card-meta">${SCOPE_LABEL[power.scope]} · ${power.duration}${power.winCondition ? " · " + power.winCondition : ""}</div>` +
+            `<div class="card-name">${esc(power.name)}</div>` +
+            `<div class="card-desc">${esc(power.desc)}</div>` +
+            `<div class="card-meta">${SCOPE_LABEL[power.scope] || ""} · ${esc(power.duration)}${power.winCondition ? " · " + esc(power.winCondition) : ""}</div>` +
           '</div>' +
         '</div>';
       card.addEventListener("click", () => {

@@ -50,18 +50,31 @@
     let hostState = null;
 
     const grid = $("joinGrid");
-    for (let n = 1; n <= 10; n++) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "join-court-btn";
-      btn.textContent = n + "경기장";
-      btn.addEventListener("click", () => {
-        pendingSlot = n;
-        $("joinConfirmText").textContent =
-          n + "경기장 심판으로 입장할까요?\n이미 다른 심판이 있으면 교체됩니다.";
-        $("joinConfirm").style.display = "flex";
-      });
-      grid.appendChild(btn);
+    function buildJoinGrid(courtCount) {
+      grid.innerHTML = "";
+      for (let n = 1; n <= courtCount; n++) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "join-court-btn";
+        btn.textContent = n + "경기장";
+        btn.addEventListener("click", () => {
+          pendingSlot = n;
+          $("joinConfirmText").textContent =
+            n + "경기장 심판으로 입장할까요?\n이미 다른 심판이 있으면 교체됩니다.";
+          $("joinConfirm").style.display = "flex";
+        });
+        grid.appendChild(btn);
+      }
+    }
+    buildJoinGrid(10);
+    if (window.LiveSync && room) {
+      fetch(LiveSync.BASE + "/api/live/referee/" + encodeURIComponent(room) + "/state")
+        .then((r) => r.json())
+        .then((j) => {
+          const cc = j && j.hostState && Number(j.hostState.courtCount);
+          if (cc >= 1 && cc <= 10) buildJoinGrid(cc);
+        })
+        .catch(() => {});
     }
     $("joinCancelBtn").addEventListener("click", () => {
       $("joinConfirm").style.display = "none";

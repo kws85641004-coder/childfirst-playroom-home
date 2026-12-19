@@ -354,7 +354,9 @@
     advance(team, power);
   }
 
+  let resultGen = 0;
   function resetBattle() {
+    resultGen++;
     cancelStartSequence();
     phase = "idle";
     counts = { blue: 0, red: 0 };
@@ -452,7 +454,8 @@
     }
     $("resultBlue").textContent = counts.blue + " / " + settings.goal;
     $("resultRed").textContent = counts.red + " / " + settings.goal;
-    setTimeout(() => { $("resultModal").style.display = "flex"; }, 650);
+    const gen = ++resultGen;
+    setTimeout(() => { if (gen === resultGen) $("resultModal").style.display = "flex"; }, 650);
   }
   $("resultCloseBtn").addEventListener("click", () => { $("resultModal").style.display = "none"; });
   $("resultAgainBtn").addEventListener("click", () => {

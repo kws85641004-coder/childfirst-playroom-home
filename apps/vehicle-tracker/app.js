@@ -94,7 +94,7 @@
       watchId = navigator.geolocation.watchPosition(onPos,
         (e) => { $s("sStatus").textContent = "위치 오류: " + e.message; },
         { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 });
-      heartbeat = setInterval(() => { if (lastPos) sendPing(lastPos, true); }, 4000);
+      heartbeat = setInterval(() => { if (lastPos && Date.now() - lastPos.timestamp < 10000) sendPing(lastPos, true); }, 4000);
       try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
     }
     function stop() {
@@ -157,7 +157,7 @@
   let virtualPrev = null;
   let virtualAngle = Math.random() * Math.PI * 2;
   let serverOnline = false;
-  vehicles.forEach((v) => { if (!v.lastSeenAt) { v.lat = null; v.lng = null; } });
+  vehicles.forEach((v) => { if (v.virtual) { v.virtual = false; v.status = "waiting"; v.speedKmh = null; v.lastSeenAt = null; v.lat = null; v.lng = null; } if (!v.lastSeenAt) { v.lat = null; v.lng = null; } });
 
   function fitStage() {
     const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
@@ -440,7 +440,7 @@
       if (virtualPrev && virtualPrev.id === v.id) {
         v.lat = virtualPrev.lat; v.lng = virtualPrev.lng;
         v.status = virtualPrev.status; v.speedKmh = virtualPrev.speedKmh;
-        v.battery = virtualPrev.battery; v.lastSeen = virtualPrev.lastSeen;
+        v.battery = virtualPrev.battery; v.lastSeenAt = virtualPrev.lastSeenAt;
         v.path = virtualPrev.path;
       } else {
         v.status = "waiting"; v.speedKmh = null;
@@ -455,7 +455,7 @@
     const v = vehicles.find((x) => x.id === selectedId) || vehicles[0];
     if (!v) return;
     selectedId = v.id;
-    virtualPrev = { id: v.id, lat: v.lat, lng: v.lng, status: v.status, speedKmh: v.speedKmh, battery: v.battery, lastSeen: v.lastSeen, path: (v.path || []).slice() };
+    virtualPrev = { id: v.id, lat: v.lat, lng: v.lng, status: v.status, speedKmh: v.speedKmh, battery: v.battery, lastSeenAt: v.lastSeenAt, path: (v.path || []).slice() };
     v.virtual = true;
     $("virtualBtn").classList.add("selected");
     $("virtualBtn").textContent = "가상 주행 중지";

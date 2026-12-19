@@ -33,7 +33,15 @@
 
   let mode = "work"; // work | rest
   let durationSec = 300;
-  let remainingSec = 300;
+  try {
+    const savedTimer = JSON.parse(localStorage.getItem("ifirst_class_timer_v1") || "{}");
+    if (savedTimer.mode === "rest" || savedTimer.mode === "work") mode = savedTimer.mode;
+    if (Number.isFinite(savedTimer.durationSec)) durationSec = Math.min(99 * 60 + 59, Math.max(1, Math.round(savedTimer.durationSec)));
+  } catch (e) {}
+  let remainingSec = durationSec;
+  function saveTimerSettings() {
+    try { localStorage.setItem("ifirst_class_timer_v1", JSON.stringify({ mode, durationSec })); } catch (e) {}
+  }
   let running = false;
   let endAt = 0;
   let tickTimer = null;
@@ -117,6 +125,7 @@
   function setDuration(sec, minSec) {
     durationSec = Math.min(99 * 60 + 59, Math.max(minSec || 10, Math.round(sec)));
     remainingSec = durationSec;
+    saveTimerSettings();
     syncSetup();
   }
 
@@ -170,8 +179,8 @@
   document.getElementById("homeBtn").addEventListener("click", () => {
     window.location.href = "../../index.html";
   });
-  modeWorkBtn.addEventListener("click", () => { mode = "work"; syncSetup(); });
-  modeRestBtn.addEventListener("click", () => { mode = "rest"; syncSetup(); });
+  modeWorkBtn.addEventListener("click", () => { mode = "work"; saveTimerSettings(); syncSetup(); });
+  modeRestBtn.addEventListener("click", () => { mode = "rest"; saveTimerSettings(); syncSetup(); });
   document.getElementById("minus30Btn").addEventListener("click", () => setDuration(durationSec - 30));
   document.getElementById("plus30Btn").addEventListener("click", () => setDuration(durationSec + 30));
   document.querySelectorAll(".preset-btn").forEach((btn) => {

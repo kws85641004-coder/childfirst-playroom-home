@@ -369,7 +369,7 @@
     const medals = { 1: "🥇", 2: "🥈", 3: "🥉" };
     const podium = $("podium"), list = $("rankList");
     podium.innerHTML = ""; list.innerHTML = "";
-    const top = rows.slice(0, 3);
+    const top = rows.filter((r) => r.rank <= 3);
     const order = [...top.filter((r) => r.rank === 2), ...top.filter((r) => r.rank === 1), ...top.filter((r) => r.rank === 3)];
     (order.length ? order : top).forEach((r) => {
       const card = document.createElement("div");
@@ -381,7 +381,7 @@
       podium.appendChild(card);
     });
     const maxScore = Math.max(1, ...rows.map((r) => r.score));
-    rows.slice(3).forEach((r) => {
+    rows.filter((r) => r.rank > 3).forEach((r) => {
       const row = document.createElement("div");
       row.className = "rank-row";
       row.innerHTML = `<span class="rank-badge">${r.rank}위</span><span class="rank-team">${r.team}팀</span><span class="rank-gauge"><i style="width:${Math.round(r.score / maxScore * 100)}%"></i></span><span class="rank-score">${r.score}${unit}</span>`;

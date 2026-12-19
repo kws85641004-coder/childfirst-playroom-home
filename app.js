@@ -298,13 +298,13 @@
           renderGrid();
           return;
         }
+        if (isEditMode) return;
         if (item.type === "folder") {
           if (openFolderId === item.id && document.getElementById("folderOpenModal").classList.contains("open")) return;
           playClickTone();
           openFolderModal(item.id);
           return;
         }
-        if (isEditMode) return;
         launchCard(item);
       });
 
@@ -477,12 +477,6 @@
     renderGrid();
     if (wasMoved) {
       showToast("순서가 저장되었습니다");
-    } else {
-      const item = state.items.find((it) => it.id === draggedId);
-      if (item && item.type === "folder") {
-        playClickTone();
-        openFolderModal(item.id);
-      }
     }
     setTimeout(() => {
       // 클릭 판정 방지용 짧은 딜레이 종료
@@ -1047,11 +1041,11 @@
   });
 
   document.getElementById("confirmResetBtn").addEventListener("click", () => {
-    const keepSound = state.soundOn;
-    const keepTv = state.tvPad;
-    state = buildDefaultState();
-    state.soundOn = keepSound;
-    state.tvPad = keepTv;
+    const keep = {
+      soundOn: state.soundOn, tvPad: state.tvPad, cardFontSize: state.cardFontSize,
+      fxVolume: state.fxVolume, wakeLockOn: state.wakeLockOn, preTickOn: state.preTickOn
+    };
+    state = Object.assign(buildDefaultState(), keep);
     exitSelecting();
     folderOpenModal.classList.remove("open");
     openFolderId = null;
@@ -1084,8 +1078,10 @@
     if (!state.wakeLockOn || !("wakeLock" in navigator) || document.visibilityState !== "visible") return;
     if (wakeLockSentinel) return;
     try {
-      wakeLockSentinel = await navigator.wakeLock.request("screen");
-      wakeLockSentinel.addEventListener("release", () => { wakeLockSentinel = null; });
+      const sentinel = await navigator.wakeLock.request("screen");
+      if (!state.wakeLockOn) { try { await sentinel.release(); } catch (e) {} return; }
+      wakeLockSentinel = sentinel;
+      wakeLockSentinel.addEventListener("release", () => { if (wakeLockSentinel === sentinel) wakeLockSentinel = null; });
     } catch (e) { wakeLockSentinel = null; }
   }
   async function releaseWakeLock() {

@@ -208,7 +208,12 @@
     runView.style.display = name === "run" ? "flex" : "none";
   }
 
+  function cancelVoiceStart() {
+    if (window.__swSeq) window.__swSeq.cancel();
+    if (startingWithVoice) { startingWithVoice = false; syncRun(); }
+  }
   document.getElementById("homeBtn").addEventListener("click", () => {
+    cancelVoiceStart();
     window.location.href = "../../index.html";
   });
   formatMinSecBtn.addEventListener("click", () => { settings.showDecimal = false; saveSettings(); syncSetup(); });
@@ -227,6 +232,7 @@
     showView("run");
   });
   document.getElementById("runExitBtn").addEventListener("click", () => {
+    cancelVoiceStart();
     if (running) pauseRun();
     syncSetup();
     showView("setup");
@@ -269,6 +275,7 @@
   });
 
   document.getElementById("finishBtn").addEventListener("click", () => {
+    cancelVoiceStart();
     if (running) pauseRun();
     syncSetup();
     showView("setup");
@@ -282,6 +289,7 @@
   });
 
   document.getElementById("resetBtn").addEventListener("click", () => {
+    cancelVoiceStart();
     running = false;
     if (rafId) cancelAnimationFrame(rafId);
     rafId = null;

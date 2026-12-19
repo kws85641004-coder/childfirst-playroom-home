@@ -28,7 +28,13 @@
   // ===== 소리: 출발/종료 휘슬만 =====
   function whistle() { try { if (soundOn && window.FxSound) FxSound.whistle(); } catch (e) {} }
   function endWhistle() { try { if (soundOn && window.FxSound) FxSound.longAlarm(); } catch (e) {} }
-  function preTick() { try { if (soundOn && window.FxSound) FxSound.tone(1500, 90, 0, 0.12); } catch (e) {} }
+  function preTick() {
+    try {
+      const h = JSON.parse(localStorage.getItem("ifirst_playroom_home_v1") || "{}");
+      if (h.preTickOn === false) return;
+      if (soundOn && window.FxSound) FxSound.tone(1500, 90, 0, 0.12);
+    } catch (e) {}
+  }
 
   // ===== 설정 =====
   const KEY = "ifirst_kick_combo_v1";

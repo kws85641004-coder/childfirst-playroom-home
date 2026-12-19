@@ -101,6 +101,7 @@
       input.maxLength = 30;
       input.disabled = !enabled;
       input.setAttribute("aria-label", num + "번 미션");
+      input.addEventListener("input", () => save(false));
       row.appendChild(badge);
       row.appendChild(input);
       missionGrid.appendChild(row);

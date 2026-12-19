@@ -86,19 +86,21 @@
   function saveLocal() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
   }
-  let sheetTimer = null;
+  const sheetTimers = {};
   function saveAll(sendSheet) {
     saveLocal();
     if (sendSheet === false) return;
     if (!state.scriptUrl) { syncText = "기기 저장만 사용 중 (시트 주소 없음)"; renderSync(); return; }
-    clearTimeout(sheetTimer);
-    sheetTimer = setTimeout(() => {
+    const semester = state.current;
+    const snapshot = (state.data[semester] || []).slice();
+    clearTimeout(sheetTimers[semester]);
+    sheetTimers[semester] = setTimeout(() => {
       fetch(state.scriptUrl, {
         method: "POST", mode: "no-cors",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action: "spec-save", semester: state.current, records: records() })
+        body: JSON.stringify({ action: "spec-save", semester: semester, records: snapshot })
       }).then(() => {
-        syncText = "🟢 시트 저장 전송 완료 · " + state.current + " · 기록 " + records().length + "건";
+        syncText = "🟢 시트 저장 전송 완료 · " + semester + " · 기록 " + snapshot.length + "건";
         renderSync();
       }).catch(() => {
         syncText = "🟡 시트 전송 실패 · 기기에는 저장됨";

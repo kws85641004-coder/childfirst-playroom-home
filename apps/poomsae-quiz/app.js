@@ -95,9 +95,13 @@
 
   function newQuestion() {
     const chapters = [...selected];
-    const chapter = chapters[Math.floor(Math.random() * chapters.length)];
-    const cards = (assets.sets["taegeuk-" + chapter] || {}).cards || [];
-    const idx = Math.floor(Math.random() * cards.length);
+    let chapter, cards, idx, guard = 0;
+    do {
+      chapter = chapters[Math.floor(Math.random() * chapters.length)];
+      cards = (assets.sets["taegeuk-" + chapter] || {}).cards || [];
+      idx = Math.floor(Math.random() * cards.length);
+      guard++;
+    } while (current && chapter === current.chapter && idx === current.idx && guard < 20);
     current = { chapter, idx, card: cards[idx] };
     questionNo++;
     $("questionCount").textContent = `${questionNo}번째 문제`;

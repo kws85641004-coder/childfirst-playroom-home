@@ -417,7 +417,9 @@
     renderBattle();
   }
 
+  let resultGen = 0;
   function resetBattle() {
+    resultGen++;
     cancelStartSequence();
     phase = "idle";
     hp = settings.maxHp;
@@ -526,7 +528,8 @@
         t.totalDamage + "</div><div>" + t.bestPower + "</div>";
       table.appendChild(row);
     });
-    setTimeout(() => { $("resultModal").style.display = "flex"; }, cleared ? 700 : 300);
+    const gen = ++resultGen;
+    setTimeout(() => { if (gen === resultGen) $("resultModal").style.display = "flex"; }, cleared ? 700 : 300);
   }
   $("resultCloseBtn").addEventListener("click", () => { $("resultModal").style.display = "none"; });
   $("resultAgainBtn").addEventListener("click", () => {

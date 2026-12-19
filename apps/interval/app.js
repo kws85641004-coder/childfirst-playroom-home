@@ -80,7 +80,7 @@
   }
 
   function speak(text) {
-    if (!soundOn || !voiceNumbers || !("speechSynthesis" in window)) return;
+    if (!soundOn || !("speechSynthesis" in window)) return; // 숫자 음성 토글은 카운트다운 호출부에서만 적용
     try {
       speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
@@ -216,7 +216,7 @@
 
   function showName(text) {
     exerciseName.textContent = text;
-    exerciseName.style.fontSize = (text.length <= 6 ? 128 : text.length <= 9 ? 108 : 88) + "px";
+    exerciseName.style.fontSize = (text.length <= 6 ? 128 : text.length <= 9 ? 108 : text.length <= 12 ? 88 : text.length <= 16 ? 68 : 52) + "px";
   }
 
   function resetRun() {

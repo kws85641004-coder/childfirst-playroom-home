@@ -1,4 +1,4 @@
-const CACHE_NAME = "ifirst-playroom-home-v83";
+const CACHE_NAME = "ifirst-playroom-home-v84";
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -120,6 +120,8 @@ const CORE_FILES = [
   "./assets/start-sound.js",
   "./assets/end-sound.js",
   "./assets/bomb-sound.js",
+  "./assets/mobile-lock.js",
+  "./manifest-mobile.json",
 ];
 
 self.addEventListener("install", (event) => {
@@ -138,11 +140,15 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return; // 시트·라이브 API 응답은 캐시하지 않음
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
         return response;
       })
       .catch(() => caches.match(event.request))
