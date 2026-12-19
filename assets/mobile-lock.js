@@ -1,6 +1,6 @@
 (function(){if(!/[?&](join|kiosk)=1/.test(location.search))return;
 var link=document.querySelector('link[rel="manifest"]');if(!link){link=document.createElement('link');link.rel='manifest';document.head.appendChild(link);}link.href='../../manifest-mobile.json';
-var st=document.createElement('style');st.textContent='html,body{overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;background:#000}.mobile-view,.device-view{width:min(100vw,60vh)!important;left:50%!important;right:auto!important;transform:translateX(-50%)}';document.head.appendChild(st);
+var st=document.createElement('style');st.textContent='html,body{overscroll-behavior:none;touch-action:pan-y;user-select:none;-webkit-user-select:none;background:#000}.lock-overlay,.touch-lock{touch-action:none}.mobile-view,.device-view{width:min(100vw,60vh)!important;left:50%!important;right:auto!important;transform:translateX(-50%)}';document.head.appendChild(st);
 function lock(){try{screen.orientation.lock('portrait').catch(function(){});}catch(e){}}
 function fs(){if(document.fullscreenElement){lock();return;}try{var p=document.documentElement.requestFullscreen({navigationUI:'hide'});if(p&&p.then)p.then(lock).catch(function(){});}catch(e){}}
 addEventListener('pointerdown',fs);

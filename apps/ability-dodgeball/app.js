@@ -357,8 +357,7 @@
       remainSec = 0;
       stopTimer();
       // 종료 휘슬
-      tone(2093, 700, 0, 0.12);
-      tone(2093, 900, 800, 0.12);
+      if(window.FxSound&&FxSound.longAlarm)FxSound.longAlarm();else{tone(2093,700,0,0.12);tone(2093,900,800,0.12);}
       showToast("경기 종료!");
     }
     syncBattle();

@@ -70,10 +70,11 @@
   let preparing = false;
   const seq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
   let phase = "setup";        // setup | bracket | board
+  let rejudgeSeq = 0;         // 동점 재채점 잠금 해제 신호
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (saved.settings) settings = Object.assign(settings, saved.settings);
-    if (![1, 1.5, 2, 2.5].includes(settings.startDelay)) settings.startDelay = 1.5;
+    if (![0.5, 1, 1.5, 2, 2.5].includes(settings.startDelay)) settings.startDelay = 1.5;
     settings.startSeqOn = Boolean(settings.startSeqOn);
     if (Array.isArray(saved.rounds)) rounds = saved.rounds;
   } catch (e) {}
@@ -97,7 +98,7 @@
   function hostState() {
     const m = matchAt(current) || matchAt(selected);
     return {
-      phase, paused: paused || preparing, judgeCount: settings.judgeCount,
+      phase, paused: paused || preparing, judgeCount: settings.judgeCount, rejudgeSeq,
       match: m ? { blue: m.blue, red: m.red, poomsae: m.poomsae || [] } : null
     };
   }
@@ -494,16 +495,14 @@
     $("boardBackBtn").addEventListener("click", () => { if (seq) seq.cancel(); preparing = false; renderBracket(); showView("bracketView"); });
     $("pauseBtn").addEventListener("click", () => { if (seq) seq.cancel(); preparing = false; paused = !paused; syncPauseBtn(); pushState(); });
     $("resetScoresBtn").addEventListener("click", () => { if (seq) seq.cancel(); preparing = false; judgeScores = {}; renderBoard(); pushState(); showToast("점수를 초기화했습니다"); });
-    $("finishMatchBtn").addEventListener("click", () => {
+    const finalizeMatch = (forcedWinner) => {
       const m = matchAt(current);
       if (!m) return;
-      if (!allSubmitted()) { showToast(`아직 제출하지 않은 심판이 있습니다 (${submittedCount()}/${settings.judgeCount})`); return; }
       const avg = averages();
       if (avg.blue == null || avg.red == null) { showToast("심판 점수가 아직 없습니다"); return; }
-      if (Math.abs(avg.blue - avg.red) < 0.005) { showToast("동점입니다. 심판 점수를 확인해 주세요"); return; }
       m.blueScore = Math.round(avg.blue * 100) / 100;
       m.redScore = Math.round(avg.red * 100) / 100;
-      const winner = avg.blue > avg.red ? m.blue : m.red;
+      const winner = forcedWinner || (avg.blue > avg.red ? m.blue : m.red);
       advance(current.r, current.i, winner, false);
       save();
       tone(880, 200, 0, 0.12); tone(1174, 260, 180, 0.12);
@@ -523,6 +522,25 @@
         $("winnerOverlay").classList.add("open");
         tone(880, 240, 0, 0.13); tone(1108, 240, 220, 0.13); tone(1318, 420, 440, 0.13);
       }
+    };
+    $("finishMatchBtn").addEventListener("click", () => {
+      const m = matchAt(current);
+      if (!m) return;
+      if (!allSubmitted()) { showToast(`아직 제출하지 않은 심판이 있습니다 (${submittedCount()}/${settings.judgeCount})`); return; }
+      const avg = averages();
+      if (avg.blue == null || avg.red == null) { showToast("심판 점수가 아직 없습니다"); return; }
+      if (Math.abs(avg.blue - avg.red) < 0.005) { $("tieModal").classList.add("open"); return; }
+      finalizeMatch(null);
+    });
+    $("tieBlueBtn").addEventListener("click", () => { const m = matchAt(current); $("tieModal").classList.remove("open"); if (m) finalizeMatch(m.blue); });
+    $("tieRedBtn").addEventListener("click", () => { const m = matchAt(current); $("tieModal").classList.remove("open"); if (m) finalizeMatch(m.red); });
+    $("tieCancelBtn").addEventListener("click", () => $("tieModal").classList.remove("open"));
+    $("tieRejudgeBtn").addEventListener("click", () => {
+      $("tieModal").classList.remove("open");
+      Object.values(judgeScores).forEach((js) => { if (js.blue) js.blue.submitted = false; if (js.red) js.red.submitted = false; });
+      rejudgeSeq++;
+      renderBoard(); pushState();
+      showToast("심판 재채점: 제출 잠금을 해제했습니다");
     });
     const openQr = () => { drawQr(); renderSlotList(); $("qrModal").classList.add("open"); };
     $("qrBtn").addEventListener("click", openQr);
@@ -542,6 +560,7 @@
     let hostMatch = null;
     let submitLocked = false;
     let matchKey = "";
+    let lastRejudgeSeq = null;
     const freshSide = () => ({ accuracy: 4.0, expression: { speed: 1.5, harmony: 1.5, ki: 1.5 }, submitted: false, undoStack: [] });
     let score = { blue: freshSide(), red: freshSide() };
 
@@ -572,6 +591,14 @@
             score = { blue: freshSide(), red: freshSide() };
             submitLocked = false;
             renderJoin();
+          }
+          if (typeof state.rejudgeSeq === "number") {
+            if (lastRejudgeSeq !== null && state.rejudgeSeq !== lastRejudgeSeq && submitLocked) {
+              submitLocked = false;
+              score.blue.submitted = false; score.red.submitted = false;
+              renderJoin(); sendScore();
+            }
+            lastRejudgeSeq = state.rejudgeSeq;
           }
           $("joinBlueName").textContent = hostMatch ? hostMatch.blue : "청 대기";
           $("joinRedName").textContent = hostMatch ? hostMatch.red : "홍 대기";

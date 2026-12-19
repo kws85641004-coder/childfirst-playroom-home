@@ -298,7 +298,7 @@
           renderGrid();
           return;
         }
-        if (isEditMode) return;
+        if (isEditMode && item.type !== "folder") return;
         if (item.type === "folder") {
           if (openFolderId === item.id && document.getElementById("folderOpenModal").classList.contains("open")) return;
           playClickTone();

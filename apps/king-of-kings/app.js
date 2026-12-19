@@ -25,7 +25,7 @@
     voiceTime = s.voiceTime !== false;
     voiceAction = s.voiceAction !== false;
     previewNext = Boolean(s.previewNext);
-    if ([1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay; rosterText=s.rosterText||'';
+    if ([0.5, 1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay; rosterText=s.rosterText||'';
   } catch (e) {}
 
   const $ = (id) => document.getElementById(id);

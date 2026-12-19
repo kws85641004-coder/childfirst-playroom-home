@@ -23,7 +23,7 @@
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (s.repeat >= 1 && s.repeat <= 99) repeat = s.repeat;
     voiceNumbers = Boolean(s.voiceNumbers);
-    if ([1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
+    if ([0.5, 1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
     if (Array.isArray(s.exercises) && s.exercises.length) {
       exercises = s.exercises.map((e) => ({ name: String(e.name || "운동"), sec: Math.max(1, Number(e.sec) || 10) }));
     }
@@ -110,7 +110,7 @@
     const delayRow = $("startDelayRow");
     if (delayRow) {
       delayRow.innerHTML = "";
-      [1, 1.5, 2, 2.5].forEach((v) => {
+      [0.5, 1, 1.5, 2, 2.5].forEach((v) => {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "ctrl-btn big" + (startDelay === v ? " selected" : "");

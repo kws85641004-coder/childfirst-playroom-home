@@ -24,7 +24,7 @@
     if (s.startLevel >= 1 && s.startLevel <= 21) startLevel = s.startLevel;
     if ([0, 20, 30, 50, 100].includes(s.goal)) goal = s.goal;
     if (s.countMode === "roundtrip") countMode = "roundtrip";
-    if ([1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
+    if ([0.5, 1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
   } catch (e) {}
 
   const $ = (id) => document.getElementById(id);

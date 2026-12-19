@@ -63,7 +63,7 @@
     if (s.goal > 0) settings.goal = Math.round(s.goal);
     if (Number.isFinite(s.timeLimit) && s.timeLimit >= 0) settings.timeLimit = Math.round(s.timeLimit);
     if (Number.isFinite(s.minPower)) settings.minPower = Math.min(300, Math.max(0, Math.round(s.minPower)));
-    if ([1.0, 1.5, 2.0, 2.5].includes(Number(s.startDelay))) settings.startDelay = Number(s.startDelay);
+    if ([0.5, 1, 1.5, 2, 2.5].includes(Number(s.startDelay))) settings.startDelay = Number(s.startDelay);
     if (s.calibrations) ["blue", "red"].forEach((team) => {
       const c = s.calibrations[team];
       if (c) settings.calibrations[team] = {
@@ -192,7 +192,7 @@
     let lockHoldTimer = null;
     $("lockBtn").addEventListener("click", () => {
       $("lockOverlay").style.display = "flex";
-      $("lockSub").textContent = "해제하려면 2초간 길게 누르세요";
+      $("lockSub").textContent = "해제하려면 3초간 길게 누르세요";
     });
     const overlay = $("lockOverlay");
     overlay.addEventListener("pointerdown", (e) => {
@@ -205,7 +205,7 @@
     });
     ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => overlay.addEventListener(ev, () => {
       if (lockHoldTimer) { clearTimeout(lockHoldTimer); lockHoldTimer = null; }
-      if (overlay.style.display !== "none") $("lockSub").textContent = "해제하려면 2초간 길게 누르세요";
+      if (overlay.style.display !== "none") $("lockSub").textContent = "해제하려면 3초간 길게 누르세요";
     }));
     return;
   }

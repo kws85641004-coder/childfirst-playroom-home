@@ -128,6 +128,18 @@
         </div>
       </div>
 
+      <!-- 동점 판정 모달 -->
+      <div class="modal-backdrop" id="tieModal">
+        <div class="modal-box">
+          <div class="modal-title">🤝 동점입니다</div>
+          <div class="guide">코치가 승자를 선택하거나 심판 재채점을 요청하세요.</div>
+          <button type="button" class="ctrl-btn big modal-close" id="tieBlueBtn">🔵 청 승</button>
+          <button type="button" class="ctrl-btn big modal-close" id="tieRedBtn">🔴 홍 승</button>
+          <button type="button" class="ctrl-btn big modal-close" id="tieRejudgeBtn">심판 재채점 (잠금 해제)</button>
+          <button type="button" class="ctrl-btn big modal-close" id="tieCancelBtn">취소</button>
+        </div>
+      </div>
+
       <!-- 우승 오버레이 -->
       <div class="winner-overlay" id="winnerOverlay">
         <div class="winner-box">

@@ -310,7 +310,7 @@
   } catch (e) {}
   settings.roundSec = Math.min(3600, Math.max(10, settings.roundSec | 0 || 90));
   settings.courtCount = Math.min(10, Math.max(1, settings.courtCount | 0 || 10));
-  if ([1.0, 1.5, 2.0, 2.5].indexOf(Number(settings.startDelay)) < 0) settings.startDelay = 1.5;
+  if ([0.5, 1, 1.5, 2, 2.5].indexOf(Number(settings.startDelay)) < 0) settings.startDelay = 1.5;
   else settings.startDelay = Number(settings.startDelay);
 
   let phase = "idle"; // idle | running | paused | finished

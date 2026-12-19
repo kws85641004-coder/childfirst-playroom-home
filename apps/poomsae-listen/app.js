@@ -186,7 +186,7 @@
     }
     const label = playQueue[playIndex++];
     statusBadge.textContent = `듣는 중… ${playIndex} / ${playQueue.length}`;
-    tone(1500, 90, 0, 0.12);
+    try{if(JSON.parse(localStorage.getItem('ifirst_playroom_home_v1')||'{}').preTickOn!==false)tone(1500,90,0,0.12);}catch(e){tone(1500,90,0,0.12);}
     setTimeout(() => { if (playing && !paused) speak(label, () => {
       if (!playing) return;
       playTimer = setTimeout(playNext, gapSec * 1000);
@@ -205,7 +205,7 @@
     $("pauseBtn").disabled = false;
     $("pauseBtn").textContent = "일시정지";
     statusBadge.textContent = "준비";
-    tone(1500, 90, 0, 0.12);
+    try{if(JSON.parse(localStorage.getItem('ifirst_playroom_home_v1')||'{}').preTickOn!==false)tone(1500,90,0,0.12);}catch(e){tone(1500,90,0,0.12);}
     setTimeout(() => { if (playing) speak("준비", () => {
       if (!playing) return;
       playTimer = setTimeout(playNext, 1000);

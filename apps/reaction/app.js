@@ -24,7 +24,7 @@
     if (s.durationSec >= 10 && s.durationSec <= 600) durationSec = s.durationSec;
     if (SPEEDS[s.speed]) speed = s.speed;
     voiceReady = Boolean(s.voiceReady);
-    if ([1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
+    if ([0.5, 1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
     if (Array.isArray(s.actions) && s.actions.length) actions = s.actions.map(String).filter(Boolean);
   } catch (e) {}
 
@@ -216,9 +216,7 @@
     stopTimers();
     showAction("종료!", true);
     syncRun();
-    tone(880, 260, 0, 0.12);
-    tone(880, 260, 320, 0.12);
-    tone(1174, 520, 640, 0.12);
+    if(window.FxSound&&FxSound.longAlarm)FxSound.longAlarm();else{tone(880,260,0,0.12);tone(880,260,320,0.12);tone(1174,520,640,0.12);}
   }
 
   function beginRun() {

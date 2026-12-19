@@ -95,7 +95,7 @@
       if (running) return false;
       running = true;
       var gen = ++generation;
-      var delay = 1.0;
+      var delay = (typeof runOpts.delay === 'number' && runOpts.delay >= 0.5 && runOpts.delay <= 3.0) ? runOpts.delay : 1.0;
       var onStart = typeof runOpts.onStart === "function" ? runOpts.onStart : function () {};
       var onPhase = typeof runOpts.onPhase === "function" ? runOpts.onPhase : function () {};
       var alive = function () { return running && gen === generation; };

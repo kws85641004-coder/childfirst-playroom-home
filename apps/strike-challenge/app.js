@@ -175,7 +175,7 @@
     if (Number.isFinite(s.duration)) duration = Math.min(600, Math.max(5, s.duration));
     if (Number.isFinite(s.teamCount)) teamCount = Math.min(10, Math.max(1, s.teamCount));
     if (s.mode === "power" || s.mode === "count") mode = s.mode;
-    if ([1.0, 1.5, 2.0, 2.5].includes(Number(s.startDelay))) startDelay = Number(s.startDelay);
+    if ([0.5, 1, 1.5, 2, 2.5].includes(Number(s.startDelay))) startDelay = Number(s.startDelay);
     if (s.calibrations) for (let i = 1; i <= 10; i++) {
       if (s.calibrations[i]) calibrations[i] = { ...DEFAULT_CALIB, ...s.calibrations[i] };
     }
@@ -302,7 +302,7 @@
       remainMs = 0;
       clearInterval(timerId); timerId = null;
       setPhase("finished");
-      whistle();
+      if(window.FxSound&&FxSound.longAlarm)FxSound.longAlarm();else whistle();
       showResult();
       return;
     }

@@ -129,9 +129,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .lock-btn{background:#3b2f63;border-color:#a78bfa}
 #devicePlay{display:flex;flex-direction:column;align-items:center;gap:22px;width:100%}
 #devicePick{display:flex;flex-direction:column;align-items:center;gap:18px;width:100%}
-.lock-overlay{position:fixed;inset:0;background:rgba(4,6,10,.94);z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:26px;touch-action:none;user-select:none;-webkit-user-select:none}
+.lock-overlay{position:fixed;inset:0;background:#000;color:#555;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:26px;touch-action:none;user-select:none;-webkit-user-select:none}
 .lock-text{font-size:56px;font-weight:900;color:#fff}
-.lock-sub{font-size:26px;font-weight:800;color:var(--text-sub)}
+.lock-sub{font-size:26px;font-weight:800;color:#444}
 
 /* 퀄리티 개선 */
 .boss-area{background:radial-gradient(ellipse at 50% 42%,#1b2436 0%,#0c111c 58%,#090c12 100%);border-radius:24px;border:1px solid rgba(255,255,255,.07)}
