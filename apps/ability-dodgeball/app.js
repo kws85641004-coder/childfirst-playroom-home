@@ -60,12 +60,12 @@
   function normDuration(v) { if (v === "경기 전체") return "경기 내내"; return DURATIONS.includes(v) ? v : "즉발"; }
   let powers = JSON.parse(JSON.stringify(DEFAULT_POWERS));
   let matchSec = 90;
-  let voiceOn = true;
+  let legacyVoiceOn = true; // 구버전 [숫자 음성] 버튼 값(8초 카운트 칩으로 1회 이관용, 기존 기본 켜짐)
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (Array.isArray(s.powers) && s.powers.length >= 3) powers = s.powers;
     if (s.matchSec >= 10) matchSec = s.matchSec;
-    if (typeof s.voiceOn === "boolean") voiceOn = s.voiceOn;
+    if (typeof s.voiceOn === "boolean") legacyVoiceOn = s.voiceOn;
   } catch (e) {}
   // 구버전 scope(team) 정규화
   powers.forEach((p) => { if (!SCOPE_LABEL[p.scope]) p.scope = "both"; p.duration = normDuration(p.duration); });
@@ -80,35 +80,31 @@
   let running = false, paused = false;
   let lastSpoken = -1;
 
-  // 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로.
+  // 소리 설정 칩(공용 assets/sound-toggles.js)이 단일 소스다. 8초 카운트 기본 켜짐(기존 동작).
   // 출발 휘슬은 기존에 없어 기본 꺼짐(켜면 시작 시퀀스가 재생한다).
+  // 구버전 [숫자 음성] 값은 칩 저장값이 없을 때만 1회 이관한다.
   const SOUND_APP_ID = "ability-dodgeball";
-  const SOUND_DEFAULTS = { readyVoice: false, startVoice: false, startWhistle: false, endWhistle: true, count8: voiceOn };
+  const SOUND_DEFAULTS = { readyVoice: false, startVoice: false, startWhistle: false, endWhistle: true, count8: true };
+  (function migrateLegacySound() {
+    if (!window.SoundToggles || typeof SoundToggles.set !== "function") return;
+    let saved = {};
+    try { saved = (JSON.parse(localStorage.getItem("ifirst_sound_toggles_v1") || "{}") || {})[SOUND_APP_ID] || {}; } catch (e) {}
+    if (typeof saved.count8 !== "boolean") SoundToggles.set(SOUND_APP_ID, "count8", legacyVoiceOn);
+  })();
   function soundGate(key) {
     if (window.SoundToggles && typeof SoundToggles.isEnabled === "function") {
       return SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS);
     }
     return SOUND_DEFAULTS[key] !== false && soundOn;
   }
-  function soundStored(key) {
-    if (window.SoundToggles && typeof SoundToggles.get === "function") {
-      const v = SoundToggles.get(SOUND_APP_ID, SOUND_DEFAULTS);
-      if (v && typeof v[key] === "boolean") return v[key];
-    }
-    return null;
-  }
-  function soundSet(key, value) {
-    if (window.SoundToggles && typeof SoundToggles.set === "function") SoundToggles.set(SOUND_APP_ID, key, value);
-  }
-
   function mountSoundToggles() {
     if (window.SoundToggles && typeof SoundToggles.mount === "function") {
       SoundToggles.mount(SOUND_APP_ID, { timer: true, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
     }
   }
   mountSoundToggles();
-  // 준비·시작 음성은 기존에 없어 기본 꺼짐. 기존 숫자 음성 버튼과 count8을 같은 값으로 유지한다.
-  function count8On() { const v = soundStored("count8"); return v === null ? voiceOn : v; }
+  // 준비·시작 음성은 기존에 없어 기본 꺼짐.
+  function count8On() { return soundGate("count8"); }
 
   // 시작 시퀀스(assets/start-sequence.js): 준비 TTS → 시작 TTS → 출발 휘슬 → 경기 타이머.
   // 토글이 꺼진 항목은 대기 없이 건너뛰고, 전부 꺼짐/홈 소리 꺼짐이면
@@ -137,7 +133,7 @@
   });
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ powers, matchSec, voiceOn })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ powers, matchSec })); } catch (e) {}
   }
   function show(view) {
     [setupView, editorView, pickView, battleView].forEach((v) => { v.style.display = v === view ? "flex" : "none"; });
@@ -156,16 +152,6 @@
       btn.textContent = sec + "초";
       btn.addEventListener("click", () => { matchSec = sec; save(); syncSetup(); });
       $("presetRow").appendChild(btn);
-    });
-    syncVoiceButtons();
-  }
-  function syncVoiceButtons() {
-    const storedCount8 = soundStored("count8");
-    if (storedCount8 !== null) voiceOn = storedCount8;
-    ["voiceBtn", "pickVoiceBtn", "battleVoiceBtn"].forEach((id) => {
-      const btn = $(id);
-      btn.textContent = "숫자 음성 " + (voiceOn ? "켜짐" : "꺼짐");
-      btn.classList.toggle("selected", voiceOn);
     });
   }
   function setMatchSec(sec) {
@@ -423,7 +409,7 @@
     remainSec--;
     if (remainSec <= 10 && remainSec >= 1) {
       tone(1046, 140, 0, 0.09);
-      if (count8On() && lastSpoken !== remainSec) {
+      if (remainSec <= 8 && count8On() && lastSpoken !== remainSec) { // 8초 카운트 칩과 일치
         lastSpoken = remainSec;
         speak(String(remainSec));
       }
@@ -442,9 +428,6 @@
   $("minusBtn").addEventListener("click", () => setMatchSec(matchSec - 10));
   $("plusBtn").addEventListener("click", () => setMatchSec(matchSec + 10));
   $("timeInput").addEventListener("change", (e) => setMatchSec(Number(e.target.value)));
-  ["voiceBtn", "pickVoiceBtn", "battleVoiceBtn"].forEach((id) => {
-    $(id).addEventListener("click", () => { voiceOn = !count8On(); soundSet("count8", voiceOn); save(); syncVoiceButtons(); });
-  });
   $("startPickBtn").addEventListener("click", () => {
     if (powers.filter((p) => p.enabled).length < 3) {
       showToast("능력을 최소 3개 이상 켜 주세요"); return;

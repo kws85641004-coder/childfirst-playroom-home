@@ -39,7 +39,11 @@
     } catch (e) {}
   }
   function mountSoundToggles() {
-    if (window.SoundToggles) SoundToggles.mountButton(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS });
+    // mountButton은 [🔊 소리] 버튼을 반환하므로 설정 화면 상단에 실제로 배치해야 칩이 열린다.
+    if (!window.SoundToggles || typeof SoundToggles.mountButton !== "function") return;
+    const host = document.getElementById("soundToggleMount");
+    const el = SoundToggles.mountButton(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS });
+    if (el && el.nodeType === 1 && !el.parentNode && host) host.appendChild(el);
   }
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");

@@ -13,20 +13,30 @@
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
 
-  let settings = { showDecimal: true, voiceEvery10: false, voiceReady: false, records: [] };
+  let settings = { showDecimal: true, voiceEvery10: false, records: [] };
+  let legacyVoiceReady = false; // 구버전 [준비·시작 음성] 버튼 값(칩으로 1회 이관용)
   try {
     const saved = JSON.parse(localStorage.getItem(SW_KEY) || "{}");
+    legacyVoiceReady = Boolean(saved.voiceReady);
     settings = {
       showDecimal: saved.showDecimal !== false,
       voiceEvery10: Boolean(saved.voiceEvery10),
-      voiceReady: Boolean(saved.voiceReady),
       records: Array.isArray(saved.records) ? saved.records.filter((n) => Number.isFinite(n)) : []
     };
   } catch (e) {}
 
-  /* 소리 토글: 기본값=기존 동작 (공용 assets/sound-toggles.js) */
+  /* 소리 설정 칩(공용 assets/sound-toggles.js)이 단일 소스다. 기본 준비·시작 음성 꺼짐.
+     구버전 버튼 값은 칩 저장값이 없을 때만 1회 이관한다. */
   const SOUND_APP_ID = "stopwatch";
-  const SOUND_DEFAULTS = { readyVoice: settings.voiceReady, startVoice: settings.voiceReady, startWhistle: false, endWhistle: false };
+  const SOUND_DEFAULTS = { readyVoice: false, startVoice: false, startWhistle: false, endWhistle: false };
+  (function migrateLegacySound() {
+    if (!window.SoundToggles || typeof SoundToggles.set !== "function") return;
+    let saved = {};
+    try { saved = (JSON.parse(localStorage.getItem("ifirst_sound_toggles_v1") || "{}") || {})[SOUND_APP_ID] || {}; } catch (e) {}
+    ["readyVoice", "startVoice"].forEach((key) => {
+      if (typeof saved[key] !== "boolean") SoundToggles.set(SOUND_APP_ID, key, legacyVoiceReady);
+    });
+  })();
   function soundToggleOn(key) {
     return window.SoundToggles
       ? SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS)
@@ -57,7 +67,6 @@
   const formatMinSecBtn = document.getElementById("formatMinSecBtn");
   const formatDecimalBtn = document.getElementById("formatDecimalBtn");
   const voiceEvery10Btn = document.getElementById("voiceEvery10Btn");
-  const voiceReadyBtn = document.getElementById("voiceReadyBtn");
   const recordsTitle = document.getElementById("recordsTitle");
   const recordsGrid = document.getElementById("recordsGrid");
   const hugeTime = document.getElementById("hugeTime");
@@ -130,8 +139,6 @@
     formatDecimalBtn.classList.toggle("selected", settings.showDecimal);
     voiceEvery10Btn.textContent = "10초마다 음성 " + (settings.voiceEvery10 ? "켜짐" : "꺼짐");
     voiceEvery10Btn.classList.toggle("selected", settings.voiceEvery10);
-    voiceReadyBtn.textContent = "준비·시작 음성 " + (settings.voiceReady ? "켜짐" : "꺼짐");
-    voiceReadyBtn.classList.toggle("selected", settings.voiceReady);
 
     const sorted = [...settings.records].sort((a, b) => a - b);
     recordsTitle.textContent = `저장된 도착 기록 (${sorted.length}건 · 1등과의 차이 포함)`;
@@ -238,18 +245,6 @@
   formatMinSecBtn.addEventListener("click", () => { settings.showDecimal = false; saveSettings(); syncSetup(); });
   formatDecimalBtn.addEventListener("click", () => { settings.showDecimal = true; saveSettings(); syncSetup(); });
   voiceEvery10Btn.addEventListener("click", () => { settings.voiceEvery10 = !settings.voiceEvery10; saveSettings(); syncSetup(); });
-  voiceReadyBtn.addEventListener("click", () => {
-    settings.voiceReady = !settings.voiceReady;
-    SOUND_DEFAULTS.readyVoice = settings.voiceReady;
-    SOUND_DEFAULTS.startVoice = settings.voiceReady;
-    saveSettings(); syncSetup();
-    // 기존 버튼과 소리 토글 칩 동기화
-    if (window.SoundToggles) {
-      SoundToggles.set(SOUND_APP_ID, "readyVoice", settings.voiceReady, SOUND_DEFAULTS);
-      SoundToggles.set(SOUND_APP_ID, "startVoice", settings.voiceReady, SOUND_DEFAULTS);
-      mountSoundToggles();
-    }
-  });
   document.getElementById("clearRecordsBtn").addEventListener("click", () => {
     settings.records = [];
     saveSettings();

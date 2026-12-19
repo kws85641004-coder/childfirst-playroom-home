@@ -17,13 +17,14 @@
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
 
-  let durationSec = 60, speed = "normal", voiceReady = false, actions = [...DEFAULT_ACTIONS];
+  let durationSec = 60, speed = "normal", actions = [...DEFAULT_ACTIONS];
+  let legacyVoiceReady = false; // 구버전 [준비·시작 음성] 버튼 값(칩으로 1회 이관용)
   let startDelay = 1.5;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (s.durationSec >= 10 && s.durationSec <= 600) durationSec = s.durationSec;
     if (SPEEDS[s.speed]) speed = s.speed;
-    voiceReady = Boolean(s.voiceReady);
+    legacyVoiceReady = Boolean(s.voiceReady);
     if ([0.5, 1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
     if (Array.isArray(s.actions) && s.actions.length) actions = s.actions.map(String).filter(Boolean);
   } catch (e) {}
@@ -33,7 +34,7 @@
   document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
   stage.appendChild(toastEl);
   const setupView = $("setupView"), runView = $("runView");
-  const timeValue = $("timeValue"), directInput = $("directInput"), voiceBtn = $("voiceBtn");
+  const timeValue = $("timeValue"), directInput = $("directInput");
   const chipArea = $("chipArea"), actionsTitle = $("actionsTitle");
   const actionDisplay = $("actionDisplay"), remainTop = $("remainTop"), remainBottom = $("remainBottom");
   const startBtn = $("startBtn");
@@ -41,25 +42,24 @@
   let running = false, finished = false, startingWithVoice = false;
   const seq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
 
-  // 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로.
-  // 출발 휘슬은 기존에 없어 기본 꺼짐(켜면 시작 시퀀스가 재생한다).
+  // 소리 설정 칩(공용 assets/sound-toggles.js)이 단일 소스다.
+  // 준비·시작 음성 기본 꺼짐 유지, 출발 휘슬도 기본 꺼짐(켜면 시작 시퀀스가 재생한다).
+  // 구버전 버튼 값은 칩 저장값이 없을 때만 1회 이관한다.
   const SOUND_APP_ID = "reaction";
-  const SOUND_DEFAULTS = { readyVoice: voiceReady, startVoice: voiceReady, startWhistle: false, endWhistle: true, count8: false };
+  const SOUND_DEFAULTS = { readyVoice: false, startVoice: false, startWhistle: false, endWhistle: true, count8: false };
+  (function migrateLegacySound() {
+    if (!window.SoundToggles || typeof SoundToggles.set !== "function") return;
+    let saved = {};
+    try { saved = (JSON.parse(localStorage.getItem("ifirst_sound_toggles_v1") || "{}") || {})[SOUND_APP_ID] || {}; } catch (e) {}
+    ["readyVoice", "startVoice"].forEach((key) => {
+      if (typeof saved[key] !== "boolean") SoundToggles.set(SOUND_APP_ID, key, legacyVoiceReady);
+    });
+  })();
   function soundGate(key) {
     if (window.SoundToggles && typeof SoundToggles.isEnabled === "function") {
       return SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS);
     }
     return SOUND_DEFAULTS[key] !== false && soundOn;
-  }
-  function soundStored(key) {
-    if (window.SoundToggles && typeof SoundToggles.get === "function") {
-      const v = SoundToggles.get(SOUND_APP_ID, SOUND_DEFAULTS);
-      if (v && typeof v[key] === "boolean") return v[key];
-    }
-    return null;
-  }
-  function soundSet(key, value) {
-    if (window.SoundToggles && typeof SoundToggles.set === "function") SoundToggles.set(SOUND_APP_ID, key, value);
   }
   function mountSoundToggles() {
     if (window.SoundToggles && typeof SoundToggles.mount === "function") {
@@ -132,7 +132,7 @@
   }
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ durationSec, speed, voiceReady, actions, startDelay })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ durationSec, speed, actions, startDelay })); } catch (e) {}
   }
 
   function fmt(sec) {
@@ -145,12 +145,8 @@
   }
 
   function syncSetup() {
-    const storedReady = soundStored("readyVoice"), storedStart = soundStored("startVoice");
-    if (storedReady !== null || storedStart !== null) voiceReady = Boolean(storedReady || storedStart);
     timeValue.textContent = fmtPad(durationSec);
     directInput.value = durationSec;
-    voiceBtn.textContent = "준비·시작 음성 " + (voiceReady ? "켜짐" : "꺼짐");
-    voiceBtn.classList.toggle("selected", voiceReady);
     document.querySelectorAll("#startDelayRow [data-start-delay]").forEach((btn) => {
       btn.classList.toggle("selected", Number(btn.dataset.startDelay) === startDelay);
     });
@@ -307,7 +303,6 @@
   $("minus10Btn").addEventListener("click", () => setDuration(durationSec - 10));
   $("plus10Btn").addEventListener("click", () => setDuration(durationSec + 10));
   directInput.addEventListener("change", () => setDuration(Number(directInput.value)));
-  voiceBtn.addEventListener("click", () => { voiceReady = !voiceReady; soundSet("readyVoice", voiceReady); soundSet("startVoice", voiceReady); syncSetup(); });
   document.querySelectorAll("#startDelayRow [data-start-delay]").forEach((btn) => {
     btn.addEventListener("click", () => { startDelay = Number(btn.dataset.startDelay); syncSetup(); });
   });
@@ -346,7 +341,7 @@
   });
   startBtn.addEventListener("click", () => {
     if (running || startingWithVoice) return;
-    if (seq && (voiceReady || soundStored("readyVoice") || soundStored("startVoice") || soundStored("startWhistle")) && (finished || remainingSec >= durationSec)) {
+    if (seq && (soundGate("readyVoice") || soundGate("startVoice") || soundGate("startWhistle")) && (finished || remainingSec >= durationSec)) {
       startingWithVoice = true;
       syncRun();
       seq.run({

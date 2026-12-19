@@ -15,12 +15,14 @@
         <div class="run-top">
           <div class="run-status" id="runStatus" style="visibility: hidden;">보고 맞추기 · 1번째 문제</div>
           <div class="run-actions">
-            <div id="soundToggleMount" style="display:flex;align-items:center"></div>
             <button type="button" class="ctrl-btn exit-btn" id="exitBtn">나가기</button>
           </div>
         </div>
         <div class="motion-area">
-          <div class="motion-name" id="motionName">보고 맞추기</div>
+          <div class="title-wrap" id="titleWrap">
+            <div class="guide-text">사진을 보고 동작 이름을 맞혀 보세요!</div>
+            <div class="title-line"><span class="main-title" id="mainTitle">보고 맞추기</span></div>
+          </div>
           <img class="motion-image" id="motionImage" alt="기본동작 이미지" style="display: none;" />
         </div>
         <div class="control-bar">
@@ -32,16 +34,24 @@
           <button type="button" class="ctrl-btn huge-btn primary" id="mainBtn">▶ 시작</button>
         </div>
       </section>
+
+      <div class="answer-backdrop" id="answerBackdrop" hidden>
+        <div class="answer-card" role="dialog" aria-modal="true" aria-labelledby="answerName">
+          <div class="answer-label">정답!</div>
+          <div class="answer-line"><span class="answer-name" id="answerName"></span></div>
+          <div class="answer-auto-note" id="answerAutoNote" hidden></div>
+          <div class="answer-actions">
+            <button type="button" class="ctrl-btn answer-close-btn" id="answerCloseBtn">닫기</button>
+            <button type="button" class="ctrl-btn answer-next-btn" id="answerNextBtn">다음 문제 ▶</button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
   <div class="toast" id="toast"></div>
   <script src="../../assets/poomsae/poomsae-data.js"></script>
   <script src="../../assets/bt-wake.js"></script>
   <script src="../../assets/tts.js"></script>
-  <script src="../../assets/sound.js"></script>
-  <script src="../../assets/start-sound.js"></script>
-  <script src="../../assets/end-sound.js"></script>
-  <script src="../../assets/sound-toggles.js?v=128"></script>
   <script src="app.js"></script>
 <script src="../../assets/fs-keep.js"></script>
 </body>

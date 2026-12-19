@@ -349,7 +349,7 @@
 
   // ---- 상태 ----
   const settings = {
-    roundSec: 90, voiceCount: false, courtCount: 10, allowRefTimer: false, startDelay: 1.5,
+    roundSec: 90, courtCount: 10, allowRefTimer: false, startDelay: 1.5,
     blueName: "청", redName: "홍", judgeCount: 1, rounds: 1,
     scoreRule: "", penaltyRule: "", courts: {}
   };
@@ -366,8 +366,10 @@
   let scores = {};
   let penalties = {};
   for (let n = 1; n <= 10; n++) { scores[n] = { blue: 0, red: 0 }; penalties[n] = { blue: 0, red: 0 }; }
+  let legacyVoiceCount = false; // 구버전 [숫자 음성] 버튼 값(8초 카운트 칩으로 1회 이관용)
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
+    legacyVoiceCount = Boolean(s.voiceCount);
     Object.keys(settings).forEach((k) => { if (s[k] !== undefined) settings[k] = s[k]; });
     if (s.scores) for (let n = 1; n <= 10; n++) {
       if (s.scores[n]) scores[n] = { blue: Math.max(0, s.scores[n].blue | 0), red: Math.max(0, s.scores[n].red | 0) };
@@ -391,35 +393,30 @@
   else settings.startDelay = Number(settings.startDelay);
 
 
-  // 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로.
+  // 소리 설정 칩(공용 assets/sound-toggles.js)이 단일 소스다. 8초 카운트 기본 꺼짐.
   // 출발 휘슬은 기존에 없어 기본 꺼짐(켜면 시작 시퀀스가 재생한다).
+  // 구버전 [숫자 음성] 값은 칩 저장값이 없을 때만 1회 이관한다.
   const SOUND_APP_ID = "referee-board";
-  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: true, count8: Boolean(settings.voiceCount) };
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: true, count8: false };
+  (function migrateLegacySound() {
+    if (!window.SoundToggles || typeof SoundToggles.set !== "function") return;
+    let saved = {};
+    try { saved = (JSON.parse(localStorage.getItem("ifirst_sound_toggles_v1") || "{}") || {})[SOUND_APP_ID] || {}; } catch (e) {}
+    if (typeof saved.count8 !== "boolean") SoundToggles.set(SOUND_APP_ID, "count8", legacyVoiceCount);
+  })();
   function soundGate(key) {
     if (window.SoundToggles && typeof SoundToggles.isEnabled === "function") {
       return SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS);
     }
     return SOUND_DEFAULTS[key] !== false && soundOn;
   }
-  function soundStored(key) {
-    if (window.SoundToggles && typeof SoundToggles.get === "function") {
-      const v = SoundToggles.get(SOUND_APP_ID, SOUND_DEFAULTS);
-      if (v && typeof v[key] === "boolean") return v[key];
-    }
-    return null;
-  }
-  function soundSet(key, value) {
-    if (window.SoundToggles && typeof SoundToggles.set === "function") SoundToggles.set(SOUND_APP_ID, key, value);
-  }
-
   function mountSoundToggles() {
     if (window.SoundToggles && typeof SoundToggles.mount === "function") {
       SoundToggles.mount(SOUND_APP_ID, { timer: true, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
     }
   }
   mountSoundToggles();
-  // 기존 숫자 음성 버튼과 count8 토글을 같은 값으로 유지한다.
-  function count8On() { const v = soundStored("count8"); return v === null ? Boolean(settings.voiceCount) : v; }
+  function count8On() { return soundGate("count8"); }
   let phase = "idle"; // idle | running | paused | finished
   let seqPreparing = false; // 시작 시퀀스(준비 음성→대기) 진행 중
   const seq = window.StartSequence
@@ -688,7 +685,7 @@
     remainSec = Math.max(0, (endAt - Date.now()) / 1000);
     const whole = Math.ceil(remainSec);
     if (whole !== lastPushedSec) { lastPushedSec = whole; pushState(); }
-    if (count8On() && whole <= 10 && whole >= 1 && whole !== lastSpoken) {
+    if (count8On() && whole <= 8 && whole >= 1 && whole !== lastSpoken) { // 8초 카운트 칩: 종료 8초~1초만 읽는다
       lastSpoken = whole;
       speak(String(whole));
     }
@@ -811,11 +808,6 @@
   $("roundSecInput").addEventListener("change", (e) => setRoundSec(Number(e.target.value)));
   $("roundMinusBtn").addEventListener("click", () => setRoundSec(settings.roundSec - 10));
   $("roundPlusBtn").addEventListener("click", () => setRoundSec(settings.roundSec + 10));
-  $("voiceToggleBtn").addEventListener("click", () => {
-    settings.voiceCount = !count8On();
-    soundSet("count8", settings.voiceCount);
-    save(); syncSettingsUI();
-  });
   $("allowRefTimerBtn").addEventListener("click", () => {
     settings.allowRefTimer = !settings.allowRefTimer;
     save(); syncSettingsUI(); pushState();
@@ -856,16 +848,11 @@
   });
 
   function syncSettingsUI() {
-    const storedCount8 = soundStored("count8");
-    if (storedCount8 !== null) settings.voiceCount = storedCount8;
     $("roundSecInput").value = settings.roundSec;
     courtCountRow.querySelectorAll(".option-btn").forEach((b) =>
       b.classList.toggle("selected", Number(b.dataset.count) === settings.courtCount));
     startDelayRow.querySelectorAll(".option-btn").forEach((b) =>
       b.classList.toggle("selected", Number(b.dataset.delay) === settings.startDelay));
-    const vt = $("voiceToggleBtn");
-    vt.textContent = settings.voiceCount ? "숫자 음성 켜짐" : "숫자 음성 꺼짐";
-    vt.classList.toggle("selected", settings.voiceCount);
     const at = $("allowRefTimerBtn");
     at.textContent = settings.allowRefTimer ? "심판 폰 타이머 조작 허용" : "심판 폰 타이머 조작 금지";
     at.classList.toggle("selected", Boolean(settings.allowRefTimer));

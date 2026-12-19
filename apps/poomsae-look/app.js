@@ -9,39 +9,9 @@
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
 
-  /* 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로. 정답 동작 이름 읽기는 별도 동작이라 준비 음성 토글과 분리해 유지한다. */
-  const SOUND_APP_ID = "poomsae-look";
-  const SOUND_DEFAULTS = { readyVoice: false, startVoice: false, startWhistle: false, endWhistle: false };
-  function soundToggleOn(key) {
-    return !!(window.SoundToggles && SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS));
-  }
-  function speakToggleWord(word, key, onend) {
-    if (!soundToggleOn(key) || !("speechSynthesis" in window)) { if (onend) onend(); return; }
-    try {
-      const utter = new SpeechSynthesisUtterance(word);
-      utter.lang = "ko-KR";
-      utter.rate = 1.0;
-      if (onend) { utter.onend = onend; utter.onerror = onend; }
-      speechSynthesis.speak(utter);
-    } catch (e) { if (onend) onend(); }
-  }
-  function announceSoundStart() {
-    // 준비 종료 뒤 시작을 이어야 블루투스 깨우기 대기가 준비 음성을 버리지 않는다.
-    speakToggleWord("준비", "readyVoice", () => speakToggleWord("시작", "startVoice"));
-    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
-  }
-  function playSoundEndWhistle() {
-    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
-  }
-  function mountSoundToggle() {
-    if (!window.SoundToggles || typeof SoundToggles.mountButton !== "function") return;
-    const host = document.getElementById("soundToggleMount");
-    const el = SoundToggles.mountButton(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS });
-    if (el && el.nodeType === 1 && !el.parentNode && host) host.appendChild(el);
-  }
+  /* 소리: 4종 토글 없이, 정답 효과음·정답 TTS만 홈 soundOn을 따른다(아래 tone/speak 게이트). */
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
-  document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
   stage.appendChild(toastEl);
   function fitStage() {
     const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
@@ -82,6 +52,28 @@
       speechSynthesis.speak(utter);
     } catch (e) { if (onend) onend(); }
   }
+
+  /* AGENTS 5: keep-all + 한 줄 유지. 글자 수로 시작 크기를 분기한 뒤,
+     실제 측정 너비가 칸의 85~95%(목표 90%)가 되도록 자동 확대/축소한다.
+     el은 inline-block·nowrap이어야 offsetWidth가 글자 너비를 준다. */
+  function fitOneLine(el, containerWidth, maxPx) {
+    if (!el || !(containerWidth > 0)) return;
+    const len = el.textContent.trim().length;
+    let size = len <= 4 ? 240 : len <= 6 ? 210 : len <= 8 ? 180 : len <= 11 ? 140 : len <= 14 ? 112 : len <= 18 ? 90 : 72;
+    size = Math.min(size, maxPx);
+    el.style.fontSize = size + "px";
+    const w = el.offsetWidth;
+    if (w > 0) {
+      size = Math.max(28, Math.min(maxPx, Math.floor(size * ((containerWidth * 0.9) / w))));
+      el.style.fontSize = size + "px";
+      // 반올림·폰트 차이로 칸 95%를 넘으면 한 줄이 깨지지 않게 계속 축소
+      while (el.offsetWidth > containerWidth * 0.95 && size > 28) {
+        size = Math.max(28, Math.floor(size * 0.94));
+        el.style.fontSize = size + "px";
+      }
+    }
+  }
+
   const KEY = "ifirst_poomsae_look_v1";
   const BASIC_IDS = ["basic-stance", "basic-block", "basic-hand", "basic-kick", "basic-other"];
   const allMotions = [];
@@ -94,10 +86,12 @@
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     autoAdvance = Boolean(s.autoAdvance);
-    if ([2,3,5,7].includes(s.gapSec)) gapSec = s.gapSec;
+    if ([2, 3, 5, 7].includes(s.gapSec)) gapSec = s.gapSec;
   } catch (e) {}
-  const runStatus = $("runStatus"), motionName = $("motionName"), motionImage = $("motionImage");
-  const mainBtn = $("mainBtn"), autoBtn = $("autoBtn"), gapBtn = $("gapBtn");
+  const runStatus = $("runStatus"), titleWrap = $("titleWrap"), mainTitle = $("mainTitle"), motionImage = $("motionImage");
+  const mainBtn = $("mainBtn"), prevBtn = $("prevBtn"), autoBtn = $("autoBtn"), gapBtn = $("gapBtn");
+  const answerBackdrop = $("answerBackdrop"), answerName = $("answerName"), answerAutoNote = $("answerAutoNote");
+  const answerCloseBtn = $("answerCloseBtn"), answerNextBtn = $("answerNextBtn");
   let phase = "idle"; // idle | question | answer
   let history = [];
   let historyIdx = -1;
@@ -115,6 +109,7 @@
   function scheduleAuto() {
     clearAuto();
     if (!autoAdvance || phase === "idle") return;
+    // question: 설정 초 뒤 정답 팝업, answer: 팝업이 설정 초 뜬 뒤 자동 다음 문제
     autoTimer = setTimeout(() => {
       if (phase === "question") revealAnswer();
       else if (phase === "answer") nextQuestion();
@@ -127,14 +122,21 @@
     mainBtn.textContent = phase === "idle" ? "▶ 시작" : phase === "question" ? "정답 보기" : "다음 문제 ▶";
     runStatus.style.visibility = phase === "idle" ? "hidden" : "visible";
     runStatus.textContent = `보고 맞추기 · ${questionNo}번째 문제`;
+    // 시작 전·1번째 문제에서는 이전 버튼 숨김, 2번째부터 표시
+    const showPrev = phase !== "idle" && historyIdx >= 1;
+    prevBtn.classList.toggle("prev-hidden", !showPrev);
+    prevBtn.disabled = !showPrev;
+    prevBtn.setAttribute("aria-hidden", String(!showPrev));
+  }
+  function hideAnswer() {
+    answerBackdrop.hidden = true;
   }
   function showQuestion() {
     const motion = current();
     if (!motion) return;
     phase = "question";
-    motionName.textContent = "???";
-    motionName.className = "question-mark";
-    motionName.style.fontSize = "";
+    hideAnswer();
+    titleWrap.style.display = "none";
     motionImage.src = assets.base + motion.image;
     motionImage.alt = "기본동작 이미지";
     motionImage.style.display = "";
@@ -145,16 +147,18 @@
     const motion = current();
     if (!motion) return;
     phase = "answer";
-    motionName.textContent = motion.label;
-    motionName.className = "motion-name";
-    motionName.style.fontSize =
-      (motion.label.length <= 8 ? 92 : motion.label.length <= 13 ? 76 : motion.label.length <= 18 ? 62 : 50) + "px";
+    answerName.textContent = motion.label;
+    answerAutoNote.hidden = !autoAdvance;
+    if (autoAdvance) answerAutoNote.textContent = `자동 넘기기 · ${gapSec}초 뒤 다음 문제`;
+    answerBackdrop.hidden = false;
+    // 팝업 카드 안쪽 너비(카드 너비 - 좌우 패딩 80px)의 85~95%로 한 줄 맞춤
+    fitOneLine(answerName, answerName.parentElement.clientWidth, 260);
     syncControls();
     tone(880, 220, 0, 0.1);
     tone(1174, 380, 240, 0.1);
     speak(motion.label);
-    playSoundEndWhistle();
     scheduleAuto();
+    answerNextBtn.focus({ preventScroll: true });
   }
   function nextQuestion() {
     let motion;
@@ -166,7 +170,6 @@
     historyIdx = history.length - 1;
     questionNo = historyIdx + 1;
     showQuestion();
-    announceSoundStart();
   }
 
   mainBtn.addEventListener("click", () => {
@@ -174,7 +177,7 @@
     if (phase === "idle" || phase === "answer") nextQuestion();
     else revealAnswer();
   });
-  $("prevBtn").addEventListener("click", () => {
+  prevBtn.addEventListener("click", () => {
     if (historyIdx <= 0) { showToast("이전 문제가 없어요"); return; }
     clearAuto();
     historyIdx--;
@@ -194,12 +197,30 @@
     syncControls();
     scheduleAuto();
   });
+  // 팝업: 다음 문제 / 닫기(닫아도 정답 단계 유지, 아래 [다음 문제]로 진행 가능)
+  answerNextBtn.addEventListener("click", () => {
+    clearAuto();
+    nextQuestion();
+  });
+  answerCloseBtn.addEventListener("click", () => {
+    hideAnswer();
+    mainBtn.focus({ preventScroll: true });
+  });
+  answerBackdrop.addEventListener("click", (e) => {
+    if (e.target === answerBackdrop) hideAnswer();
+  });
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !answerBackdrop.hidden) hideAnswer();
+  });
   $("exitBtn").addEventListener("click", () => { location.href = "../../index.html"; });
 
   if ("serviceWorker" in navigator) {
     addEventListener("load", () => navigator.serviceWorker.register("../../sw.js").catch(() => {}));
   }
-  mountSoundToggle();
   fitStage();
   syncControls();
+  // 시작 제목을 모션 영역 너비의 85~95%로 확대(폰트 로드 뒤 한 번 더 맞춤)
+  const fitTitle = () => fitOneLine(mainTitle, mainTitle.parentElement.clientWidth, 220);
+  fitTitle();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTitle).catch(() => {});
 })();

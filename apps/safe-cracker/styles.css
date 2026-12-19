@@ -83,3 +83,15 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .modal-btn.secondary{background:#2a3040}
 .toast{position:absolute;word-break:keep-all;max-width:1150px;text-align:center;left:50%;bottom:34px;transform:translate(-50%,16px);z-index:70;background:rgba(14,17,24,.96);border:1px solid var(--border-strong);color:#fff;padding:12px 20px;border-radius:12px;font-size:16px;font-weight:700;opacity:0;pointer-events:none;transition:opacity 160ms ease,transform 160ms ease}
 .toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* 소리 설정 줄 추가로 인한 세로 넘침 수정 (1280x800, tvPad) */
+#setupView .panel{padding:13px;gap:9px}
+#setupView .ctrl-btn{height:42px}
+#setupView .manual-grid{max-height:150px;overflow-y:auto;padding-right:2px}
+#setupView .switch-btn{height:64px}
+
+/* 소리 설정 한 줄 배치(제목+칩) — 세로 공간 절약, 버튼 자체는 그대로 */
+#soundToggleMount .ifirst-sound-toggles{display:flex;align-items:center;gap:12px}
+#soundToggleMount .ifirst-sound-toggles-title{margin:0;white-space:nowrap}
+#soundToggleMount .ifirst-sound-toggles-chips{gap:6px}
+#soundToggleMount .ifirst-sound-chip{min-height:38px;padding:6px 11px;font-size:14px}

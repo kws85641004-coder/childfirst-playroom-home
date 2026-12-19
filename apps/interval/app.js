@@ -16,13 +16,14 @@
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
 
-  let repeat = 4, voiceNumbers = false, startDelay = 1.5;
+  let repeat = 4, startDelay = 1.5;
+  let legacyVoiceNumbers = false; // 구버전 [숫자 음성] 버튼 값(8초 카운트 칩으로 1회 이관용)
   let exercises = BUILTIN.run.exercises.map((e) => ({ ...e }));
   let userPresets = [];
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (s.repeat >= 1 && s.repeat <= 99) repeat = s.repeat;
-    voiceNumbers = Boolean(s.voiceNumbers);
+    legacyVoiceNumbers = Boolean(s.voiceNumbers);
     if ([0.5, 1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
     if (Array.isArray(s.exercises) && s.exercises.length) {
       exercises = s.exercises.map((e) => ({ name: String(e.name || "운동"), sec: Math.max(1, Number(e.sec) || 10) }));
@@ -35,7 +36,7 @@
   document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
   stage.appendChild(toastEl);
   const setupView = $("setupView"), runView = $("runView");
-  const repeatInput = $("repeatInput"), voiceBtn = $("voiceBtn"), summaryText = $("summaryText");
+  const repeatInput = $("repeatInput"), summaryText = $("summaryText");
   const exerciseList = $("exerciseList"), presetChips = $("presetChips");
   const statusBar = $("statusBar"), exerciseName = $("exerciseName"), hugeTime = $("hugeTime");
   const startBtn = $("startBtn");
@@ -47,25 +48,22 @@
   const seq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
   function cancelSeq() { if (seq) seq.cancel(); preparing = false; }
 
-  // 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로.
+  // 소리 설정 칩(공용 assets/sound-toggles.js)이 단일 소스다. 8초 카운트 기본 꺼짐.
   // 출발 휘슬은 기존에 없어 기본 꺼짐(켜면 시작 시퀀스가 재생한다).
+  // 구버전 [숫자 음성] 값은 칩 저장값이 없을 때만 1회 이관한다.
   const SOUND_APP_ID = "interval";
-  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: true, count8: voiceNumbers };
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: true, count8: false };
+  (function migrateLegacySound() {
+    if (!window.SoundToggles || typeof SoundToggles.set !== "function") return;
+    let saved = {};
+    try { saved = (JSON.parse(localStorage.getItem("ifirst_sound_toggles_v1") || "{}") || {})[SOUND_APP_ID] || {}; } catch (e) {}
+    if (typeof saved.count8 !== "boolean") SoundToggles.set(SOUND_APP_ID, "count8", legacyVoiceNumbers);
+  })();
   function soundGate(key) {
     if (window.SoundToggles && typeof SoundToggles.isEnabled === "function") {
       return SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS);
     }
     return SOUND_DEFAULTS[key] !== false && soundOn;
-  }
-  function soundStored(key) {
-    if (window.SoundToggles && typeof SoundToggles.get === "function") {
-      const v = SoundToggles.get(SOUND_APP_ID, SOUND_DEFAULTS);
-      if (v && typeof v[key] === "boolean") return v[key];
-    }
-    return null;
-  }
-  function soundSet(key, value) {
-    if (window.SoundToggles && typeof SoundToggles.set === "function") SoundToggles.set(SOUND_APP_ID, key, value);
   }
   function mountSoundToggles() {
     if (window.SoundToggles && typeof SoundToggles.mount === "function") {
@@ -73,8 +71,7 @@
     }
   }
   mountSoundToggles();
-  // 기존 숫자 음성 버튼과 count8 토글을 같은 값으로 유지한다.
-  function count8On() { const v = soundStored("count8"); return v === null ? voiceNumbers : v; }
+  function count8On() { return soundGate("count8"); }
 
   function fitStage() {
     const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
@@ -109,7 +106,7 @@
   }
 
   function speak(text, forceWake) {
-    if (!soundOn || !("speechSynthesis" in window)) return; // 숫자 음성 토글은 카운트다운 호출부에서만 적용
+    if (!soundOn || !("speechSynthesis" in window)) return; // 8초 카운트 칩은 카운트다운 호출부에서만 적용
     try {
       speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
@@ -132,7 +129,7 @@
   }
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ repeat, voiceNumbers, startDelay, exercises, userPresets })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ repeat, startDelay, exercises, userPresets })); } catch (e) {}
   }
 
   function fmt(sec) {
@@ -145,11 +142,7 @@
   }
 
   function syncSetup() {
-    const storedCount8 = soundStored("count8");
-    if (storedCount8 !== null) voiceNumbers = storedCount8;
     repeatInput.value = repeat;
-    voiceBtn.textContent = "숫자 음성 " + (voiceNumbers ? "켜짐" : "꺼짐");
-    voiceBtn.classList.toggle("selected", voiceNumbers);
     const delayRow = $("startDelayRow");
     if (delayRow) {
       delayRow.innerHTML = "";
@@ -359,7 +352,6 @@
     repeat = Math.min(99, Math.max(1, Number(repeatInput.value) || 1));
     syncSetup();
   });
-  voiceBtn.addEventListener("click", () => { voiceNumbers = !count8On(); soundSet("count8", voiceNumbers); syncSetup(); });
   $("presetRunBtn").addEventListener("click", () => applyBuiltin("run"));
   $("presetFitnessBtn").addEventListener("click", () => applyBuiltin("fitness"));
   $("savePresetBtn").addEventListener("click", () => {
