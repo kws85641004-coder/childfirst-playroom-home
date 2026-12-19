@@ -58,8 +58,11 @@
     pool: POOMSAE_POOL.slice(0, 8),
     participants: "",
     startSeqOn: false, // 시작 시퀀스(준비 음성) 기본 꺼짐
-    startDelay: 1.5
+    startDelay: 1.5,
+    mode: "standard" // standard(일반 1코트) | parallel(10코트 동시) | solo(1인 연습)
   };
+  let soloHistory = [];       // 1인 연습 기록 [{name, score, poomsae, at}]
+  let soloScore = null;       // 1인 연습 코치 채점 {accuracy, expression:{speed,harmony,ki}}
   let rounds = [];            // rounds[r] = [match,...]
   let selected = null;        // {r, i}
   let current = null;         // 전광판 경기 {r, i}
@@ -75,11 +78,13 @@
     const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (saved.settings) settings = Object.assign(settings, saved.settings);
     if (![0.5, 1, 1.5, 2, 2.5].includes(settings.startDelay)) settings.startDelay = 1.5;
+    if (!["standard", "parallel", "solo"].includes(settings.mode)) settings.mode = "standard";
+    if (Array.isArray(saved.soloHistory)) soloHistory = saved.soloHistory;
     settings.startSeqOn = Boolean(settings.startSeqOn);
     if (Array.isArray(saved.rounds)) rounds = saved.rounds;
   } catch (e) {}
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ settings, rounds })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ settings, rounds, soloHistory })); } catch (e) {}
   }
 
   const params = new URLSearchParams(location.search);
@@ -95,10 +100,38 @@
     if (remain === 2) return "준결승";
     return Math.pow(2, remain) + "강";
   }
+  const isParallel = () => settings.mode === "parallel";
+  const isSolo = () => settings.mode === "solo";
+  // 10코트: 코트당 심판 1명, 1인 연습: 심판 없음(태블릿 채점)
+  function effectiveJudgeCount() { return isParallel() ? 1 : settings.judgeCount; }
+  // 10코트 배정: 가장 이른 미완료 라운드의 출전 가능 경기를 코트 1~10에 순서대로 배정
+  function courtAssignments() {
+    const map = {}; // "r-i" -> court
+    if (!isParallel()) return map;
+    for (let r = 0; r < rounds.length; r++) {
+      const ready = rounds[r].map((m, i) => ({ m, i })).filter(({ m }) => m.blue && m.red && !m.winner);
+      if (ready.length) { ready.slice(0, 10).forEach(({ i }, idx) => { map[r + "-" + i] = idx + 1; }); break; }
+    }
+    return map;
+  }
+  function courtOf(sel) {
+    if (!sel) return null;
+    return courtAssignments()[sel.r + "-" + sel.i] || null;
+  }
   function hostState() {
     const m = matchAt(current) || matchAt(selected);
+    const courts = [];
+    if (isParallel()) {
+      const assign = courtAssignments();
+      Object.keys(assign).forEach((key) => {
+        const [r, i] = key.split("-").map(Number);
+        const mm = rounds[r][i];
+        courts[assign[key] - 1] = { court: assign[key], blue: mm.blue, red: mm.red, poomsae: mm.poomsae || [] };
+      });
+    }
     return {
       phase, paused: paused || preparing, judgeCount: settings.judgeCount, rejudgeSeq,
+      mode: settings.mode, courts,
       match: m ? { blue: m.blue, red: m.red, poomsae: m.poomsae || [] } : null
     };
   }
@@ -110,7 +143,19 @@
       onEvent(slot, event) {
         if (!event) return;
         if (event.type === "poomsae-score") {
-          judgeScores[slot] = { blue: event.blue, red: event.red };
+          if (isParallel()) {
+            // 코트 번호 = 심판 슬롯. 해당 코트 경기에 점수를 보관해 동시 채점 유지
+            const assign = courtAssignments();
+            const key = Object.keys(assign).find((k) => assign[k] === slot);
+            if (key) {
+              const [r, i] = key.split("-").map(Number);
+              const mm = rounds[r][i];
+              mm.scoresBySlot = mm.scoresBySlot || {};
+              mm.scoresBySlot[slot] = { blue: event.blue, red: event.red };
+            }
+          } else {
+            judgeScores[slot] = { blue: event.blue, red: event.red };
+          }
           renderBoard();
         } else if (event.type === "main-judge") {
           mainJudges[slot] = Boolean(event.main);
@@ -134,8 +179,9 @@
     host.ready.then(() => { drawQr(); renderSlotList(); pushState(); }).catch(() => {});
   }
   function renderConn() {
-    const connected = slots.filter((s) => s.connected && s.slot <= settings.judgeCount).length;
-    const text = `심판 ${connected}/${settings.judgeCount} 연결`;
+    const total = isParallel() ? 10 : settings.judgeCount;
+    const connected = slots.filter((s) => s.connected && s.slot <= total).length;
+    const text = isSolo() ? "1인 연습 · 태블릿 채점" : `${isParallel() ? "코트" : "심판"} ${connected}/${total} 연결`;
     $("connBadge").textContent = text;
     $("boardConnBadge").textContent = text;
   }
@@ -148,11 +194,12 @@
   function renderSlotList() {
     const list = $("slotList");
     list.innerHTML = "";
-    for (let i = 1; i <= settings.judgeCount; i++) {
+    const total = isParallel() ? 10 : settings.judgeCount;
+    for (let i = 1; i <= total; i++) {
       const s = slots.find((x) => x.slot === i);
       const row = document.createElement("div");
       row.className = "slot-row";
-      row.innerHTML = `<span>${i}번 심판</span><span class="slot-state ${s && s.connected ? "on" : ""}">${s && s.connected ? "🟢 연결됨" : "⚪ 빈자리"}</span>`;
+      row.innerHTML = `<span>${i}번 ${isParallel() ? "코트 심판" : "심판"}</span><span class="slot-state ${s && s.connected ? "on" : ""}">${s && s.connected ? "🟢 연결됨" : "⚪ 빈자리"}</span>`;
       if (s && s.connected) {
         const btn = document.createElement("button");
         btn.type = "button";
@@ -172,6 +219,25 @@
   function buildSetup() {
     $("tournamentName").value = settings.name;
     $("participantsInput").value = settings.participants;
+    const mr = $("modeRow"); mr.innerHTML = "";
+    [["standard", "일반 (1코트)"], ["parallel", "10코트 동시"], ["solo", "1인 연습"]].forEach(([mode, label]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "option-btn" + (settings.mode === mode ? " selected" : "");
+      b.textContent = label;
+      b.addEventListener("click", () => { settings.mode = mode; save(); buildSetup(); renderConn(); renderSlotList(); pushState(); });
+      mr.appendChild(b);
+    });
+    $("modeGuide").textContent = isParallel()
+      ? "코트당 심판 1명이 각자 폰으로 채점합니다. 심판 QR에서 코트 번호를 선택하세요."
+      : isSolo() ? "참가자 1명, 심판 폰 없이 태블릿에서 코치가 직접 채점합니다."
+      : "한 경기씩 전광판에서 진행합니다. 심판 5명이면 최고·최저점을 빼고 평균냅니다.";
+    $("judgeCountNote").textContent = isParallel() ? "(코트당 1명 고정)" : isSolo() ? "(사용 안 함)" : settings.judgeCount === 5 ? "(최고·최저 제외 평균)" : "";
+    $("judgeCountRow").style.opacity = isSolo() || isParallel() ? ".35" : "1";
+    $("judgeCountRow").style.pointerEvents = isSolo() || isParallel() ? "none" : "auto";
+    $("makeBracketBtn").textContent = isSolo() ? "🥋 연습 시작하기" : "🏆 대진표 만들기";
+    $("participantsInput").placeholder = isSolo()
+      ? "연습할 학생 이름 1명을 입력하세요"
+      : "이름을 줄바꿈 또는 쉼표로 구분해 입력하세요 (2~32명)";
     const jc = $("judgeCountRow"); jc.innerHTML = "";
     for (let i = 1; i <= 5; i++) {
       const b = document.createElement("button");
@@ -222,6 +288,12 @@
 
   // ===== 대진표 =====
   function makeBracket(names) {
+    if (isSolo()) {
+      rounds = [[{ blue: names[0], red: null, blueScore: null, redScore: null, winner: null, poomsae: [], solo: true }]];
+      selected = { r: 0, i: 0 }; current = null; judgeScores = {}; mainJudges = {};
+      save();
+      return;
+    }
     let size = 2;
     while (size < names.length) size *= 2;
     const totalRounds = Math.log2(size);
@@ -289,7 +361,8 @@
       const isWinner = m.winner && name === m.winner;
       return `<div class="match-row ${isWinner ? "winner" : ""}"><span class="dot ${side}"></span><span class="mname">${esc(name || "—")}${isWinner ? " 👑" : ""}</span><span class="mscore">${score == null ? "" : fmt2(score)}</span></div>`;
     };
-    card.innerHTML = row("blue") + row("red") +
+    const court = courtOf({ r, i });
+    card.innerHTML = (court ? `<span class="match-court">${court}코트</span>` : "") + row("blue") + row("red") +
       (m.poomsae && m.poomsae.length ? `<div class="match-poomsae">🥋 ${esc(m.poomsae.join(" · "))}</div>` : "");
     card.addEventListener("click", () => {
       selected = { r, i };
@@ -298,7 +371,8 @@
     return card;
   }
   function renderBracket() {
-    $("bracketTitle").textContent = "🏆 " + settings.name;
+    $("bracketTitle").textContent = "🏆 " + settings.name + (isParallel() ? " · 10코트 동시" : isSolo() ? " · 1인 연습" : "");
+    $("qrBtn").style.display = isSolo() ? "none" : "";
     const area = $("bracketArea");
     area.innerHTML = "";
     if (!rounds.length) return;
@@ -328,7 +402,9 @@
     center.appendChild(matchCard(R - 1, 0));
     const champ = document.createElement("div");
     champ.className = "champion-box";
-    champ.innerHTML = `<div class="champion-trophy">🏆</div><div class="champion-label">우승</div><div class="champion-name">${esc(champion() || "?")}</div>`;
+    champ.innerHTML = isSolo()
+      ? `<div class="champion-trophy">🥋</div><div class="champion-label">최근 기록</div><div class="champion-name">${soloHistory.length ? fmt2(soloHistory[soloHistory.length - 1].score) + "점" : "기록 없음"}</div>`
+      : `<div class="champion-trophy">🏆</div><div class="champion-label">우승</div><div class="champion-name">${esc(champion() || "?")}</div>`;
     center.appendChild(champ);
     area.appendChild(center);
     // 우측: 준결승 ~ 첫 라운드의 뒤쪽 절반 (역순)
@@ -344,11 +420,13 @@
     const m = matchAt(selected);
     const info = $("matchInfo");
     if (!m) { info.textContent = "경기를 선택하세요"; return; }
-    const label = `${roundName(selected.r)} · ${m.blue || "?"} vs ${m.red || "?"}`;
+    const court = courtOf(selected);
+    const label = isSolo() ? `1인 연습 · ${m.blue || "?"}`
+      : `${court ? court + "코트 · " : ""}${roundName(selected.r)} · ${m.blue || "?"} vs ${m.red || "?"}`;
     info.textContent = label + (m.poomsae && m.poomsae.length ? ` · 🥋 ${m.poomsae.join(" · ")}` : " · 품새 미추첨") +
       (m.winner ? ` · 승자 ${m.winner}` : "");
-    $("drawPoomsaeBtn").disabled = !m.blue || !m.red;
-    $("startMatchBtn").disabled = !m.blue || !m.red;
+    $("drawPoomsaeBtn").disabled = !m.blue || (!isSolo() && !m.red);
+    $("startMatchBtn").disabled = !m.blue || (!isSolo() && !m.red);
   }
 
   // ===== 전광판 =====
@@ -357,33 +435,120 @@
     const ex = sideData.expression || {};
     return (sideData.accuracy || 0) + (ex.speed || 0) + (ex.harmony || 0) + (ex.ki || 0);
   }
+  // 현재 경기 점수 원본: 일반=judgeScores, 10코트=경기별 scoresBySlot
+  function currentScores() {
+    if (isParallel()) {
+      const m = matchAt(current);
+      return (m && m.scoresBySlot) || {};
+    }
+    return judgeScores;
+  }
+  function scoreSlots() {
+    // 채점에 참여하는 슬롯 목록
+    if (isParallel()) { const c = courtOf(current); return c ? [c] : []; }
+    return Array.from({ length: settings.judgeCount }, (_, i) => i + 1);
+  }
   function averages() {
-    const totals = { blue: [], red: [] };
-    Object.keys(judgeScores).forEach((slot) => {
-      if (Number(slot) > settings.judgeCount) return;
+    const scores = currentScores();
+    const totals = { blue: [], red: [] }; // {slot, total}
+    scoreSlots().forEach((slot) => {
+      const js = scores[slot];
+      if (!js) return;
       ["blue", "red"].forEach((side) => {
-        const t = sideTotal(judgeScores[slot][side]);
-        if (t != null) totals[side].push(t);
+        const t = sideTotal(js[side]);
+        if (t != null) totals[side].push({ slot, total: t });
       });
     });
-    const avg = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
-    return { blue: avg(totals.blue), red: avg(totals.red), count: Math.max(totals.blue.length, totals.red.length) };
+    // 5심판: 청·홍 각각 최고·최저 총점 1개씩 제외하고 나머지 3명 평균 (예전 방식)
+    const trimmed = !isParallel() && settings.judgeCount === 5;
+    const excluded = { blue: [], red: [] };
+    const avg = (arr, side) => {
+      if (!arr.length) return null;
+      let vals = arr.slice();
+      if (trimmed && vals.length === 5) {
+        const sorted = vals.slice().sort((a, b) => a.total - b.total);
+        excluded[side] = [sorted[0].slot, sorted[4].slot];
+        vals = sorted.slice(1, 4);
+      }
+      return vals.reduce((a, b) => a + b.total, 0) / vals.length;
+    };
+    return {
+      blue: avg(totals.blue, "blue"), red: avg(totals.red, "red"),
+      count: Math.max(totals.blue.length, totals.red.length), trimmed, excluded
+    };
   }
   function submittedCount() {
+    const scores = currentScores();
     let count = 0;
-    for (let i = 1; i <= settings.judgeCount; i++) {
-      const js = judgeScores[i];
+    scoreSlots().forEach((slot) => {
+      const js = scores[slot];
       if (js && js.blue && js.red && js.blue.submitted && js.red.submitted) count++;
-    }
+    });
     return count;
   }
   function allSubmitted() {
-    return submittedCount() >= settings.judgeCount;
+    if (isSolo()) return true;
+    return submittedCount() >= effectiveJudgeCount();
+  }
+  function freshSoloScore() {
+    return { accuracy: 4.0, expression: { speed: 1.5, harmony: 1.5, ki: 1.5 } };
+  }
+  function soloTotal() {
+    if (!soloScore) return null;
+    const ex = soloScore.expression;
+    return soloScore.accuracy + ex.speed + ex.harmony + ex.ki;
+  }
+  function renderSoloPanel() {
+    const panel = $("soloPanel");
+    if (!soloScore) soloScore = freshSoloScore();
+    const ex = soloScore.expression;
+    const row = (label, val, minus, plus) =>
+      `<div class="solo-row"><span class="solo-label">${label}</span>` +
+      `<button type="button" class="solo-btn" data-solo="${minus}">−</button>` +
+      `<span class="solo-val">${val}</span>` +
+      `<button type="button" class="solo-btn" data-solo="${plus}">+</button></div>`;
+    panel.innerHTML =
+      row("정확성 (4.00에서 감점)", fmt2(soloScore.accuracy), "acc-0.3", "acc+0.1") +
+      row("표현성 · 속도와 힘", ex.speed.toFixed(1), "speed-0.1", "speed+0.1") +
+      row("표현성 · 조화", ex.harmony.toFixed(1), "harmony-0.1", "harmony+0.1") +
+      row("표현성 · 기의 표현", ex.ki.toFixed(1), "ki-0.1", "ki+0.1");
+    panel.querySelectorAll("[data-solo]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [keyName, delta] = btn.dataset.solo.split(/(?=[+-])/);
+        const d = Number(delta);
+        if (keyName === "acc") soloScore.accuracy = Math.min(4, Math.max(0, Math.round((soloScore.accuracy + d) * 100) / 100));
+        else soloScore.expression[keyName] = Math.min(2, Math.max(0, Math.round((soloScore.expression[keyName] + d) * 10) / 10));
+        renderBoard();
+      });
+    });
   }
   function renderBoard() {
     const m = matchAt(current);
     if (!m) return;
-    $("boardTitle").textContent = `${roundName(current.r)} · ${settings.name}`;
+    const court = courtOf(current);
+    $("boardTitle").textContent = isSolo() ? `1인 연습 · ${settings.name}`
+      : `${court ? court + "코트 · " : ""}${roundName(current.r)} · ${settings.name}`;
+    $("boardQrBtn").style.display = isSolo() ? "none" : "";
+    $("soloAgainBtn").style.display = isSolo() ? "" : "none";
+    document.querySelector(".board-side.red").style.display = isSolo() ? "none" : "";
+    document.querySelector(".board-vs").style.display = isSolo() ? "none" : "";
+    $("judgeTable").style.display = isSolo() ? "none" : "";
+    $("soloPanel").style.display = isSolo() ? "flex" : "none";
+    if (isSolo()) {
+      $("boardPoomsae").textContent = m.poomsae && m.poomsae.length ? "🥋 지정 품새: " + m.poomsae.join(" · ") : "지정 품새 없음";
+      $("boardBlueName").textContent = m.blue || "연습";
+      $("boardBlueFinal").textContent = fmt2(soloTotal() == null ? 8.5 : soloTotal());
+      document.querySelector(".board-side.blue .board-final-label").textContent = "코치 채점 총점";
+      renderSoloPanel();
+      $("boardInfo").textContent = "태블릿에서 채점한 뒤 경기 종료를 누르면 기록에 남습니다";
+      $("finishMatchBtn").textContent = "🏁 채점 확정 · 기록 저장";
+      return;
+    }
+    $("finishMatchBtn").textContent = "🏁 경기 종료 · 승자 확정";
+    document.querySelector(".board-side.blue .board-final-label").textContent =
+      !isParallel() && settings.judgeCount === 5 ? "최고·최저 제외 평균" : "평균 최종 점수";
+    document.querySelector(".board-side.red .board-final-label").textContent =
+      document.querySelector(".board-side.blue .board-final-label").textContent;
     $("boardPoomsae").textContent = m.poomsae && m.poomsae.length ? "🥋 지정 품새: " + m.poomsae.join(" · ") : "지정 품새 없음";
     $("boardBlueName").textContent = m.blue || "청";
     $("boardRedName").textContent = m.red || "홍";
@@ -393,25 +558,28 @@
     $("boardRedFinal").textContent = !revealed ? "?.??" : avg.red == null ? "-.--" : fmt2(avg.red);
     const table = $("judgeTable");
     table.innerHTML = "";
-    for (let i = 1; i <= settings.judgeCount; i++) {
+    const scores = currentScores();
+    scoreSlots().forEach((i) => {
       const s = slots.find((x) => x.slot === i);
-      const js = judgeScores[i];
+      const js = scores[i];
       const cell = (side) => {
         if (!js || !js[side]) return "대기 중";
         const d = js[side], ex = d.expression || {};
         if (!revealed) return d.submitted ? "✓ 제출 완료 · 점수 숨김" : "채점 중 · 점수 숨김";
         const exSum = (ex.speed || 0) + (ex.harmony || 0) + (ex.ki || 0);
-        return `정확성 ${fmt2(d.accuracy || 0)} · 표현성 ${fmt2(exSum)}${d.submitted ? " ✓" : ""} = <b>${fmt2(sideTotal(d))}</b>`;
+        const isExcluded = avg.trimmed && avg.excluded[side].includes(i);
+        const body = `정확성 ${fmt2(d.accuracy || 0)} · 표현성 ${fmt2(exSum)}${d.submitted ? " ✓" : ""} = <b>${fmt2(sideTotal(d))}</b>`;
+        return isExcluded ? `<span class="excluded">${body}</span> <span class="excluded-tag">제외</span>` : body;
       };
       const row = document.createElement("div");
       row.className = "judge-row" + (mainJudges[i] ? " main" : "");
       row.innerHTML = `<div class="judge-label">${mainJudges[i] ? "★ " : ""}${i}번 심판 ${s && s.connected ? "🟢" : "⚪"}</div>` +
         `<div class="judge-cell blue">${cell("blue")}</div><div class="judge-cell red">${cell("red")}</div>`;
       table.appendChild(row);
-    }
+    });
     $("boardInfo").textContent = revealed
-      ? `전원 제출 완료 · 점수 공개 · 평균으로 승자 확정`
-      : `심판 제출 ${submittedCount()}/${settings.judgeCount} · 전원 제출 후 점수 공개`;
+      ? `전원 제출 완료 · 점수 공개 · ${avg.trimmed ? "최고·최저 제외 평균" : "평균"}으로 승자 확정`
+      : `심판 제출 ${submittedCount()}/${effectiveJudgeCount()} · 전원 제출 후 점수 공개`;
   }
   function syncPauseBtn() {
     $("pauseBtn").textContent = paused ? "▶ 재개" : "⏸ 일시정지";
@@ -421,6 +589,52 @@
     phase = id === "setupView" ? "setup" : id === "bracketView" ? "bracket" : "board";
     pushState();
   }
+
+  // ===== 경기 성적표 =====
+  function podium() {
+    if (!rounds.length || isSolo()) return null;
+    const R = rounds.length;
+    const final = rounds[R - 1][0];
+    const champ = final.winner || null;
+    const runnerUp = champ ? (final.blue === champ ? final.red : final.blue) : null;
+    const thirds = [];
+    if (R >= 2) {
+      rounds[R - 2].forEach((m) => {
+        if (m.winner && m.blue && m.red && !m.bye) thirds.push(m.blue === m.winner ? m.red : m.blue);
+      });
+    }
+    return { champ, runnerUp, thirds };
+  }
+  function renderReport() {
+    $("reportTitle").textContent = `📋 ${settings.name} 성적표`;
+    const body = $("reportBody");
+    if (isSolo()) {
+      if (!soloHistory.length) { body.innerHTML = `<div class="guide">아직 연습 기록이 없습니다.</div>`; return; }
+      const rows = soloHistory.slice().reverse().map((h, idx) =>
+        `<tr><td>${soloHistory.length - idx}</td><td>${esc(h.name)}</td><td>${esc((h.poomsae || []).join(" · ") || "-")}</td><td class="win">${fmt2(h.score)}</td></tr>`).join("");
+      body.innerHTML = `<table class="report-table"><thead><tr><th>회차</th><th>이름</th><th>품새</th><th>총점</th></tr></thead><tbody>${rows}</tbody></table>`;
+      return;
+    }
+    if (!rounds.length) { body.innerHTML = `<div class="guide">아직 대진표가 없습니다.</div>`; return; }
+    const pod = podium();
+    const card = (medal, rank, name) =>
+      `<div class="podium-card${rank === "우승" ? " first" : ""}"><div class="podium-medal">${medal}</div><div class="podium-rank">${rank}</div><div class="podium-name">${esc(name || "미정")}</div></div>`;
+    let html = `<div class="podium-row">${card("🥇", "우승", pod.champ)}${card("🥈", "준우승", pod.runnerUp)}${card("🥉", "공동 3위", pod.thirds.join(" · ") || null)}</div>`;
+    const rows = [];
+    rounds.forEach((round, r) => {
+      round.forEach((m) => {
+        if (!m.blue && !m.red) return;
+        const score = m.blueScore == null && m.redScore == null ? (m.bye ? "부전승" : "-")
+          : `${m.blueScore == null ? "-" : fmt2(m.blueScore)} : ${m.redScore == null ? "-" : fmt2(m.redScore)}`;
+        const nameCell = (name) => `<span class="${m.winner && name === m.winner ? "win" : ""}">${esc(name || "—")}${m.winner && name === m.winner ? " 👑" : ""}</span>`;
+        rows.push(`<tr><td>${roundName(r)}</td><td>${nameCell(m.blue)} vs ${nameCell(m.red)}</td><td>${score}</td><td>${esc((m.poomsae || []).join(" · ") || "-")}</td></tr>`);
+      });
+    });
+    html += `<table class="report-table"><thead><tr><th>라운드</th><th>경기</th><th>점수 (청:홍)</th><th>품새</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
+    if (!pod.champ) html += `<div class="guide">대회 진행 중입니다. 결승이 끝나면 우승·준우승·공동 3위가 확정됩니다.</div>`;
+    body.innerHTML = html;
+  }
+  function openReport() { renderReport(); $("reportModal").classList.add("open"); }
 
   function initHost() {
     buildSetup();
@@ -448,7 +662,8 @@
     $("makeBracketBtn").addEventListener("click", () => {
       collectSettings();
       const names = parseParticipants();
-      if (names.length < 2) { showToast("참가자를 2명 이상 입력해 주세요"); return; }
+      if (isSolo() && names.length < 1) { showToast("연습할 학생 이름 1명을 입력해 주세요"); return; }
+      if (!isSolo() && names.length < 2) { showToast("참가자를 2명 이상 입력해 주세요"); return; }
       makeBracket(names);
       renderBracket();
       showView("bracketView");
@@ -474,10 +689,12 @@
     });
     $("startMatchBtn").addEventListener("click", () => {
       const m = matchAt(selected);
-      if (!m || !m.blue || !m.red) { showToast("출전할 경기를 선택해 주세요"); return; }
+      if (!m || !m.blue || (!isSolo() && !m.red)) { showToast("출전할 경기를 선택해 주세요"); return; }
       if (preparing) return;
       current = { r: selected.r, i: selected.i };
-      judgeScores = {}; paused = false; syncPauseBtn();
+      if (isSolo()) soloScore = freshSoloScore();
+      else if (!isParallel()) judgeScores = {};
+      paused = false; syncPauseBtn();
       renderBoard();
       showView("boardView");
       if (settings.startSeqOn && seq) {
@@ -494,7 +711,17 @@
     });
     $("boardBackBtn").addEventListener("click", () => { if (seq) seq.cancel(); preparing = false; renderBracket(); showView("bracketView"); });
     $("pauseBtn").addEventListener("click", () => { if (seq) seq.cancel(); preparing = false; paused = !paused; syncPauseBtn(); pushState(); });
-    $("resetScoresBtn").addEventListener("click", () => { if (seq) seq.cancel(); preparing = false; judgeScores = {}; renderBoard(); pushState(); showToast("점수를 초기화했습니다"); });
+    $("resetScoresBtn").addEventListener("click", () => {
+      if (seq) seq.cancel(); preparing = false;
+      if (isSolo()) soloScore = freshSoloScore();
+      else if (isParallel()) { const m = matchAt(current); if (m) m.scoresBySlot = {}; }
+      else judgeScores = {};
+      renderBoard(); pushState(); showToast("점수를 초기화했습니다");
+    });
+    $("soloAgainBtn").addEventListener("click", () => { soloScore = freshSoloScore(); renderBoard(); showToast("새 연습을 시작합니다"); });
+    $("reportBtn").addEventListener("click", openReport);
+    $("winnerReportBtn").addEventListener("click", () => { $("winnerOverlay").classList.remove("open"); openReport(); });
+    $("reportCloseBtn").addEventListener("click", () => $("reportModal").classList.remove("open"));
     const finalizeMatch = (forcedWinner) => {
       const m = matchAt(current);
       if (!m) return;
@@ -526,7 +753,16 @@
     $("finishMatchBtn").addEventListener("click", () => {
       const m = matchAt(current);
       if (!m) return;
-      if (!allSubmitted()) { showToast(`아직 제출하지 않은 심판이 있습니다 (${submittedCount()}/${settings.judgeCount})`); return; }
+      if (isSolo()) {
+        const total = Math.round(soloTotal() * 100) / 100;
+        m.blueScore = total; m.winner = m.blue;
+        soloHistory.push({ name: m.blue, score: total, poomsae: (m.poomsae || []).slice(), at: Date.now() });
+        save(); renderBracket(); showView("bracketView");
+        showToast(`기록 저장: ${m.blue} ${fmt2(total)}점`);
+        tone(880, 200, 0, 0.12); tone(1174, 260, 180, 0.12);
+        return;
+      }
+      if (!allSubmitted()) { showToast(`아직 제출하지 않은 심판이 있습니다 (${submittedCount()}/${effectiveJudgeCount()})`); return; }
       const avg = averages();
       if (avg.blue == null || avg.red == null) { showToast("심판 점수가 아직 없습니다"); return; }
       if (Math.abs(avg.blue - avg.red) < 0.005) { $("tieModal").classList.add("open"); return; }
@@ -537,7 +773,7 @@
     $("tieCancelBtn").addEventListener("click", () => $("tieModal").classList.remove("open"));
     $("tieRejudgeBtn").addEventListener("click", () => {
       $("tieModal").classList.remove("open");
-      Object.values(judgeScores).forEach((js) => { if (js.blue) js.blue.submitted = false; if (js.red) js.red.submitted = false; });
+      Object.values(currentScores()).forEach((js) => { if (js.blue) js.blue.submitted = false; if (js.red) js.red.submitted = false; });
       rejudgeSeq++;
       renderBoard(); pushState();
       showToast("심판 재채점: 제출 잠금을 해제했습니다");
@@ -565,12 +801,12 @@
     let score = { blue: freshSide(), red: freshSide() };
 
     const grid = $("joinGrid");
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 10; i++) {
       const b = document.createElement("button");
       b.type = "button";
-      b.textContent = i + "번 심판";
+      b.textContent = i + "번";
       b.addEventListener("click", () => {
-        $("joinConfirmText").textContent = `${i}번 심판으로 입장할까요?\n이미 다른 심판이 있으면 교체됩니다.`;
+        $("joinConfirmText").textContent = `${i}번 심판·코트로 입장할까요?\n이미 다른 심판이 있으면 교체됩니다.`;
         $("joinConfirm").style.display = "flex";
         $("joinConfirmOk").onclick = () => { $("joinConfirm").style.display = "none"; join(i); };
       });
@@ -584,7 +820,10 @@
       dev = LiveSync.createDevice("poomsae", room, {
         onHostState(state) {
           if (!state) return;
-          hostMatch = state.match || null;
+          // 10코트: 내 슬롯 번호 = 코트 번호, 그 코트 경기를 채점
+          hostMatch = state.mode === "parallel" && mySlot
+            ? (state.courts && state.courts[mySlot - 1]) || null
+            : state.match || null;
           const key = hostMatch ? hostMatch.blue + "|" + hostMatch.red + "|" + (hostMatch.poomsae || []).join(",") : "";
           if (key !== matchKey) {
             matchKey = key;

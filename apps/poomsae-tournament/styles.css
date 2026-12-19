@@ -157,3 +157,26 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .join-confirm-btn{height:62px;border:none;border-radius:15px;font-size:22px;font-weight:900;cursor:pointer;font-family:inherit}
 .join-confirm-btn.cancel{background:#232d40;color:#fff}
 .join-confirm-btn.ok{background:#2563eb;color:#fff}
+
+.mode-guide{margin-top:6px;font-size:14px;font-weight:700;color:var(--text-sub);line-height:1.4}
+.match-court{display:inline-block;background:#14532d;color:#86efac;border-radius:7px;padding:1px 8px;font-size:13px;font-weight:900;margin-bottom:3px}
+.judge-cell .excluded{color:var(--text-sub);text-decoration:line-through}
+.judge-cell .excluded-tag{font-size:13px;color:var(--accent-orange);font-weight:900}
+.report-box{width:900px;text-align:left}
+.podium-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.podium-card{background:#0e1118;border:2px solid var(--border-strong);border-radius:16px;padding:14px;text-align:center}
+.podium-card.first{border-color:var(--accent-gold)}
+.podium-medal{font-size:40px;line-height:1.1}
+.podium-rank{font-size:15px;font-weight:900;color:var(--text-sub)}
+.podium-name{font-size:26px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.report-table{width:100%;border-collapse:collapse;font-size:17px;font-weight:700}
+.report-table th{text-align:left;color:var(--text-sub);font-size:14px;padding:6px 8px;border-bottom:2px solid var(--border-strong)}
+.report-table td{padding:7px 8px;border-bottom:1px solid var(--border-subtle);font-variant-numeric:tabular-nums}
+.report-table .win{color:var(--accent-gold);font-weight:900}
+.solo-panel{flex:1;display:flex;flex-direction:column;gap:10px;min-height:0;justify-content:center}
+.solo-row{display:flex;align-items:center;gap:12px;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:14px;padding:10px 16px}
+.solo-label{flex:1;font-size:22px;font-weight:900}
+.solo-val{width:90px;text-align:center;font-size:30px;font-weight:900;color:var(--accent-gold);font-variant-numeric:tabular-nums}
+.solo-btn{width:84px;height:52px;border:none;border-radius:12px;background:#1d4ed8;color:#fff;font-size:20px;font-weight:900;cursor:pointer;font-family:inherit}
+.solo-btn:active{filter:brightness(1.35)}
+.join-grid button:last-child{grid-column:auto}

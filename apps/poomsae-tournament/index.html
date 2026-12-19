@@ -27,7 +27,12 @@
                 <input type="text" class="text-input" id="tournamentName" placeholder="예: 아이퍼스트 품새 대회" maxlength="30" />
               </div>
               <div class="setting-block">
-                <div class="setting-label">심판 수</div>
+                <div class="setting-label">대회 모드</div>
+                <div class="option-row" id="modeRow"></div>
+                <div class="mode-guide" id="modeGuide"></div>
+              </div>
+              <div class="setting-block" id="judgeCountBlock">
+                <div class="setting-label">심판 수 <small id="judgeCountNote"></small></div>
                 <div class="option-row" id="judgeCountRow"></div>
               </div>
               <div class="setting-block">
@@ -71,6 +76,7 @@
           <div class="brand-title" id="bracketTitle">품새 대회</div>
           <div class="top-actions">
             <span class="conn-badge" id="connBadge">서버 연결 중…</span>
+            <button type="button" class="ctrl-btn" id="reportBtn">📋 성적표</button>
             <button type="button" class="ctrl-btn" id="qrBtn">📱 심판 QR</button>
             <button type="button" class="ctrl-btn" id="bracketHomeBtn">✕ 나가기</button>
           </div>
@@ -109,8 +115,10 @@
           </div>
         </div>
         <div class="judge-table" id="judgeTable"></div>
+        <div class="solo-panel" id="soloPanel" style="display:none"></div>
         <div class="match-bar">
           <div class="match-info" id="boardInfo">심판 점수를 기다리는 중…</div>
+          <button type="button" class="ctrl-btn big" id="soloAgainBtn" style="display:none">↻ 다시 연습</button>
           <button type="button" class="ctrl-btn big" id="resetScoresBtn">점수 초기화</button>
           <button type="button" class="ctrl-btn big primary" id="finishMatchBtn">🏁 경기 종료 · 승자 확정</button>
         </div>
@@ -140,12 +148,22 @@
         </div>
       </div>
 
+      <!-- 경기 성적표 모달 -->
+      <div class="modal-backdrop" id="reportModal">
+        <div class="modal-box report-box">
+          <div class="modal-title" id="reportTitle">📋 경기 성적표</div>
+          <div id="reportBody"></div>
+          <button type="button" class="ctrl-btn big modal-close" id="reportCloseBtn">닫기</button>
+        </div>
+      </div>
+
       <!-- 우승 오버레이 -->
       <div class="winner-overlay" id="winnerOverlay">
         <div class="winner-box">
           <div class="winner-trophy">🏆</div>
           <div class="winner-label">우승</div>
           <div class="winner-name" id="winnerName">-</div>
+          <button type="button" class="ctrl-btn big" id="winnerReportBtn">📋 성적표 보기</button>
           <button type="button" class="ctrl-btn big primary" id="winnerCloseBtn">확인</button>
         </div>
       </div>
@@ -158,7 +176,7 @@
   <div class="join-view" id="joinView" style="display:none">
     <div class="join-select" id="joinSelect">
       <div class="join-title">🥋 품새 심판 입장</div>
-      <div class="join-sub">심판 번호를 선택하세요</div>
+      <div class="join-sub">심판·코트 번호를 선택하세요</div>
       <div class="join-grid" id="joinGrid"></div>
       <div class="join-msg" id="joinMsg"></div>
     </div>

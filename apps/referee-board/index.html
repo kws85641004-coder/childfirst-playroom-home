@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>심판 전광판 · 아이퍼스트 플레이룸</title>
-  <link rel="stylesheet" href="styles.css?v=61" />
+  <link rel="stylesheet" href="styles.css?v=62" />
   <link rel="manifest" href="../../manifest.json" />
   <meta name="theme-color" content="#090c12" />
 </head>
@@ -20,6 +20,7 @@
             <button type="button" class="ctrl-btn timer-btn" id="timerResetBtn">초기화</button>
           </div>
           <div class="top-actions">
+            <button type="button" class="ctrl-btn top-btn" id="penaltyGuideBtn">감점 사유 보기</button>
             <button type="button" class="ctrl-btn top-btn" id="settingsBtn">⚙ 세팅</button>
             <button type="button" class="ctrl-btn top-btn" id="exitBtn">✕ 나가기</button>
           </div>
@@ -91,19 +92,19 @@
           <div class="tab-pane" id="tabRules" style="display:none">
             <div class="two-col">
               <div class="setting-block">
-                <div class="setting-label blue-text">청 선수명</div>
+                <div class="setting-label blue-text">청 선수명 (전체 기본값)</div>
                 <input type="text" class="field-input" id="blueNameInput" maxlength="12" />
               </div>
               <div class="setting-block">
-                <div class="setting-label red-text">홍 선수명</div>
+                <div class="setting-label red-text">홍 선수명 (전체 기본값)</div>
                 <input type="text" class="field-input" id="redNameInput" maxlength="12" />
               </div>
               <div class="setting-block">
-                <div class="setting-label">심판 수 (경기장당)</div>
-                <input type="number" class="field-input" id="judgeCountInput" min="1" max="9" />
+                <div class="setting-label">심판 수 기본값 (전체 경기장 적용 · 1~5명)</div>
+                <input type="number" class="field-input" id="judgeCountInput" min="1" max="5" />
               </div>
               <div class="setting-block">
-                <div class="setting-label">라운드 수</div>
+                <div class="setting-label">라운드 기본값 (전체 경기장 적용)</div>
                 <input type="number" class="field-input" id="roundsInput" min="1" max="9" />
               </div>
             </div>
@@ -131,6 +132,48 @@
         </div>
       </div>
 
+
+      <!-- 경기장별 개별 설정 -->
+      <div class="modal-backdrop" id="courtModal">
+        <div class="modal-box court-box">
+          <div class="modal-head">
+            <div class="modal-title" id="courtModalTitle">경기장 설정</div>
+            <button type="button" class="ctrl-btn modal-close" id="courtCloseBtn">취소</button>
+          </div>
+          <div class="two-col">
+            <div class="setting-block"><div class="setting-label blue-text">청 선수명</div>
+              <input type="text" class="field-input" id="courtBlueInput" maxlength="12" /></div>
+            <div class="setting-block"><div class="setting-label red-text">홍 선수명</div>
+              <input type="text" class="field-input" id="courtRedInput" maxlength="12" /></div>
+            <div class="setting-block"><div class="setting-label">라운드</div>
+              <input type="number" class="field-input" id="courtRoundInput" min="1" max="99" /></div>
+            <div class="setting-block"><div class="setting-label">심판 수 (과반 합의)</div>
+              <div class="option-row" id="courtJudgeRow"></div></div>
+          </div>
+          <div class="court-modal-note" id="courtModalNote"></div>
+          <button type="button" class="ctrl-btn court-save-btn" id="courtSaveBtn">이 경기장 설정 저장</button>
+        </div>
+      </div>
+
+      <!-- 감점 사유 가이드 -->
+      <div class="modal-backdrop" id="penaltyModal">
+        <div class="modal-box penalty-box">
+          <div class="modal-head">
+            <div class="modal-title">겨루기 감점 사유</div>
+            <button type="button" class="ctrl-btn modal-close" id="penaltyCloseBtn">닫기</button>
+          </div>
+          <p class="penalty-intro"><strong>반칙한 선수의 점수를 빼지 않아요.</strong> 공식 경기에서는 주심이 감점을 선언하며, 기본은 상대에게 +1점이에요. 상대의 반칙으로 밀려나거나 넘어지는 등 예외는 원문을 확인해 주세요.</p>
+          <div class="penalty-grid">
+            <section><h4>경기 진행</h4><ul><li>한계선 밖으로 나가기</li><li>넘어지기</li><li>경기를 피하거나 지연하기</li></ul></section>
+            <section><h4>상대 방해</h4><ul><li>상대를 잡거나 규정에 어긋나게 밀기</li><li>다리로 막거나 상대 공격을 방해하기</li><li>허공에 발차기를 반복하거나 허리 아래 방향으로 차거나 가격하기</li></ul></section>
+            <section><h4>금지된 접촉</h4><ul><li>‘갈려’ 뒤에 상대를 공격하기</li><li>손으로 머리를 치거나 무릎·이마로 가격하기</li><li>넘어진 상대를 공격하기</li><li>붙은 상태에서 규정에 어긋나게 몸통·뒤통수 보호대 가격하기</li></ul></section>
+            <section><h4>경기 예절</h4><ul><li>심판 지시를 따르지 않기</li><li>부적절한 항의·모욕 등 선수나 지도자의 비신사적 행동</li></ul></section>
+          </div>
+          <p class="penalty-intro"><strong>도장 연습 설정:</strong> 반칙한 선수 쪽 감점을 짧게 누르면 상대 +1점, 길게 누르면 상대 +2점에 투표해요. 득점·감점 모두 첫 입력부터 1초 안에 같은 판정이 과반이면 한 번 반영해요. (심판 1명은 즉시 반영)</p>
+          <p class="penalty-sources"><a href="https://www.koreataekwondo.co.kr/ebook/2026/g_2026.pdf" target="_blank" rel="noopener noreferrer">대한태권도협회 2026 경기규칙 제14조</a> · <a href="https://www.taekwondobond.nl/wp-content/uploads/WT-Competition-Rules-and-Interpretation-November-1-2026.pdf" target="_blank" rel="noopener noreferrer">세계태권도연맹 2026.11 규칙 제14조</a><br>WT 규칙의 +2점 예외는 라운드 마지막 10초의 소극적 행위에 적용돼요. 앱의 길게 누르기·다수결은 도장 연습용이에요.</p>
+        </div>
+      </div>
+
       <div class="toast" id="toast"></div>
     </div>
   </div>
@@ -141,6 +184,11 @@
       <div class="join-title">심판 입장</div>
       <div class="join-sub">담당 경기장을 선택하세요</div>
       <div class="join-grid" id="joinGrid"></div>
+      <div class="join-seat" id="joinSeat" style="display:none">
+        <div class="join-sub" id="joinSeatTitle">심판석을 선택하세요</div>
+        <div class="join-grid" id="joinSeatGrid"></div>
+        <button type="button" class="join-leave" id="joinSeatBackBtn">경기장 다시 선택</button>
+      </div>
       <div class="join-msg" id="joinMsg"></div>
     </div>
     <div class="join-panel" id="joinPanel" style="display:none">
@@ -162,6 +210,7 @@
         </div>
       </div>
       <div class="join-rules" id="joinRules"></div>
+      <div class="join-vote" id="joinVote"></div>
       <div class="join-split">
         <div class="join-side blue">
           <button type="button" class="join-hit head" id="blueHeadBtn">머리 <b>3점</b><small>옆으로 밀면 회전 6점</small></button>
@@ -201,7 +250,7 @@
 <script src="../../assets/start-sound.js"></script>
 <script src="../../assets/end-sound.js"></script>
 <script src="../../assets/start-sequence.js"></script>
-  <script src="app.js?v=73"></script>
+  <script src="app.js?v=74"></script>
 <script src="../../assets/fs-keep.js"></script>
 <script src="../../assets/mobile-lock.js?v=79"></script></body>
 </html>

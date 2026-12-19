@@ -146,3 +146,30 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .join-popup{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%) scale(.6);font-size:150px;font-weight:900;color:var(--accent-gold);text-shadow:0 6px 30px rgba(0,0,0,.8);opacity:0;pointer-events:none;z-index:20}
 .join-popup.show{animation:joinPop .9s ease-out}
 @keyframes joinPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}25%{opacity:1;transform:translate(-50%,-50%) scale(1.15)}60%{opacity:1;transform:translate(-50%,-58%) scale(1)}100%{opacity:0;transform:translate(-50%,-72%) scale(1)}}
+
+/* 경기장별 설정·다수결·감점 가이드 */
+.round-label{width:170px}
+.top-actions{width:auto}
+.court-head{gap:8px}
+.court-meta{font-size:16px;font-weight:800;color:var(--text-sub);white-space:nowrap}
+.court-set-btn{height:34px;padding:0 12px;font-size:15px;border-radius:9px;flex:0 0 auto}
+.court-dot{font-size:17px;font-weight:900;white-space:nowrap}
+.court-box{width:860px}
+.court-save-btn{height:64px;width:100%;font-size:24px;font-weight:900;border-radius:13px;background:#2563eb;border-color:#3b82f6;color:#fff}
+.court-modal-note{font-size:19px;font-weight:800;color:var(--accent-gold);word-break:keep-all;line-height:1.5}
+.penalty-box{width:1060px}
+.penalty-intro{font-size:20px;font-weight:700;line-height:1.55;word-break:keep-all}
+.penalty-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.penalty-grid section{background:#0e1118;border:1px solid var(--border-subtle);border-radius:14px;padding:16px 20px}
+.penalty-grid h4{font-size:23px;font-weight:900;color:var(--accent-gold);margin-bottom:10px}
+.penalty-grid li{font-size:20px;font-weight:700;line-height:1.5;margin-left:20px;word-break:keep-all}
+.penalty-sources{font-size:17px;font-weight:700;color:var(--text-sub);line-height:1.6;word-break:keep-all}
+.penalty-sources a{color:#93c5fd}
+.join-seat{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+.join-vote{min-height:28px;text-align:center;font-size:19px;font-weight:900;color:var(--accent-gold);word-break:keep-all;line-height:1.4}
+.top-actions .top-btn{padding:0 16px;font-size:20px}
+.court-grid.compact .court-meta{display:none}
+.court-grid.compact .court-name{font-size:20px}
+.court-grid.compact .court-dot{font-size:14px}
+.court-grid.compact .court-set-btn{height:30px;padding:0 8px;font-size:13px}
+.court-grid.compact .court-card{padding:10px 12px}

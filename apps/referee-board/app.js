@@ -46,8 +46,18 @@
     joinView.style.display = "flex";
     const room = params.get("room") || "";
     let mySlot = null;
+    let myCourt = null;
+    let mySeat = null;
     let pendingSlot = null;
+    let pendingCourt = null;
+    let pendingSeat = null;
     let hostState = null;
+    let joinSlots = [];
+    function courtCfg(n) {
+      const st = hostState || {};
+      return (st.courts && st.courts[n]) || { blueName: st.blueName || "청", redName: st.redName || "홍", judgeCount: st.judgeCount || 1, round: 1 };
+    }
+    function myJudgeCount() { return Math.min(5, Math.max(1, Number(courtCfg(myCourt).judgeCount) || 1)); }
 
     const grid = $("joinGrid");
     function buildJoinGrid(courtCount) {
@@ -57,59 +67,92 @@
         btn.type = "button";
         btn.className = "join-court-btn";
         btn.textContent = n + "경기장";
-        btn.addEventListener("click", () => {
-          pendingSlot = n;
-          $("joinConfirmText").textContent =
-            n + "경기장 심판으로 입장할까요?\n이미 다른 심판이 있으면 교체됩니다.";
-          $("joinConfirm").style.display = "flex";
-        });
+        btn.addEventListener("click", () => showSeatSelect(n));
         grid.appendChild(btn);
       }
     }
     buildJoinGrid(10);
-    if (window.LiveSync && room) {
-      fetch(LiveSync.BASE + "/api/live/referee/" + encodeURIComponent(room) + "/state")
+    function refreshJoinState() {
+      if (!window.LiveSync || !room) return Promise.resolve();
+      return fetch(LiveSync.BASE + "/api/live/referee/" + encodeURIComponent(room) + "/state")
         .then((r) => r.json())
         .then((j) => {
+          if (j && Array.isArray(j.slots)) joinSlots = j.slots;
+          if (j && j.hostState) hostState = j.hostState;
           const cc = j && j.hostState && Number(j.hostState.courtCount);
           if (cc >= 1 && cc <= 10) buildJoinGrid(cc);
         })
         .catch(() => {});
     }
+    refreshJoinState();
+    function showSeatSelect(court) {
+      refreshJoinState().then(() => {
+        const cfg = courtCfg(court);
+        const count = Math.min(5, Math.max(1, Number(cfg.judgeCount) || 1));
+        $("joinGrid").style.display = "none";
+        $("joinSeat").style.display = "flex";
+        $("joinSeatTitle").textContent = court + "경기장 · 심판 " + count + "명 (과반 " + (Math.floor(count / 2) + 1) + "명 합의) — 심판석을 선택하세요";
+        const sg = $("joinSeatGrid");
+        sg.innerHTML = "";
+        for (let seat = 1; seat <= count; seat++) {
+          const slot = (court - 1) * 5 + seat;
+          const occupied = joinSlots.some((x) => x.slot === slot && x.connected);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "join-court-btn";
+          btn.textContent = "심판 " + seat + (occupied ? " (사용 중)" : "");
+          btn.addEventListener("click", () => {
+            pendingCourt = court; pendingSeat = seat; pendingSlot = slot;
+            $("joinConfirmText").textContent =
+              court + "경기장 심판 " + seat + "석으로 입장할까요?" + (occupied ? "\n이미 다른 심판이 있으면 교체됩니다." : "");
+            $("joinConfirm").style.display = "flex";
+          });
+          sg.appendChild(btn);
+        }
+      });
+    }
+    $("joinSeatBackBtn").addEventListener("click", () => {
+      $("joinSeat").style.display = "none";
+      $("joinGrid").style.display = "grid";
+      refreshJoinState();
+    });
     $("joinCancelBtn").addEventListener("click", () => {
       $("joinConfirm").style.display = "none";
       pendingSlot = null;
     });
     $("joinOkBtn").addEventListener("click", () => {
       $("joinConfirm").style.display = "none";
-      if (pendingSlot) enterCourt(pendingSlot);
-      pendingSlot = null;
+      if (pendingSlot) enterCourt(pendingSlot, pendingCourt, pendingSeat);
+      pendingSlot = null; pendingCourt = null; pendingSeat = null;
     });
 
     const dev = (window.LiveSync && room)
       ? LiveSync.createDevice("referee", room, {
           onHostState(state) { hostState = state; syncJoinPanel(); },
           onKicked() {
-            mySlot = null;
+            mySlot = null; myCourt = null; mySeat = null;
             lastSent = null;
             $("joinPanel").style.display = "none";
             $("joinSelect").style.display = "block";
+            $("joinSeat").style.display = "none";
+            $("joinGrid").style.display = "grid";
             $("joinMsg").textContent = "연결이 해제되었습니다. 경기장을 다시 선택해 주세요.";
+            refreshJoinState();
             if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
           }
         })
       : null;
     if (!dev) $("joinMsg").textContent = "QR 주소가 올바르지 않습니다. 전광판의 QR을 다시 찍어 주세요.";
 
-    function enterCourt(n) {
+    function enterCourt(slot, court, seat) {
       if (!dev) return;
-      $("joinMsg").textContent = n + "경기장 연결 중…";
-      dev.join(n).then(() => {
-        mySlot = n;
+      $("joinMsg").textContent = court + "경기장 연결 중…";
+      dev.join(slot).then(() => {
+        mySlot = slot; myCourt = court; mySeat = seat;
         $("joinMsg").textContent = "";
         $("joinSelect").style.display = "none";
         $("joinPanel").style.display = "flex";
-        $("joinCourt").textContent = n + "경기장 심판";
+        $("joinCourt").textContent = court + "경기장 · 심판 " + seat;
         $("joinConn").textContent = "🟢 연결됨";
         syncJoinPanel();
         if (navigator.vibrate) navigator.vibrate(60);
@@ -126,18 +169,22 @@
     function syncJoinPanel() {
       if (!mySlot) return;
       const st = hostState || {};
-      const sc = (st.scores && st.scores[mySlot]) || { blue: 0, red: 0 };
-      const pen = (st.penalties && st.penalties[mySlot]) || { blue: 0, red: 0 };
+      const cfg = courtCfg(myCourt);
+      const sc = (st.scores && st.scores[myCourt]) || { blue: 0, red: 0 };
+      const pen = (st.penalties && st.penalties[myCourt]) || { blue: 0, red: 0 };
       $("joinBlueScore").textContent = sc.blue;
       $("joinRedScore").textContent = sc.red;
-      $("joinBlueName").textContent = st.blueName || "청";
-      $("joinRedName").textContent = st.redName || "홍";
+      $("joinBlueName").textContent = cfg.blueName || "청";
+      $("joinRedName").textContent = cfg.redName || "홍";
+      $("joinCourt").textContent = myCourt + "경기장 · 심판 " + mySeat + " · " + (cfg.round || 1) + "라운드";
+      const vf = st.voteFeedback;
+      $("joinVote").textContent = vf && vf.court === myCourt ? vf.text : "";
       $("joinBluePenalty").textContent = "감점 " + (pen.blue || 0);
       $("joinRedPenalty").textContent = "감점 " + (pen.red || 0);
       $("joinTimer").textContent = fmtJoin(st.remainSec);
       $("joinTimer").style.color = st.phase === "finished" ? "#ef4444" : st.phase === "running" && st.remainSec <= 10 ? "#ffd166" : "";
-      $("bluePenaltyBtn").firstChild.textContent = (st.blueName || "청") + " 감점";
-      $("redPenaltyBtn").firstChild.textContent = (st.redName || "홍") + " 감점";
+      $("bluePenaltyBtn").firstChild.textContent = (cfg.blueName || "청") + " 감점";
+      $("redPenaltyBtn").firstChild.textContent = (cfg.redName || "홍") + " 감점";
       const rules = [];
       if (st.scoreRule) rules.push("득점 기준: " + st.scoreRule);
       if (st.penaltyRule) rules.push("감점 사유: " + st.penaltyRule);
@@ -159,16 +206,17 @@
 
     function sendEvent(event, optimistic) {
       if (!dev || !mySlot) return;
-      if (optimistic && hostState && hostState.scores && hostState.scores[mySlot]) {
-        const sc = hostState.scores[mySlot];
+      if (optimistic && myJudgeCount() <= 1 && hostState && hostState.scores && hostState.scores[myCourt]) {
+        const sc = hostState.scores[myCourt];
         sc[event.side] = Math.max(0, (sc[event.side] || 0) + event.delta);
         if (event.penaltyFor) {
           hostState.penalties = hostState.penalties || {};
-          const pen = hostState.penalties[mySlot] || (hostState.penalties[mySlot] = { blue: 0, red: 0 });
+          const pen = hostState.penalties[myCourt] || (hostState.penalties[myCourt] = { blue: 0, red: 0 });
           pen[event.penaltyFor] = Math.max(0, (pen[event.penaltyFor] || 0) + (event.penaltyDelta || 0));
         }
         syncJoinPanel();
       }
+      event.court = myCourt; event.seat = mySeat;
       dev.send(event).then(() => {
         $("joinConn").textContent = "🟢 연결됨";
       }).catch(() => {
@@ -179,7 +227,8 @@
     function score(side, delta, kind) {
       const event = { type: "score", side: side, delta: delta, kind: kind };
       lastSent = event;
-      if (kind === "spin-head" || kind === "spin-body") {
+      if (myJudgeCount() > 1) showPopup("투표");
+      else if (kind === "spin-head" || kind === "spin-body") {
         showPopup("+" + delta);
         if (navigator.vibrate) navigator.vibrate([90, 50, 160]);
       } else if (navigator.vibrate) navigator.vibrate(45);
@@ -191,7 +240,7 @@
       const other = side === "blue" ? "red" : "blue";
       const event = { type: "score", side: other, delta: points, kind: "penalty", penaltyFor: side, penaltyDelta: 1 };
       lastSent = event;
-      showPopup("감점 +" + points);
+      showPopup(myJudgeCount() > 1 ? "투표" : "감점 +" + points);
       if (navigator.vibrate) navigator.vibrate(points > 1 ? [80, 50, 80, 50, 140] : [70, 50, 70]);
       sendEvent(event, true);
       syncJoinPanel();
@@ -265,10 +314,13 @@
     });
     $("joinLeaveBtn").addEventListener("click", () => {
       if (dev) dev.leave();
-      mySlot = null;
+      mySlot = null; myCourt = null; mySeat = null; lastSent = null;
       $("joinPanel").style.display = "none";
       $("joinSelect").style.display = "block";
+      $("joinSeat").style.display = "none";
+      $("joinGrid").style.display = "grid";
       $("joinMsg").textContent = "";
+      refreshJoinState();
     });
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("../../sw.js").catch(() => {});
     return;
@@ -295,8 +347,18 @@
   const settings = {
     roundSec: 90, voiceCount: false, courtCount: 10, allowRefTimer: false, startDelay: 1.5,
     blueName: "청", redName: "홍", judgeCount: 1, rounds: 1,
-    scoreRule: "", penaltyRule: ""
+    scoreRule: "", penaltyRule: "", courts: {}
   };
+  // 경기장별 개별 설정 {blueName, redName, judgeCount(1~5), round}
+  function defaultCourt() {
+    return { blueName: settings.blueName, redName: settings.redName,
+      judgeCount: Math.min(5, Math.max(1, settings.judgeCount | 0 || 1)), round: Math.max(1, settings.rounds | 0 || 1) };
+  }
+  function courtOf(n) {
+    if (!settings.courts[n]) settings.courts[n] = defaultCourt();
+    return settings.courts[n];
+  }
+  function requiredVotes(n) { return Math.floor(courtOf(n).judgeCount / 2) + 1; }
   let scores = {};
   let penalties = {};
   for (let n = 1; n <= 10; n++) { scores[n] = { blue: 0, red: 0 }; penalties[n] = { blue: 0, red: 0 }; }
@@ -310,6 +372,17 @@
   } catch (e) {}
   settings.roundSec = Math.min(3600, Math.max(10, settings.roundSec | 0 || 90));
   settings.courtCount = Math.min(10, Math.max(1, settings.courtCount | 0 || 10));
+  settings.judgeCount = Math.min(5, Math.max(1, settings.judgeCount | 0 || 1));
+  if (!settings.courts || typeof settings.courts !== "object") settings.courts = {};
+  for (let n = 1; n <= 10; n++) {
+    const c = settings.courts[n] || {};
+    settings.courts[n] = {
+      blueName: typeof c.blueName === "string" && c.blueName ? c.blueName : settings.blueName,
+      redName: typeof c.redName === "string" && c.redName ? c.redName : settings.redName,
+      judgeCount: Math.min(5, Math.max(1, Number(c.judgeCount) | 0 || settings.judgeCount)),
+      round: Math.min(99, Math.max(1, Number(c.round) | 0 || settings.rounds || 1))
+    };
+  }
   if ([0.5, 1, 1.5, 2, 2.5].indexOf(Number(settings.startDelay)) < 0) settings.startDelay = 1.5;
   else settings.startDelay = Number(settings.startDelay);
 
@@ -323,7 +396,12 @@
   let tickTimer = null;
   let lastSpoken = null;
   let slots = [];
-  for (let n = 1; n <= 10; n++) slots.push({ slot: n, connected: false });
+  for (let n = 1; n <= 50; n++) slots.push({ slot: n, connected: false });
+  let voteFeedback = null; // {court, text, at}
+  const pendingVotes = new Map(); // key -> {court, voters:Set, timer, event}
+  function clearVotesForCourt(court) {
+    pendingVotes.forEach((v, key) => { if (v.court === court) { clearTimeout(v.timer); pendingVotes.delete(key); } });
+  }
   let serverOnline = false;
 
   function save() {
@@ -345,6 +423,8 @@
       penalties: penalties,
       allowRefTimer: Boolean(settings.allowRefTimer),
       blueName: settings.blueName, redName: settings.redName,
+      judgeCount: settings.judgeCount, courts: settings.courts,
+      voteFeedback: voteFeedback,
       scoreRule: settings.scoreRule, penaltyRule: settings.penaltyRule,
       courtCount: settings.courtCount
     });
@@ -363,11 +443,15 @@
         if (event.side !== "blue" && event.side !== "red") return;
         const delta = Math.max(-6, Math.min(6, Math.round(Number(event.delta) || 0)));
         if (!delta) return;
-        if ((event.penaltyFor === "blue" || event.penaltyFor === "red") && penalties[slot]) {
-          const pd = event.penaltyDelta === -1 ? -1 : 1;
-          penalties[slot][event.penaltyFor] = Math.max(0, penalties[slot][event.penaltyFor] + pd);
-        }
-        applyScore(slot, event.side, delta, true);
+        // 슬롯 = (경기장-1)*5 + 심판석(1~5). 경기장·심판석은 슬롯에서 확정(폰 신고값 무시)
+        const court = Math.min(10, Math.max(1, Math.ceil(slot / 5)));
+        const seat = ((slot - 1) % 5) + 1;
+        if (seat > courtOf(court).judgeCount) return;
+        handleVote(court, seat, {
+          side: event.side, delta: delta, kind: String(event.kind || ""),
+          penaltyFor: (event.penaltyFor === "blue" || event.penaltyFor === "red") ? event.penaltyFor : null,
+          penaltyDelta: event.penaltyDelta === -1 ? -1 : 1
+        });
       },
       onSlots(list) {
         if (Array.isArray(list) && list.length) slots = list;
@@ -385,6 +469,55 @@
       drawQr();
       pushState();
     }).catch(() => renderServerStatus());
+  }
+
+  // 다수결 합의: 첫 입력 후 1초 안에 같은 판정이 과반이면 1회만 반영 (심판 1명은 즉시)
+  function voteLabel(court, ev) {
+    const cfg = courtOf(court);
+    if (ev.penaltyFor) return (ev.penaltyFor === "blue" ? cfg.blueName : cfg.redName) + " 감점 → 상대 +" + ev.delta;
+    if (ev.kind === "undo") return "취소 " + ev.delta;
+    return (ev.side === "blue" ? cfg.blueName : cfg.redName) + " 득점 +" + ev.delta;
+  }
+  function applyVote(court, ev) {
+    if (ev.penaltyFor && penalties[court]) {
+      penalties[court][ev.penaltyFor] = Math.max(0, penalties[court][ev.penaltyFor] + ev.penaltyDelta);
+    }
+    applyScore(court, ev.side, ev.delta, true);
+  }
+  function handleVote(court, seat, ev) {
+    const required = requiredVotes(court);
+    const label = voteLabel(court, ev);
+    if (required <= 1) {
+      voteFeedback = { court: court, text: label + " · 반영됐어요", at: Date.now() };
+      applyVote(court, ev); // applyScore가 pushState까지 수행
+      return;
+    }
+    const key = [court, ev.side, ev.delta, ev.kind, ev.penaltyFor || "", ev.penaltyFor ? ev.penaltyDelta : ""].join("|");
+    let v = pendingVotes.get(key);
+    if (!v) {
+      v = { court: court, voters: new Set(), event: ev, timer: null };
+      v.timer = setTimeout(() => {
+        pendingVotes.delete(key);
+        voteFeedback = { court: court, text: label + " · 합의가 안 돼 반영되지 않았어요 (" + v.voters.size + "/" + required + "명)", at: Date.now() };
+        pushState();
+      }, 1000);
+      pendingVotes.set(key, v);
+    }
+    if (v.voters.has(seat)) {
+      voteFeedback = { court: court, text: label + " · 이미 접수된 투표예요 (" + v.voters.size + "/" + required + "명)", at: Date.now() };
+      pushState();
+      return;
+    }
+    v.voters.add(seat);
+    if (v.voters.size >= required) {
+      clearTimeout(v.timer);
+      pendingVotes.delete(key);
+      voteFeedback = { court: court, text: label + " · 심판 합의로 반영됐어요 (" + v.voters.size + "/" + required + "명)", at: Date.now() };
+      applyVote(court, ev);
+    } else {
+      voteFeedback = { court: court, text: label + " 투표 접수 · " + v.voters.size + "/" + required + "명 · 첫 투표부터 1초 안에 같은 판정 합의가 필요해요", at: Date.now() };
+      pushState();
+    }
   }
 
   function drawQr() {
@@ -409,21 +542,26 @@
     const n = settings.courtCount;
     courtGrid.style.gridTemplateColumns = `repeat(${COLS[n]}, minmax(0, 1fr))`;
     courtGrid.style.setProperty("--score-size", SCORE_SIZE[n] + "px");
+    courtGrid.classList.toggle("compact", n >= 7);
     courtGrid.innerHTML = "";
     for (let i = 1; i <= n; i++) {
       const card = document.createElement("div");
       card.className = "court-card";
       card.id = "courtCard" + i;
+      const cfg = courtOf(i);
       card.innerHTML =
         `<div class="court-head"><div class="court-name">${i}경기장</div>` +
-        `<div class="court-dot" id="courtDot${i}">⚪</div></div>` +
+        `<div class="court-meta">${cfg.round}라운드 · 심판 ${cfg.judgeCount}명</div>` +
+        `<div class="court-dot" id="courtDot${i}">⚪ 0/${cfg.judgeCount}</div>` +
+        `<button type="button" class="ctrl-btn court-set-btn" data-court-set="${i}">⚙ 설정</button></div>` +
         `<div class="court-score">` +
         `<div class="score-num blue" data-court="${i}" data-side="blue">${scores[i].blue}</div>` +
         `<div class="score-num red" data-court="${i}" data-side="red">${scores[i].red}</div>` +
         `</div>` +
         `<div class="court-names"><span class="blue-text"></span><span class="red-text"></span></div>`;
-      card.querySelector(".blue-text").textContent = settings.blueName;
-      card.querySelector(".red-text").textContent = settings.redName;
+      card.querySelector(".blue-text").textContent = cfg.blueName;
+      card.querySelector(".red-text").textContent = cfg.redName;
+      card.querySelector("[data-court-set]").addEventListener("click", () => openCourtModal(i));
       courtGrid.appendChild(card);
     }
     courtGrid.querySelectorAll(".score-num").forEach((el) => {
@@ -440,13 +578,24 @@
       el.addEventListener("contextmenu", (e) => e.preventDefault());
     });
     renderDots();
-    $("roundLabel").textContent = settings.rounds > 1 ? `총 ${settings.rounds}라운드` : "1라운드";
+    $("roundLabel").textContent = settings.courtCount + "경기장";
+  }
+  function connectedJudges(court) {
+    const cfg = courtOf(court);
+    let n = 0;
+    for (let seat = 1; seat <= cfg.judgeCount; seat++) {
+      const s = slots.find((x) => x.slot === (court - 1) * 5 + seat);
+      if (s && s.connected) n++;
+    }
+    return n;
   }
   function renderDots() {
-    slots.forEach((s) => {
-      const dot = $("courtDot" + s.slot);
-      if (dot) dot.textContent = s.connected ? "🟢" : "⚪";
-    });
+    for (let i = 1; i <= settings.courtCount; i++) {
+      const dot = $("courtDot" + i);
+      if (!dot) continue;
+      const n = connectedJudges(i), total = courtOf(i).judgeCount;
+      dot.textContent = (n ? "🟢 " : "⚪ ") + n + "/" + total;
+    }
   }
   function renderScores() {
     for (let i = 1; i <= settings.courtCount; i++) {
@@ -479,7 +628,7 @@
   function openFix(court, side) {
     fixCourt = court; fixSide = side;
     $("fixTitle").textContent =
-      `${court}경기장 ${side === "blue" ? settings.blueName : settings.redName} 점수 보정 (현재 ${scores[court][side]}점)`;
+      `${court}경기장 ${side === "blue" ? courtOf(court).blueName : courtOf(court).redName} 점수 보정 (현재 ${scores[court][side]}점)`;
     $("fixModal").classList.add("open");
   }
   $("fixPlusBtn").addEventListener("click", () => { applyScore(fixCourt, fixSide, 1, true); openFix(fixCourt, fixSide); });
@@ -647,17 +796,25 @@
       pushState();
     });
   }
-  bindText("blueNameInput", "blueName", renderBoard);
-  bindText("redNameInput", "redName", renderBoard);
+  bindText("blueNameInput", "blueName", () => {
+    for (let n = 1; n <= 10; n++) courtOf(n).blueName = settings.blueName;
+    save(); renderBoard();
+  });
+  bindText("redNameInput", "redName", () => {
+    for (let n = 1; n <= 10; n++) courtOf(n).redName = settings.redName;
+    save(); renderBoard();
+  });
   bindText("scoreRuleInput", "scoreRule");
   bindText("penaltyRuleInput", "penaltyRule");
   $("judgeCountInput").addEventListener("change", (e) => {
-    settings.judgeCount = Math.min(9, Math.max(1, Number(e.target.value) | 0 || 1));
-    save(); syncSettingsUI();
+    settings.judgeCount = Math.min(5, Math.max(1, Number(e.target.value) | 0 || 1));
+    for (let n = 1; n <= 10; n++) { courtOf(n).judgeCount = settings.judgeCount; clearVotesForCourt(n); }
+    save(); syncSettingsUI(); renderBoard(); renderSlotList(); pushState();
   });
   $("roundsInput").addEventListener("change", (e) => {
-    settings.rounds = Math.min(9, Math.max(1, Number(e.target.value) | 0 || 1));
-    save(); syncSettingsUI(); renderBoard();
+    settings.rounds = Math.min(99, Math.max(1, Number(e.target.value) | 0 || 1));
+    for (let n = 1; n <= 10; n++) courtOf(n).round = settings.rounds;
+    save(); syncSettingsUI(); renderBoard(); pushState();
   });
 
   function syncSettingsUI() {
@@ -685,29 +842,79 @@
     const list = $("slotList");
     if (!list) return;
     list.innerHTML = "";
-    slots.forEach((s) => {
+    for (let court = 1; court <= settings.courtCount; court++) {
+      const total = courtOf(court).judgeCount;
+      const n = connectedJudges(court);
       const row = document.createElement("div");
       row.className = "slot-row";
       row.innerHTML =
-        `<div class="slot-name">${s.slot}경기장</div>` +
-        `<div class="slot-state${s.connected ? " on" : ""}">${s.connected ? "🟢 연결됨" : "⚪ 없음"}</div>`;
+        `<div class="slot-name">${court}경기장</div>` +
+        `<div class="slot-state${n ? " on" : ""}">${n ? "🟢" : "⚪"} 심판 ${n}/${total}명</div>`;
       const kick = document.createElement("button");
       kick.type = "button";
       kick.className = "ctrl-btn slot-kick";
       kick.textContent = "강제 해제";
-      kick.disabled = !s.connected;
+      kick.disabled = !n;
       kick.addEventListener("click", () => {
-        if (host) host.kick(s.slot);
-        showToast(s.slot + "경기장 심판을 해제했습니다");
+        if (host) for (let seat = 1; seat <= 5; seat++) host.kick((court - 1) * 5 + seat);
+        showToast(court + "경기장 심판을 해제했습니다");
       });
       row.appendChild(kick);
       list.appendChild(row);
-    });
+    }
   }
   $("resetAllBtn").addEventListener("click", () => {
     if (host) host.reset();
     showToast("모든 심판 연결을 해제했습니다. QR을 다시 찍어 입장하세요");
   });
+
+  // ---- 경기장별 개별 설정 모달 ----
+  let courtModalCourt = null, courtModalJudges = 1;
+  const courtJudgeRow = $("courtJudgeRow");
+  for (let n = 1; n <= 5; n++) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "option-btn";
+    btn.textContent = n + "명";
+    btn.dataset.judges = n;
+    btn.addEventListener("click", () => { courtModalJudges = n; syncCourtModal(); });
+    courtJudgeRow.appendChild(btn);
+  }
+  function syncCourtModal() {
+    courtJudgeRow.querySelectorAll(".option-btn").forEach((b) =>
+      b.classList.toggle("selected", Number(b.dataset.judges) === courtModalJudges));
+    $("courtModalNote").textContent = courtModalJudges <= 1
+      ? "심판 1명은 입력 즉시 반영돼요."
+      : "심판 " + courtModalJudges + "명 · 첫 입력 후 1초 안에 같은 판정이 " + (Math.floor(courtModalJudges / 2) + 1) + "명 이상이면 1회 반영돼요.";
+  }
+  function openCourtModal(court) {
+    courtModalCourt = court;
+    const cfg = courtOf(court);
+    courtModalJudges = cfg.judgeCount;
+    $("courtModalTitle").textContent = court + "경기장 설정";
+    $("courtBlueInput").value = cfg.blueName;
+    $("courtRedInput").value = cfg.redName;
+    $("courtRoundInput").value = cfg.round;
+    syncCourtModal();
+    $("courtModal").classList.add("open");
+  }
+  $("courtCloseBtn").addEventListener("click", () => $("courtModal").classList.remove("open"));
+  $("courtSaveBtn").addEventListener("click", () => {
+    if (!courtModalCourt) return;
+    const cfg = courtOf(courtModalCourt);
+    cfg.blueName = $("courtBlueInput").value.trim() || "청";
+    cfg.redName = $("courtRedInput").value.trim() || "홍";
+    cfg.round = Math.min(99, Math.max(1, Number($("courtRoundInput").value) | 0 || 1));
+    cfg.judgeCount = courtModalJudges;
+    clearVotesForCourt(courtModalCourt);
+    save(); renderBoard(); renderSlotList(); pushState();
+    $("courtModal").classList.remove("open");
+    showToast(courtModalCourt + "경기장 설정을 저장했습니다 (심판 " + cfg.judgeCount + "명 · " + cfg.round + "라운드)");
+  });
+
+  // ---- 감점 사유 가이드 ----
+  $("penaltyGuideBtn").addEventListener("click", () => $("penaltyModal").classList.add("open"));
+  $("penaltyCloseBtn").addEventListener("click", () => $("penaltyModal").classList.remove("open"));
 
   renderBoard();
   renderTimer();

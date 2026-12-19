@@ -1,6 +1,6 @@
 // 아이퍼스트 플레이룸 공용 실시간 QR 동기화 서버 (의존성 없는 Node http + SSE)
 // 앱: referee(심판 전광판) / strike(타격 챌린지) / boss(보스 챌린지)
-// 방(room)마다 슬롯 1~10, 강제 덮어쓰기, 개별 해제·전체 초기화, 12초 하트비트 자동 해제.
+// 방(room)마다 슬롯 1~10(심판 전광판은 경기장 10×심판 5명=1~50), 강제 덮어쓰기, 개별 해제·전체 초기화, 12초 하트비트 자동 해제.
 "use strict";
 const http = require("http");
 const crypto = require("crypto");
@@ -20,9 +20,10 @@ function roomCode() {
   return s;
 }
 function getRoom(app, room) { return rooms.get(app + "/" + room); }
+function maxSlot(app) { return app === "referee" ? 50 : 10; }
 function slotsView(r) {
   const out = [];
-  for (let i = 1; i <= 10; i++) out.push({ slot: i, connected: r.slots.has(i) });
+  for (let i = 1; i <= maxSlot(r.app); i++) out.push({ slot: i, connected: r.slots.has(i) });
   return out;
 }
 function send(res, obj) {
@@ -155,7 +156,7 @@ const server = http.createServer(async (req, res) => {
   // 슬롯 입장(강제 덮어쓰기): POST /join {slot}
   if (action === "join") {
     const slot = Number(body.slot);
-    if (!Number.isInteger(slot) || slot < 1 || slot > 10) { json(res, 400, { error: "slot 1-10" }); return; }
+    if (!Number.isInteger(slot) || slot < 1 || slot > maxSlot(app)) { json(res, 400, { error: "slot 1-" + maxSlot(app) }); return; }
     if (r.slots.has(slot)) kickSlot(r, slot, "replaced");
     const tk = token();
     r.slots.set(slot, { token: tk, lastSeen: Date.now() });
