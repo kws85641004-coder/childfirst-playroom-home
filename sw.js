@@ -1,4 +1,4 @@
-const CACHE_NAME = "ifirst-playroom-home-v104";
+const CACHE_NAME = "ifirst-playroom-home-v105";
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -116,6 +116,9 @@ const CORE_FILES = [
   "./apps/card-match/index.html",
   "./apps/card-match/styles.css",
   "./apps/card-match/app.js",
+  "./apps/territory-battle/index.html",
+  "./apps/territory-battle/styles.css",
+  "./apps/territory-battle/app.js",
   "./apps/spec-records/index.html",
   "./apps/spec-records/styles.css",
   "./apps/spec-records/app.js",

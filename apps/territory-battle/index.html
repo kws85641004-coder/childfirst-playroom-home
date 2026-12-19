@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>영역 배틀 · 아이퍼스트 플레이룸</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="../../manifest.json" />
+  <meta name="theme-color" content="#090c12" />
+</head>
+<body>
+  <div class="viewport-wrap" id="viewportWrap">
+    <div class="stage" id="stage">
+      <section class="view" id="playView">
+        <header class="top-bar">
+          <button type="button" class="ctrl-btn" id="homeBtn">← 나가기</button>
+          <div class="timer-box">
+            <div class="timer" id="timerText">05:00</div>
+            <button type="button" class="ctrl-btn small" id="pauseBtn">일시정지</button>
+            <button type="button" class="ctrl-btn small" id="plusMinBtn">+1분</button>
+          </div>
+          <div class="top-btns">
+            <button type="button" class="ctrl-btn small" id="undoBtn">실행 취소</button>
+            <button type="button" class="ctrl-btn small" id="missionToggleBtn">미션 카드 ON</button>
+            <button type="button" class="ctrl-btn small" id="missionListBtn">카드 목록</button>
+            <button type="button" class="ctrl-btn small" id="settingsBtn">설정</button>
+          </div>
+        </header>
+
+        <div class="main-row">
+          <aside class="team-panel" id="leftTeams"></aside>
+          <div class="center-col">
+            <div class="board-wrap" id="boardWrap"></div>
+            <div class="bottom-bar">
+              <button type="button" class="draw-btn" id="drawBtn">🎲 칸 뽑기 (Space)</button>
+              <button type="button" class="ctrl-btn draw-sub" id="drawGameBtn">무승부</button>
+              <button type="button" class="mission-badge" id="missionBadge" style="display:none;"></button>
+            </div>
+            <div class="hint" id="hintText"></div>
+          </div>
+          <aside class="team-panel" id="rightTeams"></aside>
+        </div>
+      </section>
+
+      <!-- 설정 모달 -->
+      <div class="modal-backdrop" id="settingsBackdrop" style="display:none;">
+        <div class="modal-box settings-box">
+          <div class="modal-title small-title">⚔️ 영역 배틀 설정</div>
+          <div class="setting-block">
+            <div class="panel-title">팀 수</div>
+            <div class="btn-row" id="teamRow"></div>
+          </div>
+          <div class="setting-block">
+            <div class="panel-title">보드 크기</div>
+            <div class="btn-row" id="boardRow">
+              <button type="button" class="ctrl-btn opt" data-board="3">3×3 (★ 3개)</button>
+              <button type="button" class="ctrl-btn opt" data-board="4">4×4 (★ 5개)</button>
+              <button type="button" class="ctrl-btn opt" data-board="5">5×5 (★ 8개)</button>
+              <button type="button" class="ctrl-btn opt" data-board="6">6×6 (★ 12개)</button>
+            </div>
+          </div>
+          <div class="setting-block">
+            <div class="panel-title">제한 시간</div>
+            <div class="btn-row" id="timeRow">
+              <button type="button" class="ctrl-btn opt" data-min="3">3분</button>
+              <button type="button" class="ctrl-btn opt" data-min="5">5분</button>
+              <button type="button" class="ctrl-btn opt" data-min="10">10분</button>
+              <button type="button" class="ctrl-btn opt" data-min="15">15분</button>
+              <button type="button" class="ctrl-btn opt" data-min="20">20분</button>
+              <input type="number" id="customMin" class="field-input custom-min" min="1" max="60" placeholder="직접(분)" />
+            </div>
+          </div>
+          <div class="setting-block">
+            <div class="panel-title">칸 정하는 방법</div>
+            <div class="btn-row" id="pickRow">
+              <button type="button" class="ctrl-btn opt" data-pick="random">🎲 랜덤</button>
+              <button type="button" class="ctrl-btn opt" data-pick="pre">🎯 지목(선)</button>
+              <button type="button" class="ctrl-btn opt" data-pick="post">👆 지목(후)</button>
+            </div>
+          </div>
+          <div class="setting-block">
+            <div class="panel-title">미션 카드</div>
+            <div class="btn-row">
+              <button type="button" class="ctrl-btn opt" id="missionOnBtn">켜기</button>
+              <button type="button" class="ctrl-btn opt" id="missionOffBtn">끄기</button>
+              <button type="button" class="ctrl-btn opt" id="missionEditBtn">카드 목록 편집</button>
+            </div>
+          </div>
+          <div class="modal-btns">
+            <button type="button" class="ctrl-btn" id="settingsCloseBtn">닫기</button>
+            <button type="button" class="ctrl-btn primary" id="startGameBtn">경기 시작</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 미션 카드 목록 모달 -->
+      <div class="modal-backdrop" id="missionBackdrop" style="display:none;">
+        <div class="modal-box mission-box">
+          <div class="modal-title small-title">🎴 미션 카드 목록</div>
+          <div class="mission-list" id="missionList"></div>
+          <div class="btn-row mission-add">
+            <input type="text" id="newMission" class="field-input grow" placeholder="새 미션 입력 (예: 전력질주 1바퀴)" maxlength="40" />
+            <button type="button" class="ctrl-btn" id="addMissionBtn">추가</button>
+            <button type="button" class="ctrl-btn" id="resetMissionBtn">기본값 복원</button>
+          </div>
+          <div class="modal-btns">
+            <button type="button" class="ctrl-btn primary" id="missionCloseBtn">닫기</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 공용 모달 (미션 공개 · ★ 효과 · 결과) -->
+      <div class="modal-backdrop" id="modalBackdrop" style="display:none;">
+        <div class="modal-box">
+          <div class="modal-title" id="modalTitle"></div>
+          <div class="modal-body" id="modalBody"></div>
+          <div class="modal-btns" id="modalBtns"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="../../assets/sound.js"></script>
+  <script src="../../assets/end-sound.js"></script>
+  <script src="../../assets/tts.js"></script>
+  <script src="app.js"></script>
+  <script src="../../assets/fs-keep.js"></script>
+</body>
+</html>
