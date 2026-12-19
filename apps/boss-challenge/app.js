@@ -141,7 +141,7 @@
 
     function joinTeam(slot) {
       if (!dev) return;
-      if (!confirm(slot + "팀으로 입장할까요?\n이미 사용 중인 팀이면 기존 기기가 나가고 교체 입장됩니다.")) return;
+      if(window.__joinTap!==arguments[0]&&window.__joinTap!==slot&&window.__joinTap!==i){window.__joinTap=(typeof slot!=="undefined"?slot:i);this.textContent="한 번 더 누르면 입장";return;}window.__joinTap=null;
       setMsg("입장 중… (서버 첫 연결은 조금 걸릴 수 있어요)");
       Promise.resolve(dev.join(slot)).then(() => {
         mySlot = slot;
