@@ -234,6 +234,112 @@
     syncSetup();
   }
 
+  // ---------- 오늘 출석부 불러오기 (예전 서버 API 재사용) ----------
+  const API_BASE = "https://dojang-playroom.onrender.com";
+  let specToken = "";
+  try { specToken = sessionStorage.getItem("dojo-spec-session") || ""; } catch (e) {}
+  let pendingAttSlot = null;
+  let attLoading = false;
+
+  async function specFetch(path) {
+    const headers = specToken ? { "x-spec-session": specToken } : {};
+    const res = await fetch(API_BASE + path, { headers });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      specToken = "";
+      try { sessionStorage.removeItem("dojo-spec-session"); } catch (e) {}
+      const err = new Error("unauthorized"); err.code = 401; throw err;
+    }
+    if (!res.ok) throw new Error(data.error || ("요청 실패 (" + res.status + ")"));
+    return data;
+  }
+
+  function todayKST() {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  }
+
+  function openPinModal(slot) {
+    pendingAttSlot = slot;
+    $("pinInput").value = "";
+    $("pinModal").style.display = "flex";
+    setTimeout(() => $("pinInput").focus(), 50);
+  }
+  function closePinModal() {
+    $("pinModal").style.display = "none";
+    pendingAttSlot = null;
+  }
+
+  async function loadAttendance(slot) {
+    if (attLoading) return;
+    if (!specToken) { openPinModal(slot); return; }
+    attLoading = true;
+    document.querySelectorAll(".att-btn").forEach((b) => { b.disabled = true; });
+    try {
+      const q = "?date=" + encodeURIComponent(todayKST());
+      const results = await Promise.all([
+        specFetch("/api/spec/roster" + q),
+        specFetch("/api/spec/attendance" + q)
+      ]);
+      const roster = results[0], marks = results[1].attendance || {};
+      const rawNames = Array.isArray(roster.names) && roster.names.length
+        ? roster.names
+        : (roster.students || []).map((s) => s.name);
+      const seen = new Set();
+      const names = [];
+      rawNames.forEach((raw) => {
+        const mark = String(marks[raw] || "").trim();
+        const present = slot === "all" ? /^[2-6]$/.test(mark) : mark === slot;
+        if (!present) return;
+        const name = String(raw).replace(/\s*\([^)]*\)\s*$/, "").trim();
+        if (name && !seen.has(name)) { seen.add(name); names.push(name); }
+      });
+      if (!names.length) {
+        showToast(slot === "all" ? "오늘 출석 체크된 학생이 없습니다" : slot + "시부 출석 학생이 없습니다");
+        return;
+      }
+      rosterInput.value = names.join("\n");
+      history = [];
+      teamsMade = false;
+      teamStartBtn.textContent = "조 편성 시작";
+      save();
+      showToast((slot === "all" ? "전체 출석" : slot + "시부") + " " + names.length + "명을 불러왔습니다");
+    } catch (e) {
+      if (e.code === 401) { showToast("인증이 만료됐어요. PIN을 다시 입력해 주세요."); openPinModal(slot); }
+      else showToast("출석부를 불러오지 못했어요. 잠시 후 다시 시도해 주세요");
+    } finally {
+      attLoading = false;
+      document.querySelectorAll(".att-btn").forEach((b) => { b.disabled = false; });
+    }
+  }
+
+  async function authWithPin() {
+    const entered = $("pinInput").value.trim();
+    if (!entered) { showToast("PIN을 입력해 주세요"); return; }
+    try {
+      const res = await fetch(API_BASE + "/api/spec/auth", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: entered })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) {
+        showToast(data.error === "too_many_attempts" ? "입력을 여러 번 틀렸어요. 잠시 후 다시 시도해 주세요." : "PIN이 맞지 않습니다.");
+        $("pinInput").value = "";
+        return;
+      }
+      specToken = data.token;
+      try { sessionStorage.setItem("dojo-spec-session", specToken); } catch (e) {}
+      const slot = pendingAttSlot;
+      closePinModal();
+      if (slot) loadAttendance(slot);
+    } catch (e) { showToast("서버와 연결하지 못했어요."); }
+  }
+
+  document.querySelectorAll(".att-btn").forEach((b) =>
+    b.addEventListener("click", () => loadAttendance(b.dataset.att)));
+  $("pinOkBtn").addEventListener("click", authWithPin);
+  $("pinCancelBtn").addEventListener("click", closePinModal);
+  $("pinInput").addEventListener("keydown", (e) => { if (e.key === "Enter") authWithPin(); });
+
   $("homeBtn").addEventListener("click", () => { location.href = "../../index.html"; });
   $("modeDrawBtn").addEventListener("click", () => { mode = "draw"; syncSetup(); });
   $("modeTeamBtn").addEventListener("click", () => { mode = "team"; syncSetup(); });

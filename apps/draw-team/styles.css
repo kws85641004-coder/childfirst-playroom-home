@@ -45,3 +45,13 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .huge-btn{height:84px;flex:1;font-size:29px;border-radius:16px}
 .toast{position:absolute;word-break:keep-all;max-width:1150px;text-align:center;left:50%;bottom:34px;transform:translate(-50%,16px);z-index:50;background:rgba(14,17,24,.96);border:1px solid var(--border-strong);color:#fff;padding:12px 20px;border-radius:12px;font-size:15px;font-weight:700;opacity:0;pointer-events:none;transition:opacity 160ms ease,transform 160ms ease}
 .toast.show{opacity:1;transform:translate(-50%,0)}
+.att-row{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.att-label{font-size:16px;font-weight:800;color:var(--text-sub);margin-right:4px;white-space:nowrap}
+.att-btn{height:44px;font-size:15px;flex:1}
+.att-btn:disabled{opacity:.5}
+.modal-backdrop{position:absolute;inset:0;z-index:60;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center}
+.pin-box{width:440px;background:var(--bg-card);border:1px solid var(--border-strong);border-radius:20px;padding:28px;display:flex;flex-direction:column;gap:14px;text-align:center}
+.pin-title{font-size:26px;font-weight:900}
+.pin-note{font-size:16px;font-weight:700;color:var(--text-sub);word-break:keep-all}
+.pin-input{height:60px;border-radius:12px;border:1px solid var(--border-strong);background:#0e1118;color:#fff;font-size:28px;font-weight:900;text-align:center;letter-spacing:6px;outline:none;font-family:inherit}
+.pin-btns{display:flex;gap:12px}

@@ -31,6 +31,14 @@
               <button type="button" class="ctrl-btn danger" id="clearRosterBtn">명단 비우기</button>
             </div>
           </div>
+          <div class="att-row">
+            <span class="att-label">오늘 출석부에서 불러오기</span>
+            <button type="button" class="ctrl-btn att-btn" data-att="all">전체 출석</button>
+            <button type="button" class="ctrl-btn att-btn" data-att="2">2시부</button>
+            <button type="button" class="ctrl-btn att-btn" data-att="3">3시부</button>
+            <button type="button" class="ctrl-btn att-btn" data-att="4">4시부</button>
+            <button type="button" class="ctrl-btn att-btn" data-att="5">5시부</button>
+          </div>
           <textarea class="roster-input" id="rosterInput" placeholder="이름 입력 (줄바꿈, 쉼표, 공백으로 구분)"></textarea>
         </div>
 
@@ -82,6 +90,17 @@
           <button type="button" class="ctrl-btn huge-btn" id="teamSettingBtn">설정으로</button>
         </div>
       </section>
+    </div>
+  </div>
+  <div class="modal-backdrop" id="pinModal" style="display: none;">
+    <div class="pin-box">
+      <div class="pin-title">코치 PIN 입력</div>
+      <div class="pin-note">오늘 출석부를 불러오려면 코치 PIN을 입력해 주세요.</div>
+      <input type="password" class="pin-input" id="pinInput" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN" />
+      <div class="pin-btns">
+        <button type="button" class="ctrl-btn big" id="pinCancelBtn">취소</button>
+        <button type="button" class="ctrl-btn big primary" id="pinOkBtn">확인</button>
+      </div>
     </div>
   </div>
   <div class="toast" id="toast"></div>

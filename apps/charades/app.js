@@ -101,12 +101,15 @@
   let topics = JSON.parse(JSON.stringify(DEFAULT_TOPICS));
   let mode = "tv"; // tv | phone
   let topicId = topics[0].id;
+  let topicIds = [topicId];
   let roundSec = 30;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
     if (Array.isArray(s.topics) && s.topics.length) { topics = s.topics; if (!(s.v >= 2)) topics.forEach((t) => { const d = DEFAULT_TOPICS.find((x) => x.id === t.id); if (d && t.words.length <= 30) t.words = [...d.words]; }); }
     if (s.mode === "tv" || s.mode === "phone") mode = s.mode;
     if (s.topicId && topics.some((t) => t.id === s.topicId)) topicId = s.topicId;
+    if (Array.isArray(s.topicIds)) topicIds = s.topicIds.filter((id) => topics.some((t) => t.id === id));
+    if (!topicIds.length) topicIds = [topicId];
     if ([30, 60, 90, 120].includes(s.roundSec)) roundSec = s.roundSec;
   } catch (e) {}
 
@@ -119,12 +122,21 @@
   let modalMode = "add"; // add | edit
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ v: 2, topics, mode, topicId, roundSec })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ v: 2, topics, mode, topicId, topicIds, roundSec })); } catch (e) {}
   }
   function show(view) {
     [setupView, waitView, playView, resultView].forEach((v) => { v.style.display = v === view ? "flex" : "none"; });
   }
   function currentTopic() { return topics.find((t) => t.id === topicId) || topics[0]; }
+  function selectedTopics() { const list = topics.filter((t) => topicIds.includes(t.id)); return list.length ? list : [currentTopic()]; }
+  function topicLabel() { return selectedTopics().map((t) => `${t.icon || ""} ${t.name}`.trim()).join(" + "); }
+  function allWords() { return [...new Set(selectedTopics().flatMap((t) => t.words))]; }
+  const RECIPES = [
+    { name: "🔥 인기 만화 + 학교 꿀잼 조합", desc: "만화·캐릭터 + 학교·교실 (60초)", topics: ["characters", "school"], duration: 60 },
+    { name: "🥋 태권도장 스페셜", desc: "태권도 + 운동·놀이 + 동물 (60초)", topics: ["taekwondo", "sports", "animals"], duration: 60 },
+    { name: "🐯 유치부 · 저학년 추천", desc: "동물 + 음식 + 만화·캐릭터 (90초)", topics: ["animals", "food", "characters"], duration: 90 },
+    { name: "🎉 올스타 총출동 스피드전", desc: "모든 기본 주제 전체 섞기 (90초)", topics: DEFAULT_TOPICS.map((t) => t.id), duration: 90 }
+  ];
   function fmt(sec) {
     return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
   }
@@ -137,9 +149,14 @@
     topics.forEach((topic) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "topic-btn" + (topic.id === topicId ? " selected" : "");
+      btn.className = "topic-btn" + (topicIds.includes(topic.id) ? " selected" : "");
       btn.textContent = `${topic.icon || ""} ${topic.name}`.trim();
-      btn.addEventListener("click", () => { topicId = topic.id; save(); syncSetup(); });
+      btn.addEventListener("click", () => {
+        if (topicIds.includes(topic.id)) { if (topicIds.length > 1) topicIds = topicIds.filter((id) => id !== topic.id); }
+        else topicIds.push(topic.id);
+        topicId = topicIds[topicIds.length - 1];
+        save(); syncSetup();
+      });
       grid.appendChild(btn);
     });
     const row = $("timeRow");
@@ -184,7 +201,7 @@
     } else {
       const topic = { id: "custom-" + Date.now(), name, icon: "⭐", words };
       topics.push(topic);
-      topicId = topic.id;
+      topicId = topic.id; topicIds = [topic.id];
     }
     save();
     closeTopicModal();
@@ -193,7 +210,7 @@
   });
   $("resetTopicsBtn").addEventListener("click", () => {
     topics = JSON.parse(JSON.stringify(DEFAULT_TOPICS));
-    topicId = topics[0].id;
+    topicId = topics[0].id; topicIds = [topicId];
     save();
     syncSetup();
     showToast("기본 주제로 되돌렸어요");
@@ -203,16 +220,15 @@
   function syncWait() {
     $("waitMode").textContent = mode === "tv" ? "큰 화면 모드" : "폰 머리 모드";
     $("waitTime").textContent = fmt(roundSec);
-    const topic = currentTopic();
-    $("waitTopic").textContent = `${topic.icon || ""} ${topic.name} · 단어 ${topic.words.length}개`.trim();
+    $("waitTopic").textContent = `${topicLabel()} · 단어 ${allWords().length}개`;
   }
   function recentWords() {
     try { return (JSON.parse(localStorage.getItem("ifirst_charades_recent_v1") || "[]")).flat(); } catch (e) { return []; }
   }
   function shuffleDeck() {
     const excluded = new Set(recentWords());
-    const pool = currentTopic().words.filter((w) => !excluded.has(w));
-    deck = pool.length >= 3 ? [...pool] : [...currentTopic().words];
+    const pool = allWords().filter((w) => !excluded.has(w));
+    deck = pool.length >= 3 ? [...pool] : allWords();
     for (let i = deck.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -241,11 +257,10 @@
     remainSec = roundSec;
     paused = false;
     playing = true;
-    const topic = currentTopic();
-    $("playTopic").textContent = `${topic.icon || ""} ${topic.name}`.trim();
+    $("playTopic").textContent = topicLabel();
     $("wordGuide").textContent = mode === "phone"
-      ? "화면 왼쪽 터치 = 패스 · 오른쪽 터치 = 정답"
-      : "키보드: 스페이스 정답 · X 패스";
+      ? "숙이면 정답 · 젖히면 패스 · 좌/우 터치도 가능"
+      : "스페이스·리모컨 정답 · X·리모컨 패스";
     $("touchZones").style.display = mode === "phone" ? "flex" : "none";
     show(playView);
     showWord();
@@ -287,8 +302,7 @@
     timerId = null;
     tone(440, 500, 0, 0.12);
     tone(440, 700, 560, 0.12);
-    const topic = currentTopic();
-    $("resultTopic").textContent = `${topic.icon || ""} ${topic.name}`.trim();
+    $("resultTopic").textContent = topicLabel();
     $("resultScore").textContent = `정답 ${correctCount} · 패스 ${passCount}`;
     $("resultWords").textContent = played.length
       ? played.map((p) => (p.ok ? "○ " : "✕ ") + p.word).join("  ·  ")
@@ -323,10 +337,63 @@
   });
   $("againBtn").addEventListener("click", () => { syncWait(); show(waitView); });
   $("resultExitBtn").addEventListener("click", () => { show(setupView); syncSetup(); });
+  // 레시피 팝업
+  const recipeBtn = $("recipeBtn");
+  if (recipeBtn) recipeBtn.addEventListener("click", () => {
+    const list = $("recipeList"); list.innerHTML = "";
+    RECIPES.forEach((r) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "recipe-btn";
+      b.innerHTML = "";
+      const strong = document.createElement("strong"); strong.textContent = r.name;
+      const span = document.createElement("span"); span.textContent = r.desc;
+      b.append(strong, span);
+      b.addEventListener("click", () => {
+        topicIds = r.topics.filter((id) => topics.some((t) => t.id === id));
+        if (!topicIds.length) topicIds = [topics[0].id];
+        topicId = topicIds[0]; roundSec = r.duration;
+        $("recipeModal").style.display = "none";
+        save(); syncSetup(); showToast("레시피를 적용했어요");
+      });
+      list.appendChild(b);
+    });
+    $("recipeModal").style.display = "flex";
+  });
+  const recipeClose = $("recipeCloseBtn");
+  if (recipeClose) recipeClose.addEventListener("click", () => { $("recipeModal").style.display = "none"; });
+
+  // 기울기 판정 (폰 머리 모드)
+  let tiltLock = false;
+  function onTilt(e) {
+    if (!playing || paused || mode !== "phone") return;
+    const beta = Number(e.beta), gamma = Number(e.gamma);
+    if (!Number.isFinite(beta)) return;
+    if (!tiltLock) {
+      if (beta > 55 && beta < 125) return;
+      if (beta <= 42 || (gamma < -48 && gamma > -85)) { tiltLock = true; judge(true); }
+      else if (beta >= 135 || (gamma > 48 && gamma < 85)) { tiltLock = true; judge(false); }
+    } else if (beta > 60 && beta < 118 && Math.abs(gamma) < 30) tiltLock = false;
+  }
+  addEventListener("deviceorientation", onTilt);
+
+  // 게임패드
+  let lastPad = [];
+  (function pollPad() {
+    requestAnimationFrame(pollPad);
+    if (!playing || paused || !navigator.getGamepads) return;
+    const pad = [...navigator.getGamepads()].find(Boolean);
+    if (!pad) return;
+    const pressed = pad.buttons.map((b) => !!b.pressed);
+    const just = (i) => pressed[i] && !lastPad[i];
+    if (just(0) || just(15)) judge(true);
+    else if (just(1) || just(14)) judge(false);
+    lastPad = pressed;
+  })();
+
   document.addEventListener("keydown", (e) => {
     if (playView.style.display === "none") return;
-    if (e.code === "Space") { e.preventDefault(); judge(true); }
-    else if (e.key === "x" || e.key === "X") judge(false);
+    if (["Space", "Enter", "ArrowRight", "PageDown"].includes(e.code)) { e.preventDefault(); judge(true); }
+    else if (["KeyX", "ArrowLeft", "PageUp"].includes(e.code)) { e.preventDefault(); judge(false); }
     else if (e.key === "p" || e.key === "P") {
       if (playing) { paused = !paused; syncPlay(); }
     }

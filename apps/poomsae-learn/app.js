@@ -45,9 +45,12 @@
     try { localStorage.setItem(KEY, JSON.stringify({ chapter })); } catch (e) {}
   }
 
+  const BOOKEND = /^(차렷|준비|바로|쉬어)/;
   function loadChapter() {
     const set = assets.sets["taegeuk-" + chapter] || { cards: [] };
-    motions = set.cards;
+    let n = 0;
+    motions = set.cards.map((c) => ({ ...c, actionNumber: BOOKEND.test((c.label||"").replace(/\s/g,"")) ? 0 : ++n }));
+    motions.totalActions = n;
     currentIdx = 0;
   }
 
@@ -93,7 +96,7 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "thumb" + (idx === currentIdx ? " selected" : "");
-      btn.title = motion.label;
+      btn.title = motion.actionNumber ? `${motion.actionNumber}번 ${motion.label}` : motion.label;
       const img = document.createElement("img");
       img.src = imageUrl(motion);
       img.alt = motion.label;
@@ -113,7 +116,7 @@
       (motion.label.length <= 8 ? 92 : motion.label.length <= 13 ? 76 : motion.label.length <= 18 ? 62 : 50) + "px";
     motionImage.src = imageUrl(motion);
     motionImage.alt = motion.label;
-    runStatus.textContent = `태극 ${chapter}장 · ${currentIdx + 1}/${motions.length}`;
+    runStatus.textContent = motion.actionNumber ? `태극 ${chapter}장 · ${motion.actionNumber}번 동작 / 총 ${motions.totalActions}동작` : `태극 ${chapter}장 · ${motion.label}`;
     thumbBar.querySelectorAll(".thumb").forEach((thumb, i) => {
       thumb.classList.toggle("selected", i === currentIdx);
     });

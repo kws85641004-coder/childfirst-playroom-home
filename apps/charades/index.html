@@ -22,16 +22,17 @@
             <div class="setting-label">진행 방식</div>
             <div class="mode-grid">
               <button type="button" class="mode-btn" id="modeTvBtn">큰 화면 모드<small>TV용 · 버튼으로 조작</small></button>
-              <button type="button" class="mode-btn" id="modePhoneBtn">폰 머리 모드<small>이마에 대고 좌/우 터치</small></button>
+              <button type="button" class="mode-btn" id="modePhoneBtn">폰 머리 모드<small>이마에 대고 기울이기·좌/우 터치</small></button>
             </div>
           </div>
           <div class="setting-block">
-            <div class="setting-label">주제 선택</div>
+            <div class="setting-label">주제 선택 (여러 개 가능)</div>
             <div class="topic-grid" id="topicGrid"></div>
             <div class="topic-actions">
               <button type="button" class="ctrl-btn" id="addTopicBtn">+ 새 주제</button>
               <button type="button" class="ctrl-btn" id="editTopicBtn">선택 주제 수정</button>
               <button type="button" class="ctrl-btn" id="resetTopicsBtn">기본값 리셋</button>
+              <button type="button" class="ctrl-btn" id="recipeBtn">🧪 레시피</button>
             </div>
           </div>
           <div class="setting-block" style="margin-bottom:0;">
@@ -92,6 +93,16 @@
           <button type="button" class="ctrl-btn huge-btn" id="resultExitBtn">설정으로</button>
         </div>
       </section>
+
+      <div class="modal-overlay" id="recipeModal" style="display: none;">
+        <div class="modal-box">
+          <div class="modal-title">🧪 추천 조합 레시피</div>
+          <div class="recipe-list" id="recipeList"></div>
+          <div class="modal-actions">
+            <button type="button" class="ctrl-btn" id="recipeCloseBtn">닫기</button>
+          </div>
+        </div>
+      </div>
 
       <div class="modal-overlay" id="topicModal" style="display: none;">
         <div class="modal-box">
