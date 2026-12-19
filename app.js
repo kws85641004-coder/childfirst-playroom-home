@@ -526,7 +526,7 @@
 
   // ---- 강제 복구 ----
   // 앱이 멈췄을 때: FORCE_CLEANUP 통지 -> iframe 제거 -> 라이브 서버 recover ->
-  // SW 업데이트/SKIP_WAITING/구캐시 삭제 -> localStorage 화이트리스트 보존 정리 ->
+  // SW 업데이트/SKIP_WAITING/구캐시 삭제 -> 저장소는 전체 보존하고 임시/세션/오류 캐시만 선택 정리 ->
   // 같은 카드를 ?_r= 캐시 우회 주소로 새 iframe에 재마운트한다.
   // 홈에서 실행하면 카드가 없으므로 정리 후 홈을 ?_r= 주소로 다시 연다.
   var LIVE_BASE = "https://childfirst-playroom-live.onrender.com";
@@ -536,22 +536,21 @@
   var recoverArmed = false;
   var recoverArmTimer = null;
 
-  // 강제 복구 때 지우지 않는 localStorage 키 (홈 설정·기록·명단·방 연결 유지)
+  // 강제 복구 저장소 원칙: localStorage는 전체 보존한다.
+  // 홈 설정·카드 배치·공용 QR 방 코드·블루투스/소리 설정·각 앱 설정·기록·명단·PIN은
+  // 물론, 목록에 없는 새 앱/새 키도 지우지 않는다. 정리 대상은 키 이름에
+  // 임시/세션/오류 캐시 구간(tmp·temp·session·error·err·cache)이 들어간 키뿐이다.
+  // (화이트리스트 방식은 목록에 없는 앱 설정을 지워 버리므로 쓰지 않는다.
+  //  "templates"처럼 구간이 아닌 부분 문자열은 매칭하지 않는다.)
   var RECOVER_KEEP_KEYS = new Set([
-    STORAGE_KEY,
-    "ifirst_shared_sensor_room_v1", // 미트 센서 공용 방 (재스캔 없이 재연결)
-    "ifirst_bt_wake_v1", // 블루투스 스피커 깨우기 설정 (복구 후 재마운트에도 그대로 적용)
-    "ifirst_fs_wanted",
-    "ifirst_face_templates_enc_v2", "ifirst_face_templates_v1",
-    "ifirst_face_pin_v1", "ifirst_face_roster_v1", "ifirst_face_records_v1",
-    "ifirst_attendance_check_v1", "ifirst_record_room_v1", "ifirst_spec_records_v1",
-    "ifirst_annual_timeline_v1", "ifirst_poomsae_tournament_v1",
-    "ifirst_draw_team_v1", "ifirst_ability_dodgeball_v1",
-    "ifirst_wifi_qr_v1", "ifirst_vehicle_tracker_v1", "ifirst_vehicle_tx_v1",
-    "ifirst_video_looper_sets_v1", "ifirst_referee_board_v1"
+    "dojo-spec-session", // PIN 잠금 해제 세션: 수업 중 재입력 부담을 만들지 않게 보존
+    "ifirst_face_unlocked" // 얼굴 출석 잠금 해제 세션: 위와 동일
   ]);
-  function recoverKeepKey(key) {
-    return RECOVER_KEEP_KEYS.has(key) || key.indexOf("ifirst_live_host_") === 0;
+  function recoverTransientKey(key) {
+    if (!key || RECOVER_KEEP_KEYS.has(key)) return false;
+    if (/(^|[_-])(tmp|temp|session|error|errors|err|cache)([_-]|$)/i.test(key)) return true;
+    if (/(^|[_-])(tmp|temp|session|error|errors|err|cache)[A-Z0-9]/.test(key)) return true;
+    return /(^|[_-])(Tmp|Temp|Session|Error|Errors|Err|Cache)([_A-Z0-9-]|$)/.test(key);
   }
 
   function recoverDelay(ms) {
@@ -716,16 +715,20 @@
     });
   }
 
-  function cleanupLocalStorageForRecover() {
-    try {
-      var keys = [];
-      for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
-      keys.forEach(function (key) {
-        if (key && !recoverKeepKey(key)) {
-          try { localStorage.removeItem(key); } catch (e) {}
-        }
-      });
-    } catch (e) {}
+  function cleanupStorageForRecover() {
+    // localStorage 전체 보존이 원칙이라 임시/세션/오류 캐시 패턴 키만 선택 삭제한다.
+    // sessionStorage도 같은 패턴만 지우고 PIN 잠금 해제 세션은 남긴다.
+    [window.localStorage, window.sessionStorage].forEach(function (storage) {
+      try {
+        var keys = [];
+        for (var i = 0; i < storage.length; i++) keys.push(storage.key(i));
+        keys.forEach(function (key) {
+          if (recoverTransientKey(key)) {
+            try { storage.removeItem(key); } catch (e) {}
+          }
+        });
+      } catch (e) {}
+    });
     saveState(); // 홈 설정은 정리 후에도 반드시 남아 있게 다시 쓴다
   }
 
@@ -793,8 +796,8 @@
       await recoverLiveServer(targets);
       // 4) SW 업데이트 + SKIP_WAITING + 구캐시 삭제
       await recoverServiceWorker();
-      // 5) localStorage 화이트리스트 보존 정리
-      cleanupLocalStorageForRecover();
+      // 5) 저장소 전체 보존, 임시/세션/오류 캐시만 선택 정리
+      cleanupStorageForRecover();
       // 6) 같은 카드를 ?_r= 주소로 재마운트 (홈이면 홈을 ?_r=로 다시 연다)
       if (url) {
         currentAppUrl = url;
@@ -950,7 +953,7 @@
       return;
     }
     if (item.id === "card_default_9" || item.title === "타격 챌린지") {
-      openApp("./apps/strike-challenge/index.html?v=60");
+      openApp("./apps/strike-challenge/index.html?v=122");
       return;
     }
     if (item.id === "card_default_10" || item.title === "심판 전광판") {

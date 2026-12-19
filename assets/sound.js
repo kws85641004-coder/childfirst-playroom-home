@@ -39,6 +39,9 @@
     var ac = ensure();
     if (!ac) return;
     markAudio();
+    // 지연 예약된 효과음(종료 알람 연타 등)은 끝나는 시점도 기록해,
+    // 효과음 직후 TTS에 깨우기 대기가 걸리지 않게 한다. 소리 자체는 그대로.
+    if (delayMs > 0) setTimeout(markAudio, delayMs + (durMs || 0));
     var t = ac.currentTime + (delayMs || 0) / 1000;
     var osc = ac.createOscillator();
     var gain = ac.createGain();
@@ -82,7 +85,7 @@
     playDataUri: function (uri, done, noPrimer) {
       var ac = ensure();
       if (!ac) { if (done) done(); return; }
-      var finish = function () { if (done) { var d = done; done = null; d(); } };
+      var finish = function () { markAudio(); if (done) { var d = done; done = null; d(); } };
       try {
         var b64 = uri.split(",")[1];
         var bin = atob(b64);

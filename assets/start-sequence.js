@@ -1,6 +1,8 @@
 /* 아이퍼스트 플레이룸 시작 시퀀스: (블루투스 깨우기) -> 준비 음성 -> 대기 -> 시작 음성+시작
    - assets/bt-wake.js가 있으면 준비 음성 앞 예비 틱음을 BtWake.ensureSpeakerAwake()로
-     통합한다(모드별 미세 워밍업/예비 신호음, off·keep·소리 꺼짐이면 즉시 진행).
+     통합한다. 대기는 워밍업/예비 신호음 모드에서 마지막 오디오 후 2.5초 이상
+     공백일 때만 걸리고, off·keep·소리 꺼짐·최근 소리 후에는 준비 음성이
+     그 자리에서 바로 나간다(무조건 대기 금지).
      기존 preTickOn 설정은 bt-wake가 없을 때의 폴백 틱음에만 적용된다.
    - bt-wake가 없으면 기존 동작 그대로: preTickOn이면 틱음(1500Hz) 후 290ms 뒤 준비 음성.
    사용법:
@@ -14,6 +16,23 @@
 (function () {
   "use strict";
   var audioCtx = null;
+  /* 강제 복구(FORCE_CLEANUP) 시 진행 중인 모든 시퀀스를 취소한다.
+     깨우기 대기가 cancelled로 풀려도 generation 가드가 준비 음성을 막는다. */
+  var activeCancels = [];
+  var forceCleanupBound = false;
+  function bindForceCleanup() {
+    if (forceCleanupBound) return;
+    forceCleanupBound = true;
+    var onCleanup = function () {
+      activeCancels.slice().forEach(function (fn) { try { fn(); } catch (e) {} });
+    };
+    window.addEventListener("message", function (e) {
+      var d = e && e.data;
+      if (d === "FORCE_CLEANUP" || (d && typeof d === "object" && d.type === "FORCE_CLEANUP")) onCleanup();
+    });
+    window.addEventListener("FORCE_CLEANUP", onCleanup);
+    window.addEventListener("ifirst-force-cleanup", onCleanup);
+  }
   function ctx() {
     if (!audioCtx) {
       var AC = window.AudioContext || window.webkitAudioContext;
@@ -49,6 +68,17 @@
   function speakReady(done, alive) {
     var wake = btWake();
     if (wake) {
+      var needWake = false;
+      try {
+        needWake = typeof wake.nextWakeDelayMs === "function"
+          ? wake.nextWakeDelayMs(0) > 0
+          : (typeof wake.shouldWake === "function" && !!wake.shouldWake());
+      } catch (e) { needWake = false; }
+      if (!needWake) {
+        // 끄기·상시·최근 소리 후: 깨우기 promise를 거치지 않고 즉시 준비 음성.
+        if (!alive || alive()) speakReadyVoice(done);
+        return;
+      }
       var proceed = function () {
         if (alive && !alive()) return; // 취소(리셋/나가기/일시정지) 뒤 늦은 음성 방지
         markAudio(); // tts.js가 준비 음성에 깨우기를 또 걸지 않게
@@ -77,6 +107,7 @@
     if (!("speechSynthesis" in window)) { done(); return; }
     try {
       window.speechSynthesis.cancel();
+      markAudio(); // tts.js가 준비 음성에 깨우기 대기를 또 걸지 않게
       var u = new SpeechSynthesisUtterance("준비");
       u.lang = "ko-KR"; u.rate = 1.0; u.volume = 1.0;
       var finished = false;
@@ -122,6 +153,8 @@
       if (timer) { clearTimeout(timer); timer = null; }
       if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
     }
+    bindForceCleanup();
+    activeCancels.push(cancel);
     function run(runOpts) {
       runOpts = runOpts || {};
       if (running) return false;

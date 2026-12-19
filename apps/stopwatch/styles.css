@@ -1,3 +1,5 @@
+/* AGENTS 5 텍스트 맞춤: 한글 단어 중간 잘림 금지(전역). 한 덩어리가 칸보다 길 때만 나눈다 */
+*,*::before,*::after{word-break:keep-all;overflow-wrap:break-word}
 :root {
   --bg: #090c12;
   --bg-card: #141923;

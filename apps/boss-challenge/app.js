@@ -445,13 +445,19 @@
     // 센서 권한·터치 잠금 핸들러는 위 공통 패턴(joinFlow/showTouchLock)이 담당한다.
 
     function flushPeak() {
+      if (peakTimer) { clearTimeout(peakTimer); peakTimer = null; }
+      if (!dev || !mySlot) { peak = 0; return; }
+      if (peak < myCal.sensitivity) { peak = 0; return; }
+      const now = Date.now();
+      const waitMs = Math.max(150, myCal.cooldownMs) - (now - lastSendAt);
+      if (waitMs > 0) {
+        // 쿨다운 중 타격 유실 방지: 피크를 버리지 않고 쿨다운 종료 시점에 전송한다.
+        // 그 사이 더 큰 타격이 오면 peak가 갱신되어 더 큰 값으로 나간다.
+        peakTimer = setTimeout(flushPeak, waitMs);
+        return;
+      }
       const p = peak;
       peak = 0;
-      if (peakTimer) { clearTimeout(peakTimer); peakTimer = null; }
-      if (!dev || !mySlot) return;
-      if (p < myCal.sensitivity) return;
-      const now = Date.now();
-      if (now - lastSendAt < Math.max(150, myCal.cooldownMs)) return;
       lastSendAt = now;
       const power = Math.min(300, Math.round(p * 10 * myCal.multiplier));
       dev.send({ type: "hit", power }).catch(() => {});
@@ -515,7 +521,13 @@
 
   const host = window.SharedSensor ? SharedSensor.createHost("boss", {
     onEvent(slot, event) {
-      if (event && event.type === "hit" && Number.isFinite(event.power)) applyHit(slot, event.power);
+      if (!event || event.type !== "hit" || !Number.isFinite(event.power)) return;
+      const hasSeq = Number.isFinite(event.seq);
+      if (hasSeq) {
+        if (lastSeq[slot] === event.seq) return; // 중복 패킷만 버림
+        lastSeq[slot] = event.seq;
+      }
+      applyHit(slot, event.power, hasSeq);
     },
     onSlots(next) {
       if (Array.isArray(next) && next.length) slots = next;
@@ -779,11 +791,12 @@
       dealDamage(bonus);
     }
   }
-  const lastHitAt = {}; // 슬롯별 중복 방지 (폰 하드웨어 쿨다운 하한 150ms와 동일)
-  function applyHit(slot, power) {
+  const lastHitAt = {}; // seq 없는 구형 폰 전용 중복 방지
+  const lastSeq = {}; // slot -> 마지막 seq (중복 패킷만 버림, 시간 쿨다운으로 legit 타격을 버리지 않음)
+  function applyHit(slot, power, hasSeq) {
     if (startPending || phase !== "running" || hp <= 0) return;
     const nowMs = Date.now();
-    if (lastHitAt[slot] && nowMs - lastHitAt[slot] < 150) return;
+    if (!hasSeq && lastHitAt[slot] && nowMs - lastHitAt[slot] < 150) return;
     lastHitAt[slot] = nowMs;
     power = Math.max(0, Math.round(power));
     totalHits++;
@@ -837,6 +850,7 @@
     recentHits = [];
     lastComboAt = 0;
     for (const k in lastHitAt) delete lastHitAt[k];
+    for (const k in lastSeq) delete lastSeq[k];
     resetCombo();
     freshStats();
     stopTick();

@@ -79,15 +79,27 @@
     } catch (e) {}
   }
 
-  function speak(text) {
+  function speak(text, forceWake) {
     if (!soundOn || !("speechSynthesis" in window)) return; // 숫자 음성 토글은 카운트다운 호출부에서만 적용
     try {
       speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = "ko-KR";
       utter.rate = 1.2;
+      if (forceWake) utter.__ifirstForceWake = true;
       speechSynthesis.speak(utter);
     } catch (e) {}
+  }
+  // 8초 카운트 첫 숫자(팔) 지연 보정: 긴 침묵 뒤에는 블루투스 깨우기 선행
+  // 시간만큼 앞당겨 발화해 음성이 남은 8초 정시에 닿게 한다. 끄기·상시·
+  // 최근 소리 후에는 선행 시간이 0이라 앞당기지 않는다.
+  function firstCountLeadMs(remainSec) {
+    try {
+      if (window.BtWake && window.TtsSettings && typeof BtWake.nextWakeDelayMs === "function") {
+        return BtWake.nextWakeDelayMs(Math.max(0, (remainSec - 8) * 1000));
+      }
+    } catch (e) {}
+    return 0;
   }
 
   function save() {
@@ -264,9 +276,18 @@
   function tick() {
     segmentRemain = Math.max(0, (endAt - Date.now()) / 1000);
     const whole = Math.ceil(segmentRemain);
-    if (voiceNumbers && whole <= 8 && whole >= 1 && whole !== lastSpokenSec) {
-      lastSpokenSec = whole;
-      speak(["","일","이","삼","사","오","육","칠","팔"][whole] || String(whole));
+    let speakWhole = null;
+    let forceWake = false;
+    if (voiceNumbers && lastSpokenSec === null && segmentRemain > 8) {
+      const leadMs = firstCountLeadMs(segmentRemain);
+      if (leadMs > 0 && (segmentRemain - 8) * 1000 <= leadMs) { speakWhole = 8; forceWake = true; }
+    }
+    if (speakWhole === null && voiceNumbers && whole <= 8 && whole >= 1 && whole !== lastSpokenSec) {
+      speakWhole = whole;
+    }
+    if (speakWhole !== null) {
+      lastSpokenSec = speakWhole;
+      speak(["","일","이","삼","사","오","육","칠","팔"][speakWhole] || String(speakWhole), forceWake);
     }
     syncRun();
     if (segmentRemain <= 0) advance();
@@ -291,6 +312,10 @@
     running = false;
     if (tickTimer) clearInterval(tickTimer);
     tickTimer = null;
+    // 깨우기 대기 중인 카운트 음성이 일시정지 뒤 늦게 나오지 않게 취소한다.
+    // 남은 시간이 8초보다 많으면 취소된 첫 숫자를 재개 후 다시 말하게 한다.
+    if (segmentRemain > 8) lastSpokenSec = null;
+    try { if ("speechSynthesis" in window) speechSynthesis.cancel(); } catch (e) {}
     syncRun();
   }
 

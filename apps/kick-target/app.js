@@ -378,23 +378,24 @@
       // 현재 앱이 반응 대결이면 피크 대기 없이 임계값 즉시 전송 (반응속도 보존, 판정은 태블릿)
       const curApp = lastState && (lastState.app || lastState.sensorApp);
       if (curApp === "kick-reaction") {
-        if (impact >= calib.sensitivity && now - lastSentAt >= 150) {
+        const absImpact = Math.abs(impact);
+        if (absImpact >= calib.sensitivity && now - lastSentAt >= 150) {
           lastSentAt = now; peak = 0;
           if (navigator.vibrate) navigator.vibrate(40);
-          dev.send({ type: "hit", power: Math.min(300, Math.round(impact * 10)) }).catch(() => {});
+          dev.send({ type: "hit", power: Math.min(300, Math.round(absImpact * 10)) }).catch(() => {});
         }
         return;
       }
       if (impact > peak) { peak = impact; peakAt = now; }
       const settled = now - peakAt > 120 || impact < calib.sensitivity * 0.4;
-      if (peak >= calib.sensitivity && settled && now - lastSentAt >= calib.cooldownMs) {
+      if (peak >= calib.sensitivity && settled && now - lastSentAt >= Math.max(150, calib.cooldownMs)) {
         const power = Math.min(300, Math.round(peak * 10 * calib.multiplier));
         lastSentAt = now;
         peak = 0;
         if (navigator.vibrate) navigator.vibrate(40);
         dev.send({ type: "hit", power }).catch(() => {});
-      } else if (peak > 0 && now - peakAt > 400) {
-        peak = 0;
+      } else if (peak > 0 && peak < calib.sensitivity && now - peakAt > 400) {
+        peak = 0; // 임계값 이상 피크는 쿨다운(보스 최대 3000ms) 종료까지 보존해 유실 방지
       }
     });
 

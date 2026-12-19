@@ -3,9 +3,20 @@
 
    사용법:
      <script src="assets/bt-wake.js"></script>   (홈과 각 앱 iframe 모두에서 로드 가능)
-     if (window.BtWake && BtWake.shouldWake()) await BtWake.ensureSpeakerAwake();
+     await BtWake.ensureSpeakerAwake();
      ... 음성/TTS 재생 ...
      if (window.BtWake) BtWake.markAudio();      // 음성이 나간 뒤 공백 타이머 리셋
+
+   대기 규칙(무조건 대기 금지):
+     - 끄기(off)·상시(keep)·홈 소리 끔: 대기 없이 즉시 resolve한다.
+     - 워밍업(warm)·예비 신호음(signal): 마지막 오디오 후 2.5초 이상
+       공백일 때만 선행 시간만큼 기다린다. 그보다 최근에 소리가 났으면
+       신호를 다시 내지 않고 즉시 resolve한다.
+     - 예외는 설정 화면 테스트 재생뿐이다: ensureSpeakerAwake({force:true})로
+       공백 여부와 무관하게 현재 모드 그대로 한 번 재생한다.
+     - nextWakeDelayMs(deadlineInMs): deadlineInMs 뒤 시점 기준으로 깨우기가
+       필요하면 그 선행 시간(ms)을, 아니면 0을 준다. 8초 카운트 첫 숫자를
+       선행 시간만큼 앞당겨 발화시켜 음성이 정시에 닿게 하는 보정용이다.
 
    모드 (localStorage ifirst_bt_wake_v1):
      off    - 깨우기 없음
@@ -128,6 +139,8 @@
       cancelPending: function () { return false; },
       markAudio: function () { return 0; },
       shouldWake: function () { return false; },
+      wakeLeadMs: function () { return 0; },
+      nextWakeDelayMs: function () { return 0; },
       keepState: function () { return "off"; },
       testPlay: function () { return Promise.resolve({ ok: false, cancelled: false, disabled: true }); },
       onStateChange: function () { return function () {}; }
@@ -357,6 +370,14 @@
     });
     return true;
   }
+  /* seq를 지정한 취소: 그 요청이 아직 대기 중일 때만 취소한다.
+     이미 다른 요청(예: 시작 시퀀스·테스트)이 대기를 교체했으면 건드리지
+     않으므로, 한쪽의 speechSynthesis.cancel()이 다른 쪽 깨우기를 끊지 않는다. */
+  function cancelPendingSeq(seq) {
+    var pending = state.pending;
+    if (!pending || pending.seq !== seq) return false;
+    return cancelPendingInternal(false);
+  }
 
   /* ---- ② 음성 전 미세 워밍업 ---- */
   function playWarm(leadSec) {
@@ -481,32 +502,58 @@
     state.lastAudioAt = Date.now();
     return state.lastAudioAt;
   }
-  function shouldWake() {
+  /* 워밍업/예비 신호음이 실제로 선행 대기를 만드는 경우의 선행 시간(ms).
+     끄기·상시·홈 소리 끔이면 0 — 호출자는 기다릴 필요가 전혀 없다. */
+  function wakeLeadMs() {
     refreshSoundOn();
-    if (keepStateInternal() === "on") return false;
-    if (!state.lastAudioAt) return true;
-    return Date.now() - state.lastAudioAt >= WAKE_GAP_MS;
+    if (!state.soundOn) return 0;
+    if (state.settings.mode === "warm") return Math.round(state.settings.warmLead * 1000);
+    if (state.settings.mode === "signal") return Math.round(state.settings.signalLead * 1000);
+    return 0;
+  }
+  /* deadlineInMs 뒤(음성이 닿아야 할 시점) 기준으로 공백이 2.5초 이상이면
+     선행 시간, 아니면 0. 카운트 첫 숫자처럼 정시가 정해진 음성은 이 값만큼
+     앞당겨 발화하면 깨우기 대기가 끝나 음성이 정시에 나온다. */
+  function nextWakeDelayMs(deadlineInMs) {
+    var lead = wakeLeadMs();
+    if (!lead) return 0;
+    if (!state.lastAudioAt) return lead;
+    var at = Date.now() + Math.max(0, Number(deadlineInMs) || 0);
+    return at - state.lastAudioAt >= WAKE_GAP_MS ? lead : 0;
+  }
+  function shouldWake() {
+    return nextWakeDelayMs(0) > 0;
   }
 
   function ensureSpeakerAwake(opts) {
     refreshSoundOn();
     var mode = state.settings.mode;
+    var token = opts && typeof opts === "object" && opts.token && typeof opts.token === "object"
+      ? opts.token : null;
+    if (token) token.seq = null;
     if (!state.soundOn || mode === "off") {
+      /* 이전 모드에서 걸린 대기가 뒤늦게 울리지 않게 정리하고 즉시 진행한다. */
+      cancelPendingInternal();
       return Promise.resolve({ ok: true, cancelled: false, mode: mode, waitedMs: 0, skipped: !state.soundOn });
     }
     if (mode === "keep") {
+      /* 상시 스트림이 이미 스피커를 깨워 두므로 기다리지 않는다.
+         resume은 걸어만 두고(첫 터치 전 suspended여도) 음성을 막지 않는다. */
+      cancelPendingInternal();
       if (isTopWindow) startKeep();
-      return resumeCtx(250).then(function (running) {
-        if (running) markAudio();
-        return { ok: true, cancelled: false, mode: mode, waitedMs: 0, running: running };
-      });
+      resumeCtx(250).then(function () { notify(); });
+      return Promise.resolve({ ok: true, cancelled: false, mode: mode, waitedMs: 0, running: keepStateInternal() === "on" });
     }
-    if (opts && opts.onlyIfNeeded && !shouldWake()) {
+    if (!(opts && opts.force) && !shouldWake()) {
+      /* 최근 2.5초 안에 소리가 났으면 스피커가 깨어 있다: 신호 없이 즉시.
+         새 요청이 이전 대기를 대체하므로 옛 대기는 취소해 늦은 음성을 막는다. */
+      cancelPendingInternal();
       return Promise.resolve({ ok: true, cancelled: false, mode: mode, waitedMs: 0, skipped: true });
     }
     /* 새 호출은 이전 대기를 무효화한다. 이전 promise도 cancelled로 resolve된다. */
     cancelPendingInternal();
     var mySeq = ++state.seq;
+    if (token) token.seq = mySeq;
     var leadSec = mode === "warm" ? state.settings.warmLead : state.settings.signalLead;
     var startedAt = Date.now();
     return new Promise(function (resolve) {
@@ -551,7 +598,8 @@
     cancelPendingInternal(true);
     cancelTts();
     var myTest = ++state.testSeq;
-    return ensureSpeakerAwake().then(function (wake) {
+    /* 테스트 재생은 공백 여부와 무관하게 현재 설정 그대로 들려준다. */
+    return ensureSpeakerAwake({ force: true }).then(function (wake) {
       if (wake.cancelled || state.testSeq !== myTest) {
         return { ok: false, cancelled: true, mode: state.settings.mode };
       }
@@ -587,9 +635,14 @@
     refreshSettings: syncSettingsFromStorage,
     refreshSoundOn: refreshSoundOn,
     ensureSpeakerAwake: ensureSpeakerAwake,
-    cancelPending: function () { return cancelPendingInternal(true); },
+    /* cancelPending() 전체 취소 / cancelPending(seq) 그 요청만 취소 */
+    cancelPending: function (seq) {
+      return typeof seq === "number" ? cancelPendingSeq(seq) : cancelPendingInternal(true);
+    },
     markAudio: markAudio,
     shouldWake: shouldWake,
+    wakeLeadMs: wakeLeadMs,
+    nextWakeDelayMs: nextWakeDelayMs,
     keepState: function () {
       syncSettingsFromStorage();
       return keepStateInternal();

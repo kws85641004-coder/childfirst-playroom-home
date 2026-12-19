@@ -144,15 +144,37 @@
     else { beep(880, 260, 0); beep(880, 260, 320); beep(1174, 520, 640); }
   }
 
+  // 8초 카운트 첫 숫자(팔) 지연 보정: 긴 침묵 뒤에는 블루투스 깨우기 선행
+  // 시간만큼 앞당겨 발화해 음성이 남은 8초 정시에 닿게 한다. 끄기·상시·
+  // 최근 소리 후에는 선행 시간이 0이라 앞당기지 않는다.
+  function firstCountLeadMs(remainSec) {
+    try {
+      if (window.BtWake && window.TtsSettings && typeof BtWake.nextWakeDelayMs === "function") {
+        return BtWake.nextWakeDelayMs(Math.max(0, (remainSec - 8) * 1000));
+      }
+    } catch (e) {}
+    return 0;
+  }
+
   function tick() {
     remainingSec = Math.max(0, (endAt - Date.now()) / 1000);
     const whole = Math.ceil(remainingSec);
-    if (soundOn && whole <= 8 && whole >= 1 && whole !== lastBeepSec) {
-      lastBeepSec = whole;
+    let speakWhole = null;
+    let forceWake = false;
+    if (soundOn && lastBeepSec === null && remainingSec > 8) {
+      const leadMs = firstCountLeadMs(remainingSec);
+      if (leadMs > 0 && (remainingSec - 8) * 1000 <= leadMs) { speakWhole = 8; forceWake = true; }
+    }
+    if (speakWhole === null && soundOn && whole <= 8 && whole >= 1 && whole !== lastBeepSec) {
+      speakWhole = whole;
+    }
+    if (speakWhole !== null) {
+      lastBeepSec = speakWhole;
       try {
         speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(["","일","이","삼","사","오","육","칠","팔"][whole]);
+        const u = new SpeechSynthesisUtterance(["","일","이","삼","사","오","육","칠","팔"][speakWhole]);
         u.lang = "ko-KR"; u.rate = 1.2; u.volume = 1.0;
+        if (forceWake) u.__ifirstForceWake = true;
         speechSynthesis.speak(u);
       } catch (e) {}
     }
@@ -173,6 +195,8 @@
   function pause() {
     remainingSec = Math.max(0, (endAt - Date.now()) / 1000);
     stopTicking();
+    // 깨우기 대기 중인 카운트 음성이 일시정지 뒤 늦게 나오지 않게 취소한다.
+    try { if ("speechSynthesis" in window) speechSynthesis.cancel(); } catch (e) {}
     syncRun();
   }
 

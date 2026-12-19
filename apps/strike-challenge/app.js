@@ -415,8 +415,8 @@
         peak = 0;
         if (navigator.vibrate) navigator.vibrate(40);
         dev.send({ type: "hit", power }).catch(() => {});
-      } else if (peak > 0 && now - peakAt > 400) {
-        peak = 0;
+      } else if (peak > 0 && peak < calib.sensitivity && now - peakAt > 400) {
+        peak = 0; // 임계값 이상 피크는 쿨다운(보스 최대 3000ms) 종료까지 보존해 유실 방지
       }
     });
 
@@ -477,14 +477,21 @@
   for (let i = 1; i <= 10; i++) slots.push({ slot: i, connected: false });
   let serverOnline = null;
 
-  const lastHitAt = {}; // 슬롯별 중복 방지 (폰 하드웨어 쿨다운 하한 150ms와 동일)
+  const lastHitAt = {}; // seq 없는 구형 폰 전용 중복 방지
+  const lastSeq = {}; // slot -> 마지막 seq (중복 패킷만 버림, 시간 쿨다운으로 legit 타격을 버리지 않음)
   const host = window.SharedSensor ? SharedSensor.createHost("strike", {
     onEvent(slot, event) {
-      if (!event || event.type !== "hit" || phase !== "running") return;
+      if (!event || event.type !== "hit") return;
+      const hasSeq = Number.isFinite(event.seq);
+      if (hasSeq) {
+        if (lastSeq[slot] === event.seq) return;
+        lastSeq[slot] = event.seq; // phase 무관 기록: 시작 전 타격의 재전송이 시작 후 세어지지 않게
+      }
+      if (phase !== "running") return;
       const t = teams[slot];
       if (!t) return;
       const now = Date.now();
-      if (lastHitAt[slot] && now - lastHitAt[slot] < 150) return;
+      if (!hasSeq && lastHitAt[slot] && now - lastHitAt[slot] < 150) return;
       lastHitAt[slot] = now;
       const power = Math.max(0, Math.min(300, Math.round(Number(event.power) || 0)));
       const isNew = power > t.best && t.best > 0;
@@ -655,6 +662,7 @@
           preparing = false;
           if (phase === "finished") { resetTeams(); remainMs = duration * 1000; renderTeams(); }
           for (const k in lastHitAt) delete lastHitAt[k];
+          for (const k in lastSeq) delete lastSeq[k];
           beginRunning(false, true); // 시작 시 syncReset (삐 신호음은 시퀀스가 냄)
         }
       });
@@ -666,6 +674,7 @@
     clearInterval(timerId); timerId = null;
     resetTeams();
     for (const k in lastHitAt) delete lastHitAt[k];
+    for (const k in lastSeq) delete lastSeq[k];
     remainMs = duration * 1000;
     renderTeams();
     phase = "idle";

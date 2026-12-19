@@ -6,12 +6,15 @@
    - 볼륨: 설정값(0~1)으로 교체
    이 파일을 app.js보다 먼저 불러오면 된다.
    블루투스 깨우기(assets/bt-wake.js가 이 파일보다 먼저 로드된 경우):
-   - 마지막 오디오 후 2.5초 이상 공백(BtWake.shouldWake)인 첫 발화만
-     BtWake.ensureSpeakerAwake() 완료 뒤로 지연시킨다. 연속 발화·재생 중
-     큐잉·효과음 직후 발화에는 대기를 걸지 않는다.
+   - 마지막 오디오 후 2.5초 이상 공백인 첫 발화만 BtWake.ensureSpeakerAwake()
+     완료 뒤로 지연시킨다. 끄기·상시 모드, 연속 발화·재생 중 큐잉·효과음
+     직후 발화에는 대기를 걸지 않고 그 자리에서 바로 발화한다.
+   - utter.__ifirstForceWake === true인 발화(8초 카운트 첫 숫자를 선행 시간만큼
+     앞당긴 경우)는 공백이 아직 2.5초에 못 미쳐도 깨우기를 강제해, 음성이
+     정시(앞당긴 만큼 뒤)에 닿게 한다. 끄기·상시·소리 끔이면 강제해도 즉시.
    - 대기 중 새 발화가 오면 최신 것만 발화한다(seq 가드). speechSynthesis
-     .cancel()/.pause()가 오면 대기 중 발화를 버리고 BtWake.cancelPending()도
-     호출해 늦은 음성을 막는다.
+     .cancel()/.pause()가 오면 대기 중 발화를 버리고, 자기가 건 깨우기(seq)만
+     취소해 시작 시퀀스·테스트 재생의 대기를 끊지 않는다.
    - 발화 시작/종료 시 BtWake.markAudio()로 오디오 시점을 기록한다.
    - BtWake가 없으면 기존과 동일하게 즉시 발화한다. */
 (function () {
@@ -84,35 +87,55 @@
 
   var wakeSeq = 0;       // 대기 중 발화 세대: 최신 것만 발화
   var wakePromise = null; // 진행 중인 깨우기(연속 호출이 신호를 다시 내지 않게 공유)
+  var wakeToken = null;   // 자기가 건 BtWake 요청 seq(취소 범위 한정용)
   function dropPendingWake() {
     if (!wakePromise) return;
     wakeSeq++;
     wakePromise = null;
-    try { if (window.BtWake && typeof window.BtWake.cancelPending === "function") window.BtWake.cancelPending(); } catch (e) {}
+    var seq = wakeToken && typeof wakeToken.seq === "number" ? wakeToken.seq : null;
+    wakeToken = null;
+    try {
+      if (window.BtWake && typeof window.BtWake.cancelPending === "function") {
+        if (seq !== null) window.BtWake.cancelPending(seq);
+        else window.BtWake.cancelPending();
+      }
+    } catch (e) {}
   }
 
   synth.speak = function (utter) {
     var wake = btWake();
+    var forceWake = !!(utter && utter.__ifirstForceWake);
     var needWake = false;
     if (wake && !synth.speaking && !synth.pending) {
-      try { needWake = !!wake.shouldWake(); } catch (e) { needWake = false; }
+      try {
+        // 끄기·상시·소리 끔이면 wakeLeadMs가 0이라 강제 발화도 즉시 나간다.
+        needWake = forceWake
+          ? (typeof wake.wakeLeadMs === "function" ? wake.wakeLeadMs() > 0 : !!wake.shouldWake())
+          : !!wake.shouldWake();
+      } catch (e) { needWake = false; }
     }
-    if (!needWake && !wakePromise) return speakNow(utter);
-    // 깨우기 대기 중이거나 깨우기가 필요한 첫 발화: 완료 후 최신 것만 발화
+    if (!needWake) {
+      // 대기 중인 옛 발화가 있으면 버리고(최신 우선) 이 발화는 기다리지 않는다.
+      // 예: 깨우기 대기 중 효과음이 나갔거나 시작 음성이 동시 발화해야 할 때.
+      dropPendingWake();
+      return speakNow(utter);
+    }
+    // 깨우기가 필요한 첫 발화: 완료 후 최신 것만 발화
     var seq = ++wakeSeq;
     if (!wakePromise) {
-      try { wakePromise = Promise.resolve(wake.ensureSpeakerAwake()); }
-      catch (e) { wakePromise = null; return speakNow(utter); }
+      wakeToken = {};
+      try { wakePromise = Promise.resolve(wake.ensureSpeakerAwake({ force: forceWake, token: wakeToken })); }
+      catch (e) { wakePromise = null; wakeToken = null; return speakNow(utter); }
     }
     var pending = wakePromise;
     var settle = function (res) {
-      if (wakePromise === pending) wakePromise = null;
+      if (wakePromise === pending) { wakePromise = null; wakeToken = null; }
       if (seq !== wakeSeq) return;               // 더 새로운 발화/취소가 있음
       if (res && res.cancelled) return;          // 취소된 깨우기: 늦은 음성 방지
       speakNow(utter);
     };
     pending.then(settle, function () {
-      if (wakePromise === pending) wakePromise = null;
+      if (wakePromise === pending) { wakePromise = null; wakeToken = null; }
       if (seq === wakeSeq) speakNow(utter);     // 깨우기 실패해도 음성은 낸다
     });
   };

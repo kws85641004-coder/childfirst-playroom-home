@@ -395,23 +395,24 @@
       // 현재 앱이 반응 대결이면 피크 대기 없이 임계값 즉시 전송 (반응속도 보존, 판정은 태블릿)
       const curApp = lastState && (lastState.app || lastState.sensorApp);
       if (curApp === "kick-reaction") {
-        if (impact >= calib.sensitivity && now - lastSentAt >= 150) {
+        const absImpact = Math.abs(impact);
+        if (absImpact >= calib.sensitivity && now - lastSentAt >= 150) {
           lastSentAt = now; peak = 0;
           if (navigator.vibrate) navigator.vibrate(40);
-          dev.send({ type: "hit", power: Math.min(300, Math.round(impact * 10)) }).catch(() => {});
+          dev.send({ type: "hit", power: Math.min(300, Math.round(absImpact * 10)) }).catch(() => {});
         }
         return;
       }
       if (impact > peak) { peak = impact; peakAt = now; }
       const settled = now - peakAt > 120 || impact < calib.sensitivity * 0.4;
-      if (peak >= calib.sensitivity && settled && now - lastSentAt >= calib.cooldownMs) {
+      if (peak >= calib.sensitivity && settled && now - lastSentAt >= Math.max(150, calib.cooldownMs)) {
         const power = Math.min(300, Math.round(peak * 10 * calib.multiplier));
         lastSentAt = now;
         peak = 0;
         if (navigator.vibrate) navigator.vibrate(40);
         dev.send({ type: "hit", power }).catch(() => {});
-      } else if (peak > 0 && now - peakAt > 400) {
-        peak = 0;
+      } else if (peak > 0 && peak < calib.sensitivity && now - peakAt > 400) {
+        peak = 0; // 임계값 이상 피크는 쿨다운(보스 최대 3000ms) 종료까지 보존해 유실 방지
       }
     });
 
@@ -470,11 +471,12 @@
   const host = window.SharedSensor ? SharedSensor.createHost("kick-mugunghwa", {
     onEvent(slot, event) {
       if (!event || event.type !== "hit") return;
-      if (Number.isFinite(event.seq)) {
+      const hasSeq = Number.isFinite(event.seq);
+      if (hasSeq) {
         if (lastSeq[slot] === event.seq) return;
         lastSeq[slot] = event.seq;
       }
-      applyHit(slot);
+      applyHit(slot, false, hasSeq);
     },
     onSlots(next) {
       if (Array.isArray(next) && next.length) slots = next;
@@ -800,10 +802,11 @@
   }
 
   // ---- 타격 판정 ----
-  function applyHit(slot, manual) {
+  function applyHit(slot, manual, hasSeq) {
     if (phase !== "running") return;
     const now = Date.now();
-    if (!manual && lastHitAt[slot] && now - lastHitAt[slot] < 250) return;
+    // seq 있으면 중복 패킷만 버린다. 시간 쿨다운은 seq 없는 구형 폰에만 적용해 legit 타격 유실 방지.
+    if (!manual && !hasSeq && lastHitAt[slot] && now - lastHitAt[slot] < 250) return;
     lastHitAt[slot] = now;
     const lane = laneOfSlot(slot);
     if (!lane) return;
@@ -892,6 +895,7 @@
     phase = "idle";
     light = "off";
     Object.keys(lastSeq).forEach((k) => delete lastSeq[k]);
+    Object.keys(lastHitAt).forEach((k) => delete lastHitAt[k]);
     renderHead();
     syncResetState(); // 로비로/나가기: 폰 숫자·배지 초기화
   }

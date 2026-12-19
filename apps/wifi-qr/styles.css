@@ -1,3 +1,5 @@
+/* AGENTS 5 텍스트 맞춤: 한글 단어 중간 잘림 금지(전역). 한 덩어리가 칸보다 길 때만 나눈다 */
+*,*::before,*::after{word-break:keep-all;overflow-wrap:break-word}
 :root{--bg:#090c12;--bg-card:#141923;--border-subtle:rgba(255,255,255,.08);--border-strong:rgba(255,255,255,.22);--text-main:#f3f5f8;--text-sub:#9aa5b5;--accent-gold:#ffd166;--accent-sky:#38bdf8;--tv-pad:0px}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--text-main);font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif}
@@ -35,7 +37,7 @@ select.text-input{appearance:none}
 #qrCanvas{width:400px;height:400px}
 .ssid-line{text-align:center;font-size:58px;font-weight:900;color:var(--accent-gold);line-height:1.15;white-space:nowrap}
 .qr-guide{text-align:center;font-size:22px;font-weight:800;color:var(--text-sub)}
-.password-display{text-align:center;font-size:44px;font-weight:900;color:#fff;word-break:break-all}
+.password-display{text-align:center;font-size:44px;font-weight:900;color:#fff;word-break:keep-all;overflow-wrap:anywhere}
 .control-bar{display:flex;justify-content:center;margin-top:auto}
 .huge-btn{height:76px;min-width:420px;font-size:27px;border-radius:16px}
 .toast{position:absolute;word-break:keep-all;max-width:1150px;text-align:center;left:50%;bottom:34px;transform:translate(-50%,16px);z-index:50;background:rgba(14,17,24,.96);border:1px solid var(--border-strong);color:#fff;padding:12px 20px;border-radius:12px;font-size:15px;font-weight:700;opacity:0;pointer-events:none;transition:opacity 160ms ease,transform 160ms ease}

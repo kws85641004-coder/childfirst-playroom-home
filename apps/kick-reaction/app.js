@@ -432,8 +432,8 @@
         peak = 0;
         if (navigator.vibrate) navigator.vibrate(40);
         dev.send({ type: "hit", power: power }).catch(function () {});
-      } else if (peak > 0 && now - peakAt > 400) {
-        peak = 0;
+      } else if (peak > 0 && peak < calib.sensitivity && now - peakAt > 400) {
+        peak = 0; // 임계값 이상 피크는 쿨다운(보스 최대 3000ms) 종료까지 보존해 유실 방지
       }
     });
 
@@ -497,7 +497,12 @@
   var host = window.SharedSensor ? SharedSensor.createHost("kick-reaction", {
     onEvent: function (slot, event) {
       if (!event || event.type !== "hit") return;
-      onHit(slot);
+      var hasSeq = Number.isFinite(event.seq);
+      if (hasSeq) {
+        if (lastSeq[slot] === event.seq) return; // 중복 패킷만 버림
+        lastSeq[slot] = event.seq;
+      }
+      onHit(slot, hasSeq);
     },
     onSlots: function (next) {
       if (Array.isArray(next) && next.length) slots = next;
@@ -516,7 +521,8 @@
 
   // 태블릿이 유일한 정답: 팀별 현황(teams)을 매 판정·종료마다 방송한다.
   // phase는 공용 규약(idle/running/paused/finished)으로 맞춘다.
-  var lastHitAt = {}; // 슬롯별 중복 방지 (폰 하드웨어 쿨다운 150ms와 동일)
+  var lastHitAt = {}; // seq 없는 구형 폰 전용 중복 방지
+  var lastSeq = {}; // slot -> 마지막 seq (중복 패킷만 버림, 시간 쿨다운으로 legit 타격을 버리지 않음)
   function buildState() {
     var calibrations = {};
     var teams = {};
@@ -691,6 +697,7 @@
   }
   function goLobby() {
     clearTimers();
+    lastHitAt = {}; lastSeq = {};
     phase = "lobby";
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setStatus("로비");
@@ -725,6 +732,7 @@
 
   function beginRound() {
     clearTimers();
+    lastHitAt = {}; lastSeq = {}; // 새 판: 이전 판 중복 방지 기록이 첫 타격을 버리지 않게
     current = {};
     participants.forEach(function (slot) { current[slot] = null; });
     phase = "ready";
@@ -750,12 +758,12 @@
     deadlineTimer = setTimeout(endRound, SIGNAL_WINDOW_MS);
   }
 
-  function onHit(slot) {
+  function onHit(slot, hasSeq) {
     if (phase !== "ready" && phase !== "signal") return;
     if (participants.indexOf(slot) < 0) return;
     if (current[slot]) return; // 판마다 첫 타격만 기록 (태블릿 판정)
     var nowMs = Date.now();
-    if (lastHitAt[slot] && nowMs - lastHitAt[slot] < 150) return; // 중복 방지
+    if (!hasSeq && lastHitAt[slot] && nowMs - lastHitAt[slot] < 150) return; // 중복 방지
     lastHitAt[slot] = nowMs;
     if (phase === "ready") {
       current[slot] = { score: PENALTY, kind: "false" };
