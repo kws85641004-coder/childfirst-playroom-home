@@ -180,3 +180,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .solo-btn{width:84px;height:52px;border:none;border-radius:12px;background:#1d4ed8;color:#fff;font-size:20px;font-weight:900;cursor:pointer;font-family:inherit}
 .solo-btn:active{filter:brightness(1.35)}
 .join-grid button:last-child{grid-column:auto}
+
+.mobile-view button,.device-view button{white-space:nowrap;font-size:clamp(24px,6vw,38px)}
+.mobile-view h1,.mobile-view h2,.device-view h1,.device-view h2{word-break:keep-all}

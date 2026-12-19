@@ -105,3 +105,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .touch-lock{position:fixed;inset:0;z-index:200;background:#000;color:#555;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;font-size:34px;font-weight:900;text-align:center;touch-action:none;user-select:none;-webkit-user-select:none}
 .touch-lock .lock-icon{font-size:90px}
 .touch-lock small{font-size:21px;color:#444}
+
+.mobile-view button,.device-view button{white-space:nowrap;font-size:clamp(24px,6vw,38px)}
+.mobile-view h1,.mobile-view h2,.device-view h1,.device-view h2{word-break:keep-all}

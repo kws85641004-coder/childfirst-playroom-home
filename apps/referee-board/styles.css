@@ -173,3 +173,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .court-grid.compact .court-dot{font-size:14px}
 .court-grid.compact .court-set-btn{height:30px;padding:0 8px;font-size:13px}
 .court-grid.compact .court-card{padding:10px 12px}
+
+.mobile-view button,.device-view button{white-space:nowrap;font-size:clamp(24px,6vw,38px)}
+.mobile-view h1,.mobile-view h2,.device-view h1,.device-view h2{word-break:keep-all}

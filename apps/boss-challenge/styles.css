@@ -168,3 +168,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .dmg-popup.crit{font-size:124px}.dmg-popup.super{font-size:152px}
 @keyframes dmgPop{0%{opacity:0;margin-top:30px;transform:translate(-50%,-50%) scale(.5)}18%{opacity:1;transform:translate(-50%,-50%) scale(1.18)}32%{transform:translate(-50%,-50%) scale(1)}100%{opacity:0;margin-top:-130px;transform:translate(-50%,-50%) scale(1.05)}}
 .hp-fill{transition:width .12s ease}
+
+.mobile-view button,.device-view button{white-space:nowrap;font-size:clamp(24px,6vw,38px)}
+.mobile-view h1,.mobile-view h2,.device-view h1,.device-view h2{word-break:keep-all}
