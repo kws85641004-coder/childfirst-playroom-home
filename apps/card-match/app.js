@@ -208,6 +208,55 @@
   }
   function elapsedSec() { return startedAt ? (Date.now() - startedAt) / 1000 : 0; }
 
+  function gridCols() { return cfg.cards === 20 ? 5 : 4; }
+  function adjacentPairs(deck, cols) {
+    var n = 0;
+    for (var i = 0; i < deck.length; i++) {
+      if (i % cols !== cols - 1 && i + 1 < deck.length && deck[i].pair === deck[i + 1].pair) n++;
+      if (i + cols < deck.length && deck[i].pair === deck[i + cols].pair) n++;
+    }
+    return n;
+  }
+  function shuffleNoAdjacent(deck) {
+    var cols = gridCols(), best = null, bestScore = Infinity;
+    for (var attempt = 0; attempt < 50; attempt++) {
+      var cand = shuffle(deck);
+      var score = adjacentPairs(cand, cols);
+      if (score === 0) return cand;
+      if (score < bestScore) { bestScore = score; best = cand; }
+    }
+    // 남은 인접 쌍은 전체 인접 수가 줄어드는 스왑으로 해소
+    var result = best.slice();
+    for (var iter = 0; iter < 200 && adjacentPairs(result, cols) > 0; iter++) {
+      var cur = adjacentPairs(result, cols), improved = false;
+      outer:
+      for (var i = 0; i < result.length; i++) {
+        var partners = [];
+        if (i % cols !== cols - 1 && i + 1 < result.length && result[i].pair === result[i + 1].pair) partners.push(i + 1);
+        if (i + cols < result.length && result[i].pair === result[i + cols].pair) partners.push(i + cols);
+        for (var pi = 0; pi < partners.length; pi++) {
+          var j = partners[pi];
+          for (var k = 0; k < result.length; k++) {
+            if (k === i || k === j) continue;
+            var t = result[j]; result[j] = result[k]; result[k] = t;
+            if (adjacentPairs(result, cols) < cur) { improved = true; break outer; }
+            t = result[j]; result[j] = result[k]; result[k] = t;
+          }
+        }
+      }
+      if (!improved) break;
+    }
+    return result;
+  }
+  function labelFontSize(label) {
+    var words = String(label).trim().split(/\s+/);
+    var len = Math.max.apply(null, words.map(function (w) { return w.length; }));
+    var base = len <= 1 ? 64 : len <= 3 ? 58 : len <= 5 ? 44 : 34;
+    if (words.length > 1) base = Math.round(base * 0.9);
+    var scale = cfg.cards === 12 ? 1 : cfg.cards === 16 ? 0.88 : 0.8;
+    if (cfg.mode === "split") scale *= 0.58;
+    return Math.round(base * scale) + "px";
+  }
   function makeDeck() {
     var set = currentSet();
     var picked = shuffle(set.items).slice(0, pairsTotal);
@@ -216,7 +265,7 @@
       deck.push({ pair: i, label: it });
       deck.push({ pair: i, label: it });
     });
-    return shuffle(deck);
+    return shuffleNoAdjacent(deck);
   }
 
   function cardSize() {
@@ -260,7 +309,7 @@
       card.innerHTML =
         '<div class="card-inner">' +
           '<div class="card-face card-back"><div class="num">' + (idx + 1) + "</div></div>" +
-          '<div class="card-face card-front"><div class="label">' + esc(data.label) + "</div></div>" +
+          '<div class="card-face card-front"><div class="label" style="font-size:' + labelFontSize(data.label) + '">' + esc(data.label) + "</div></div>" +
         "</div>";
       var entry = { el: card, pair: data.pair, label: data.label, state: "down" };
       card.addEventListener("pointerdown", function (e) {
