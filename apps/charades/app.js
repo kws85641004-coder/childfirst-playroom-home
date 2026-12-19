@@ -113,19 +113,20 @@
     if ([30, 60, 90, 120].includes(s.roundSec)) roundSec = s.roundSec;
   } catch (e) {}
 
-  const setupView = $("setupView"), waitView = $("waitView"), playView = $("playView"), resultView = $("resultView");
+  const setupView = $("setupView"), waitView = $("waitView"), playView = $("playView"), resultView = $("resultView"), countView = $("countView");
   let deck = [], deckIdx = 0;
   let correctCount = 0, passCount = 0;
   let played = []; // {word, ok}
   let remainSec = roundSec;
   let timerId = null, paused = false, playing = false;
   let modalMode = "add"; // add | edit
+  let combo = 0, maxCombo = 0, countTimers = [];
 
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify({ v: 2, topics, mode, topicId, topicIds, roundSec })); } catch (e) {}
   }
   function show(view) {
-    [setupView, waitView, playView, resultView].forEach((v) => { v.style.display = v === view ? "flex" : "none"; });
+    [setupView, waitView, playView, resultView, countView].forEach((v) => { v.style.display = v === view ? "flex" : "none"; });
   }
   function currentTopic() { return topics.find((t) => t.id === topicId) || topics[0]; }
   function selectedTopics() { const list = topics.filter((t) => topicIds.includes(t.id)); return list.length ? list : [currentTopic()]; }
@@ -169,6 +170,9 @@
       btn.addEventListener("click", () => { roundSec = sec; save(); syncSetup(); });
       row.appendChild(btn);
     });
+    const n = recentWords().length;
+    const rb = $("resetRecentBtn");
+    if (rb) { rb.textContent = `🔄 리셋 (${n})`; rb.disabled = n === 0; }
   }
 
   // ---------- 주제 편집 ----------
@@ -225,10 +229,16 @@
   function recentWords() {
     try { return (JSON.parse(localStorage.getItem("ifirst_charades_recent_v1") || "[]")).flat(); } catch (e) { return []; }
   }
+  function taggedWords() {
+    const seen = new Map();
+    selectedTopics().forEach((t) => t.words.forEach((w) => { if (!seen.has(w)) seen.set(w, { word: w, topic: t }); }));
+    return [...seen.values()];
+  }
   function shuffleDeck() {
     const excluded = new Set(recentWords());
-    const pool = allWords().filter((w) => !excluded.has(w));
-    deck = pool.length >= 3 ? [...pool] : allWords();
+    const all = taggedWords();
+    const pool = all.filter((x) => !excluded.has(x.word));
+    deck = pool.length >= 3 ? [...pool] : all;
     for (let i = deck.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -237,7 +247,9 @@
   }
   function showWord() {
     if (deckIdx >= deck.length) shuffleDeck();
-    const word = deck[deckIdx];
+    const word = deck[deckIdx].word;
+    const wt = $("wordTopic");
+    if (wt) wt.textContent = `[${deck[deckIdx].topic.icon || ""} ${deck[deckIdx].topic.name}]`;
     const el = $("presentWord");
     el.textContent = word;
     el.style.fontSize = (word.length <= 4 ? 190 : word.length <= 6 ? 160 : word.length <= 8 ? 132 : 108) + "px";
@@ -248,11 +260,47 @@
     $("pauseBtn").textContent = paused ? "계속" : "일시정지";
     $("correctBtn").disabled = paused;
     $("passBtn").disabled = paused;
+    const fill = $("timeBarFill");
+    if (fill) { fill.style.width = Math.max(0, Math.min(100, remainSec / roundSec * 100)) + "%"; fill.classList.toggle("urgent", remainSec <= 10); }
+    $("remainInfo").classList.toggle("urgent", remainSec <= 10);
+    const cb = $("comboBadge");
+    if (cb) { cb.style.display = combo >= 2 ? "" : "none"; cb.textContent = `🔥 ${combo}연속`; }
+    $("centerScore").textContent = correctCount;
+    $("centerRemain").textContent = `정답 · 남은 문제 ${Math.max(0, deck.length - deckIdx)}개`;
+  }
+  function showStamp(ok) {
+    const st = $("stamp");
+    st.textContent = ok ? (combo >= 3 ? `🔥 ${combo}연속 정답!` : "⭕ 정답! +1") : "⏭ 패스!";
+    st.className = "stamp" + (ok ? "" : " pass");
+    st.style.display = "";
+    clearTimeout(showStamp._t);
+    showStamp._t = setTimeout(() => { st.style.display = "none"; }, 650);
+    const wa = $("wordArea");
+    wa.classList.remove("flash-ok", "flash-pass");
+    void wa.offsetWidth;
+    wa.classList.add(ok ? "flash-ok" : "flash-pass");
+    setTimeout(() => wa.classList.remove("flash-ok", "flash-pass"), 350);
+    if (ok) {
+      const box = $("particles"); box.innerHTML = "";
+      const colors = ["#ffd166", "#22c55e", "#38bdf8", "#f472b6", "#fb923c"];
+      for (let i = 0; i < 36; i++) {
+        const d = document.createElement("div");
+        d.className = "particle";
+        d.style.left = "50%"; d.style.top = "42%";
+        d.style.background = colors[i % colors.length];
+        const a = Math.random() * Math.PI * 2, dist = 180 + Math.random() * 340;
+        d.style.setProperty("--dx", Math.cos(a) * dist + "px");
+        d.style.setProperty("--dy", Math.sin(a) * dist + "px");
+        box.appendChild(d);
+      }
+      setTimeout(() => { box.innerHTML = ""; }, 850);
+    }
   }
   function startRound() {
     shuffleDeck();
     correctCount = 0;
     passCount = 0;
+    combo = 0; maxCombo = 0;
     played = [];
     remainSec = roundSec;
     paused = false;
@@ -269,6 +317,7 @@
     timerId = setInterval(() => {
       if (paused) return;
       remainSec--;
+      if (remainSec <= 10 && remainSec > 0) tone(1200, 90, 0, 0.09);
       if (remainSec <= 0) {
         remainSec = 0;
         finishRound();
@@ -278,15 +327,18 @@
   }
   function judge(ok) {
     if (!playing || paused) return;
-    played.push({ word: deck[deckIdx], ok });
+    played.push({ word: deck[deckIdx].word, ok });
     if (ok) {
       correctCount++;
+      combo++; if (combo > maxCombo) maxCombo = combo;
       tone(1046, 180, 0, 0.11);
       tone(1568, 320, 200, 0.11);
     } else {
       passCount++;
+      combo = 0;
       tone(330, 200, 0, 0.1);
     }
+    showStamp(ok);
     deckIdx++;
     showWord();
     syncPlay();
@@ -303,10 +355,18 @@
     tone(440, 500, 0, 0.12);
     tone(440, 700, 560, 0.12);
     $("resultTopic").textContent = topicLabel();
-    $("resultScore").textContent = `정답 ${correctCount} · 패스 ${passCount}`;
-    $("resultWords").textContent = played.length
-      ? played.map((p) => (p.ok ? "○ " : "✕ ") + p.word).join("  ·  ")
-      : "출제된 단어가 없어요";
+    $("resultScore").textContent = `🎉 ${correctCount}개 맞췄어요!`;
+    $("gradeBadge").textContent = (correctCount >= 20 ? "👑 전설의 표현왕" : correctCount >= 12 ? "🔥 환상의 팀워크" : correctCount >= 6 ? "⭐ 몸짓 에이스" : "👏 도전 완료!") + (maxCombo >= 2 ? ` · 최대 ${maxCombo}연속` : "");
+    const oks = played.filter((x) => x.ok), passes = played.filter((x) => !x.ok);
+    $("okTitle").textContent = `✅ 정답 (${oks.length})`;
+    $("passTitle").textContent = `⏭ 패스 (${passes.length})`;
+    const fillChips = (id, list, cls) => {
+      const box = $(id); box.innerHTML = "";
+      if (!list.length) { box.textContent = "없어요"; return; }
+      list.forEach((x) => { const c = document.createElement("span"); c.className = "chip " + cls; c.textContent = x.word; box.appendChild(c); });
+    };
+    fillChips("okChips", oks, "ok");
+    fillChips("passChips", passes, "pass");
     show(resultView);
   }
   function stopRound() {
@@ -320,7 +380,32 @@
   $("modePhoneBtn").addEventListener("click", () => { mode = "phone"; save(); syncSetup(); });
   $("switchBtn").addEventListener("click", () => { syncWait(); show(waitView); });
   $("waitExitBtn").addEventListener("click", () => { show(setupView); syncSetup(); });
-  $("startBtn").addEventListener("click", startRound);
+  function startCountdown() {
+    show(countView);
+    $("countGuide").textContent = mode === "phone" ? "스마트폰을 이마에 대고 준비하세요!" : "맞추는 친구들은 화면을 등지고 준비하세요!";
+    countTimers.forEach(clearTimeout); countTimers = [];
+    ["3", "2", "1", "출발!"].forEach((label, i) => {
+      countTimers.push(setTimeout(() => {
+        const el = $("countNum");
+        el.textContent = label;
+        el.style.fontSize = label === "출발!" ? "220px" : "340px";
+        el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
+        tone(label === "출발!" ? 1568 : 880, label === "출발!" ? 420 : 180, 0, 0.12);
+        if (label === "출발!") countTimers.push(setTimeout(startRound, 650));
+      }, i * 800));
+    });
+  }
+  $("startBtn").addEventListener("click", startCountdown);
+  $("countCancelBtn").addEventListener("click", () => {
+    countTimers.forEach(clearTimeout); countTimers = [];
+    syncWait(); show(waitView);
+  });
+  const resetRecentBtn = $("resetRecentBtn");
+  if (resetRecentBtn) resetRecentBtn.addEventListener("click", () => {
+    try { localStorage.removeItem("ifirst_charades_recent_v1"); } catch (e) {}
+    showToast("최근 3판 제외 이력을 비웠어요");
+    syncSetup();
+  });
   $("correctBtn").addEventListener("click", () => judge(true));
   $("passBtn").addEventListener("click", () => judge(false));
   $("correctZone").addEventListener("click", () => judge(true));

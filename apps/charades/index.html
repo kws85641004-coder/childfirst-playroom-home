@@ -33,6 +33,7 @@
               <button type="button" class="ctrl-btn" id="editTopicBtn">선택 주제 수정</button>
               <button type="button" class="ctrl-btn" id="resetTopicsBtn">기본값 리셋</button>
               <button type="button" class="ctrl-btn" id="recipeBtn">🧪 레시피</button>
+              <button type="button" class="ctrl-btn" id="resetRecentBtn">🔄 리셋 (0)</button>
             </div>
           </div>
           <div class="setting-block" style="margin-bottom:0;">
@@ -58,26 +59,36 @@
         </div>
       </section>
 
+      <section class="view" id="countView" style="display: none;">
+        <div class="count-top"><button type="button" class="ctrl-btn exit-btn" id="countCancelBtn">취소</button></div>
+        <div class="count-area"><div class="count-num" id="countNum">3</div><div class="count-guide" id="countGuide"></div></div>
+      </section>
+
       <section class="view" id="playView" style="display: none;">
         <div class="run-top">
           <div class="run-info" id="remainInfo">남은 시간 00:30</div>
           <div class="run-info" id="scoreInfo">정답 0 · 패스 0</div>
           <div class="topic-badge" id="playTopic" style="font-size:23px;padding:8px 24px;">태권도</div>
+          <div class="combo-badge" id="comboBadge" style="display:none;"></div>
           <div class="run-actions">
+            <button type="button" class="ctrl-btn exit-btn" id="pauseBtn">일시정지</button>
             <button type="button" class="ctrl-btn exit-btn" id="playExitBtn">나가기</button>
           </div>
         </div>
+        <div class="time-bar"><div class="time-bar-fill" id="timeBarFill"></div></div>
         <div class="word-area" id="wordArea">
+          <div class="word-topic" id="wordTopic"></div>
           <div class="present-word" id="presentWord">제시어</div>
           <div class="word-guide" id="wordGuide">키보드: 스페이스 정답 · X 패스</div>
+          <div class="stamp" id="stamp" style="display:none;"></div><div class="particles" id="particles"></div>
           <div class="touch-zones" id="touchZones">
             <div class="touch-zone" id="passZone"></div>
             <div class="touch-zone" id="correctZone"></div>
           </div>
         </div>
         <div class="control-bar">
-          <button type="button" class="ctrl-btn huge-btn pass-btn" id="passBtn">⏭ 패스</button>
-          <button type="button" class="ctrl-btn huge-btn" id="pauseBtn">일시정지</button>
+          <button type="button" class="ctrl-btn huge-btn pass-btn" id="passBtn">⏭ 못 맞춤</button>
+          <div class="center-score"><div class="center-score-num" id="centerScore">0</div><div class="center-score-sub" id="centerRemain"></div></div>
           <button type="button" class="ctrl-btn huge-btn correct-btn" id="correctBtn">○ 정답!</button>
         </div>
       </section>
@@ -85,8 +96,10 @@
       <section class="view" id="resultView" style="display: none;">
         <div class="result-area">
           <div class="topic-badge" id="resultTopic">태권도</div>
-          <div class="result-score" id="resultScore">정답 0 · 패스 0</div>
-          <div class="result-words" id="resultWords"></div>
+          <div class="result-score" id="resultScore">🎉 0개 맞췄어요!</div>
+          <div class="grade-badge" id="gradeBadge"></div>
+          <div class="result-chips"><div class="chip-title ok" id="okTitle"></div><div class="chip-row" id="okChips"></div>
+          <div class="chip-title pass" id="passTitle"></div><div class="chip-row" id="passChips"></div></div>
         </div>
         <div class="control-bar">
           <button type="button" class="ctrl-btn huge-btn" id="againBtn" style="background:#2563eb;border-color:#3b82f6;color:#fff;">같은 주제로 다시 하기</button>
