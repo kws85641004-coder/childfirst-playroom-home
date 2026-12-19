@@ -133,7 +133,7 @@
         }
         save();
         setSyncStatus("🟢 구글 시트 연동됨 · 명단 " + students.length + "명 · 기록 " + records.length + "건 · " + new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }));
-        (function(){var sel=document.createElement('select');sel.className='field-input';var cy=new Date().getFullYear();for(var y=cy;y>=cy-3;y--){var o=document.createElement('option');o.value=y;o.textContent=y+'년'+(y<cy?' (읽기 전용)':'');sel.appendChild(o)}sel.value=selectedYear;sel.onchange=function(){selectedYear=Number(sel.value);renderAll()};var bar=document.querySelector('.filter-bar');if(bar)bar.appendChild(sel)})();
+        (function(){if(document.getElementById('recordYearSelect'))return;var sel=document.createElement('select');sel.id='recordYearSelect';sel.className='field-input';var cy=new Date().getFullYear();for(var y=cy;y>=cy-3;y--){var o=document.createElement('option');o.value=y;o.textContent=y+'년'+(y<cy?' (읽기 전용)':'');sel.appendChild(o)}sel.value=selectedYear;sel.onchange=function(){selectedYear=Number(sel.value);renderAll()};var bar=document.querySelector('.filter-bar');if(bar)bar.appendChild(sel)})();
   renderAll();
       })
       .catch(() => {

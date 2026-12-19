@@ -125,3 +125,5 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 .reg-badge.deleted{background:#2a1220;color:#ff8fab}
 .photo-box{width:520px}
 .photo-modal-img{width:380px;height:380px;border-radius:18px;object-fit:cover;background:#1a212f}
+
+.stage{display:flex;flex-direction:column}.view{flex:1;min-height:0}

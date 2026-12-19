@@ -302,7 +302,7 @@
       remainMs = 0;
       clearInterval(timerId); timerId = null;
       setPhase("finished");
-      if(window.FxSound&&FxSound.longAlarm)FxSound.longAlarm();else whistle();
+      if(soundOn&&window.FxSound&&FxSound.longAlarm)FxSound.longAlarm();else whistle();
       showResult();
       return;
     }

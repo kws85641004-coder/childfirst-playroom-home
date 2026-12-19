@@ -216,7 +216,7 @@
     stopTimers();
     showAction("종료!", true);
     syncRun();
-    if(window.FxSound&&FxSound.longAlarm)FxSound.longAlarm();else{tone(880,260,0,0.12);tone(880,260,320,0.12);tone(1174,520,640,0.12);}
+    if(soundOn&&window.FxSound&&FxSound.longAlarm)FxSound.longAlarm();else{tone(880,260,0,0.12);tone(880,260,320,0.12);tone(1174,520,640,0.12);}
   }
 
   function beginRun() {

@@ -345,3 +345,5 @@
   buildPinPad();
   renderPin();
 })();
+
+try{if(specToken&&window.CoachSession&&CoachSession.has())enterCheck();}catch(e){}

@@ -1,4 +1,4 @@
-const CACHE_NAME = "ifirst-playroom-home-v88";
+const CACHE_NAME = "ifirst-playroom-home-v89";
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -117,7 +117,7 @@ const CORE_FILES = [
   "./apps/attendance-check/styles.css",
   "./apps/attendance-check/app.js",
   "./assets/sound.js",
-  "./assets/tts.js",
+  "./assets/tts.js","./assets/coach-session.js",
   "./assets/start-sound.js",
   "./assets/end-sound.js",
   "./assets/bomb-sound.js",
