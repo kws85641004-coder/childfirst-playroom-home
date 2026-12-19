@@ -135,7 +135,7 @@
     function joinSlot(slot) {
       if (!dev) return;
       const team = teamOf(slot);
-      if (!confirm(slot + "번 (" + (team === "blue" ? "청팀" : "홍팀") + ")으로 입장할까요?\n이미 사용 중인 번호이면 기존 기기가 나가고 교체 입장됩니다.")) return;
+      if(window.__joinTap!==slot){window.__joinTap=slot;this.textContent="한 번 더 누르면 입장";return;}window.__joinTap=null;
       setMsg("입장 중… (서버 첫 연결은 조금 걸릴 수 있어요)");
       Promise.resolve(dev.join(slot)).then(() => {
         mySlot = slot;
