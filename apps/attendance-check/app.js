@@ -61,7 +61,7 @@
   }
 
   // ---------- 상태 ----------
-  const SLOTS = ["2시부", "3시부", "4시부", "5시부", "6시부", "휴원", "결석", "초기화"];
+  const SLOTS = ["2시부", "3시부", "4시부", "5시부", "6시부", "휴원", "초기화"];
   let pin = "0000";
   let students = [];           // {name, group}
   let attendance = {};         // { "YYYY-MM-DD": { "이름|group": status } }
@@ -139,13 +139,13 @@
   function markToStatus(mark) {
     if (/^[2-6]$/.test(mark)) return mark + "시부";
     if (mark === "휴") return "휴원";
-    if (mark === "결") return "결석";
+    if (mark === "결") return "휴원";
     return mark;
   }
   function statusToMark(status) {
     if (/^[2-6]시부$/.test(status)) return status[0];
     if (status === "휴원") return "휴";
-    if (status === "결석") return "결";
+    
     return "";
   }
 
