@@ -171,3 +171,5 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 
 .mobile-view button,.device-view button{white-space:nowrap;font-size:clamp(24px,6vw,38px)}
 .mobile-view h1,.mobile-view h2,.device-view h1,.device-view h2{word-break:keep-all}
+
+#calPresetBtn{white-space:nowrap;font-size:19px}

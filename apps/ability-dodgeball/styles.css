@@ -91,3 +91,5 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 
 /* 능력카드 어절 줄바꿈 */
 .power-card,.power-card *,.ability-card,.ability-card *{word-break:keep-all;overflow-wrap:break-word;text-wrap:balance}
+
+.card-desc,.ability-desc{word-break:keep-all;overflow-wrap:break-word}

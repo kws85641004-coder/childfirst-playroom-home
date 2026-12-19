@@ -195,7 +195,7 @@
     if(seq)seq.cancel(); preparing=false;
     if(phase==="running") elapsed=elapsedBase+(Date.now()-runStartedAt)/1000;
     phase="done"; if(tickTimer)clearInterval(tickTimer); tickTimer=null;
-    $("winnerName").textContent=w?("👑 "+w.name+" 우승!"):"";
+    $("winnerName").textContent=w?("👑 "+w.name+" 우승!"):"👑 우승 확정!";
     const ranked=[...players].sort((a,b)=>(b.outAt===null?1e9:b.outAt)-(a.outAt===null?1e9:a.outAt));
     $("rankList").innerHTML=ranked.map((p,i)=>`${i+1}위 ${esc(p.name)}${p.outAt!==null?" · "+fmt(p.outAt)+" 탈락":""}`).join("<br>");
     $("winnerDetail").textContent=`최종 경과 시간 ${fmt(elapsed)} · 동작 ${actionCount}개`;
@@ -333,7 +333,8 @@
   $("resetBtn").addEventListener("click", resetRun);
   winnerBtn.addEventListener("click", () => {
     if (phase !== "running" && phase !== "paused") return;
-    if (alive().length === 1) declareWinner(alive()[0]);
+    if (players.length === 0) declareWinner(null);
+    else if (alive().length === 1) declareWinner(alive()[0]);
     else showToast("생존자가 " + alive().length + "명입니다. 한 명이 남으면 우승 확정할 수 있어요");
   });
   $("winnerCloseBtn").addEventListener("click", () => {
