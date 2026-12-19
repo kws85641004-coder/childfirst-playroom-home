@@ -546,9 +546,8 @@ html, body {
 /* 강제 복구: iframe 오버레이 상단 중앙 반투명 🔄 (2단계 탭) */
 .force-recover-btn {
   position: absolute;
-  top: calc(10px + env(safe-area-inset-top, 0px));
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  right: calc(14px + env(safe-area-inset-right, 0px));
   z-index: 10000;
   min-width: 52px;
   height: 52px;
@@ -572,7 +571,7 @@ html, body {
   opacity: 1;
 }
 .force-recover-btn:active {
-  transform: translateX(-50%) scale(0.96);
+  transform: scale(0.96);
 }
 /* 1단계 탭 후 3초 안에 다시 눌러야 실행되는 대기 상태 */
 .force-recover-btn.armed {
