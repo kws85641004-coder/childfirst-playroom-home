@@ -19,6 +19,25 @@
   } catch (e) {}
   if (minSec > maxSec) maxSec = minSec;
 
+  /* 소리 토글: 기본값=기존 동작 (공용 assets/sound-toggles.js) */
+  const SOUND_APP_ID = "bomb";
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: false };
+  function soundToggleOn(key) {
+    return window.SoundToggles
+      ? SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS)
+      : soundOn && SOUND_DEFAULTS[key] === true;
+  }
+  function playStartWhistle() {
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("startWhistle") && window.FxSound) FxSound.whistle();
+  }
+  function playEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("endWhistle") && window.FxSound) FxSound.longAlarm();
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles) SoundToggles.mount(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+  }
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
   document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
@@ -135,6 +154,7 @@
     void boomText.offsetWidth;
     boomText.classList.add("boom");
     playExplosion();
+    playEndWhistle(); // 기본 꺼짐: 켜면 폭발음과 함께 종료 휘슬
     if (navigator.vibrate) navigator.vibrate(220);
   }
 
@@ -145,7 +165,7 @@
     if (remainingMs <= 0 && startSeq) {
       preparing = true;
       startBtn.textContent = "준비 중";
-      startSeq.run({ onStart: () => { preparing = false; beginNow(); } });
+      startSeq.run({ appId: SOUND_APP_ID, soundDefaults: SOUND_DEFAULTS, onStart: () => { preparing = false; playStartWhistle(); beginNow(); } });
       return;
     }
     beginNow();
@@ -230,6 +250,7 @@
     addEventListener("load", () => navigator.serviceWorker.register("../../sw.js").catch(() => {}));
   }
   fitStage();
+  mountSoundToggles();
   syncSetup();
   syncRun();
 })();

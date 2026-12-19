@@ -14,6 +14,33 @@
     tvPad = Boolean(home.tvPad);
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
+  /* 소리 토글: 기본값=기존 동작 (공용 assets/sound-toggles.js) */
+  const SOUND_APP_ID = "kick-target";
+  const SOUND_DEFAULTS = { readyVoice: false, startVoice: false, startWhistle: true, endWhistle: false };
+  function soundToggleOn(key) {
+    return window.SoundToggles
+      ? SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS)
+      : soundOn && SOUND_DEFAULTS[key] === true;
+  }
+  function playStartWhistle() {
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("startWhistle") && window.FxSound) FxSound.whistle();
+  }
+  function playEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("endWhistle") && window.FxSound) FxSound.longAlarm();
+  }
+  function speakToggleVoice(key, text) {
+    if (!soundToggleOn(key) || !("speechSynthesis" in window)) return;
+    try {
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "ko-KR"; u.rate = 1.0; u.volume = 1.0;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles) SoundToggles.mountButton(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS });
+  }
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
 
@@ -722,6 +749,7 @@
     showView("play");
     renderTeams();
     syncResetState(); // 시작/다시하기
+    speakToggleVoice("readyVoice", "준비"); // 기본 꺼짐: 3·2·1 카운트다운은 그대로
     const overlay = $("countdown"), num = $("countdownNum");
     overlay.style.display = "flex";
     const steps = ["3", "2", "1"];
@@ -743,8 +771,11 @@
       num.classList.remove("pop");
       void num.offsetWidth;
       num.classList.add("pop");
-      if (soundOn && window.FxSound && FxSound.whistle) FxSound.whistle();
-      else tone(1318, 420, 0, 0.14, "square");
+      if (soundToggleOn("startWhistle")) {
+        if (soundOn && window.FxSound && FxSound.whistle) FxSound.whistle();
+        else tone(1318, 420, 0, 0.14, "square");
+      }
+      speakToggleVoice("startVoice", "시작"); // 기본 꺼짐
       phase = "running";
       startAt = performance.now();
       clearInterval(timerId);
@@ -810,6 +841,7 @@
     renderResult(auto);
     showView("result");
     fanfare();
+    playEndWhistle(); // 기본 꺼짐: 팡파레는 그대로
   }
   function renderResult(auto) {
     const rows = rankedRows();
@@ -876,6 +908,7 @@
     });
   }
 
+  mountSoundToggles(); // 호스트 전용 (?join=1은 위에서 반환)
   renderLobby();
   renderServerStatus();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("../../sw.js").catch(() => {});

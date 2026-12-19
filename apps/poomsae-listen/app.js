@@ -8,6 +8,34 @@
     tvPad = Boolean(home.tvPad);
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
+
+  /* 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로. 기존 준비 음성이 기본 켜짐이다. 동작 이름 읽기는 별도 동작이라 유지한다. */
+  const SOUND_APP_ID = "poomsae-listen";
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: false, startWhistle: false, endWhistle: false };
+  function soundToggleOn(key) {
+    return !!(window.SoundToggles && SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS));
+  }
+  function speakToggleWord(word, key) {
+    if (!soundToggleOn(key) || !("speechSynthesis" in window)) return;
+    try {
+      const utter = new SpeechSynthesisUtterance(word);
+      utter.lang = "ko-KR";
+      utter.rate = 1.0;
+      speechSynthesis.speak(utter);
+    } catch (e) {}
+  }
+  function playSoundStartWhistle() {
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+  }
+  function playSoundEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+  }
+  function mountSoundToggle() {
+    if (!window.SoundToggles || typeof SoundToggles.mountButton !== "function") return;
+    const host = document.getElementById("soundToggleMount");
+    const el = SoundToggles.mountButton(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS });
+    if (el && el.nodeType === 1 && !el.parentNode && host) host.appendChild(el);
+  }
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
   document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
@@ -159,6 +187,7 @@
       tone(880, 240, 0, 0.11);
       tone(1174, 240, 260, 0.11);
       tone(1568, 520, 520, 0.11);
+      playSoundEndWhistle();
     } else {
       btn.classList.add("wrong");
       statusBadge.textContent = `✕ 아쉽네요! 정답은 태극 ${answerChapter}장`;
@@ -203,11 +232,24 @@
     startBtn.textContent = "다시 듣기";
     $("pauseBtn").disabled = false;
     $("pauseBtn").textContent = "일시정지";
-    statusBadge.textContent = "준비";
-    if (playing) speak("준비", () => {
-      if (!playing) return;
-      playTimer = setTimeout(playNext, 1000);
-    });
+    const begin = () => {
+      if (!playing || paused) return;
+      playSoundStartWhistle();
+      if (soundToggleOn("startVoice")) {
+        speak("시작", () => { if (playing && !paused) playNext(); });
+      } else {
+        playNext();
+      }
+    };
+    if (soundToggleOn("readyVoice")) {
+      statusBadge.textContent = "준비";
+      speak("준비", () => {
+        if (!playing) return;
+        playTimer = setTimeout(begin, 1000);
+      });
+    } else {
+      begin(); // 준비 음성 꺼짐: 대기 없이 바로 시작
+    }
   }
 
   function stopPlayback() {
@@ -257,6 +299,7 @@
   if ("serviceWorker" in navigator) {
     addEventListener("load", () => navigator.serviceWorker.register("../../sw.js").catch(() => {}));
   }
+  mountSoundToggle();
   fitStage();
   buildSetup();
 })();

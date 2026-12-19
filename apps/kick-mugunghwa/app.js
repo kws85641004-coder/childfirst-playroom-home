@@ -20,6 +20,25 @@
     tvPad = Boolean(home.tvPad);
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
+  /* 소리 토글: 기본값=기존 동작 (공용 assets/sound-toggles.js) */
+  const SOUND_APP_ID = "kick-mugunghwa";
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: false };
+  function soundToggleOn(key) {
+    return window.SoundToggles
+      ? SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS)
+      : soundOn && SOUND_DEFAULTS[key] === true;
+  }
+  function playStartWhistle() {
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("startWhistle") && window.FxSound) FxSound.whistle();
+  }
+  function playEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("endWhistle") && window.FxSound) FxSound.longAlarm();
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles) SoundToggles.mountButton(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS });
+  }
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
 
@@ -421,6 +440,7 @@
   }
 
   // ================= TV 호스트 =================
+  mountSoundToggles(); // 호스트 전용 (?join=1은 위에서 반환)
   function fitStage() {
     const s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280, (viewportWrap.clientHeight || innerHeight) / 800);
     stage.style.transform = "scale(" + (s > 0 ? s : 1) + ")";
@@ -862,9 +882,11 @@
     syncResetState(); // 시작/다시하기/처음부터
     if (!connectedSlots().length) showToast("연결된 폰이 없어 수동 👟 버튼으로 진행해요");
     const started = seq.run({
+      appId: SOUND_APP_ID, soundDefaults: SOUND_DEFAULTS,
       delay: 1.0,
       onStart: function () {
         if (phase !== "preparing") return;
+        playStartWhistle(); // 기본 꺼짐
         phase = "running";
         startElapsed();
         startGreen();
@@ -909,6 +931,7 @@
     renderHead();
     broadcastState(true);
     [523, 659, 784, 1046].forEach((f, i) => tone(f, 340, i * 170, 0.14));
+    playEndWhistle(); // 기본 꺼짐: 우승 멜로디·음성은 그대로
     speak(winner.name.replace(/[🔵🔴]\s*/, "") + " 우승!", 1.05);
     setTimeout(() => showResult(true), 700);
   }

@@ -67,6 +67,33 @@
       window.speechSynthesis.speak(u);
     } catch (e) {}
   }
+
+  // 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로.
+  // 준비·시작 음성과 출발 휘슬은 기존에 없어 기본 꺼짐.
+  var SOUND_APP_ID = "territory-battle";
+  var SOUND_DEFAULTS = { readyVoice: false, startVoice: false, startWhistle: false, endWhistle: true, count8: false };
+  function soundGate(key) {
+    if (window.SoundToggles && typeof SoundToggles.isEnabled === "function") {
+      return SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS);
+    }
+    return SOUND_DEFAULTS[key] !== false && soundOn;
+  }
+  if (window.SoundToggles && typeof SoundToggles.mount === "function") {
+    SoundToggles.mount(SOUND_APP_ID, { timer: true, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+  }
+  // 8초 카운트 음성(기본 꺼짐): 토글을 켰을 때만 팔~일을 읽는다.
+  var lastCount8Sec = null;
+  function speakCount8(remain) {
+    var whole = Math.ceil(remain);
+    if (whole > 8) { lastCount8Sec = null; return; }
+    if (whole < 1 || whole === lastCount8Sec || !soundGate("count8")) return;
+    lastCount8Sec = whole;
+    try {
+      var u = new SpeechSynthesisUtterance(["", "일", "이", "삼", "사", "오", "육", "칠", "팔"][whole]);
+      u.lang = "ko-KR"; u.rate = 1.2; u.volume = 1.0;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -149,7 +176,7 @@
     started = true; finished = false; paused = false;
     remainSec = cfg.minutes * 60;
     endAt = Date.now() + remainSec * 1000;
-    lastTickSec = -1; justPlaced = -1; rouletteCell = -1;
+    lastTickSec = -1; justPlaced = -1; rouletteCell = -1; lastCount8Sec = null;
     startTick();
     render();
   }
@@ -165,6 +192,7 @@
       if (!started || finished || paused) return;
       remainSec = Math.max(0, (endAt - Date.now()) / 1000);
       var whole = Math.ceil(remainSec);
+      speakCount8(remainSec);
       if (whole <= 10 && whole > 0 && whole !== lastTickSec) { lastTickSec = whole; tone(1500, 80, 0.08); }
       renderTimer();
       if (remainSec <= 0) finishGame("시간 종료!");
@@ -481,7 +509,7 @@
     finished = true;
     paused = false;
     if (rouletteTimer) { clearInterval(rouletteTimer); rouletteTimer = null; }
-    if (soundOn && window.FxSound && FxSound.longAlarm) FxSound.longAlarm();
+    if (soundGate("endWhistle") && soundOn && window.FxSound && FxSound.longAlarm) FxSound.longAlarm();
     render();
     var ranking = [];
     for (var t = 0; t < cfg.teamCount; t++) ranking.push(t);

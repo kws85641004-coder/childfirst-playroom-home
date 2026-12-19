@@ -25,9 +25,36 @@
     showToast._t = setTimeout(() => toastEl.classList.remove("show"), 1600);
   }
 
-  // ===== 소리: 출발/종료 휘슬만 =====
-  function whistle() { try { if (soundOn && window.FxSound) FxSound.whistle(); } catch (e) {} }
-  function endWhistle() { try { if (soundOn && window.FxSound) FxSound.longAlarm(); } catch (e) {} }
+  /* 소리 토글: 기본값=기존 동작 (공용 assets/sound-toggles.js) */
+  const SOUND_APP_ID = "kick-combo";
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: false, startWhistle: true, endWhistle: true };
+  function soundToggleOn(key) {
+    return window.SoundToggles
+      ? SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS)
+      : soundOn && SOUND_DEFAULTS[key] === true;
+  }
+  function playStartWhistle() {
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("startWhistle") && window.FxSound) FxSound.whistle();
+  }
+  function playEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("endWhistle") && window.FxSound) FxSound.longAlarm();
+  }
+  function speakToggleVoice(key, text) {
+    if (!soundToggleOn(key) || !("speechSynthesis" in window)) return;
+    try {
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "ko-KR"; u.rate = 1.0; u.volume = 1.0;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles) SoundToggles.mount(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+  }
+  // ===== 소리: 출발/종료 휘슬만 (토글 게이트) =====
+  function whistle() { try { playStartWhistle(); } catch (e) {} }
+  function endWhistle() { try { playEndWhistle(); } catch (e) {} }
 
   // ===== 설정 =====
   const KEY = "ifirst_kick_combo_v1";
@@ -224,6 +251,15 @@
     preparing = true;
     $("startBtn").disabled = true;
     $("startBtn").textContent = "준비 중…";
+    if (!soundToggleOn("readyVoice")) {
+      // 준비 음성 꺼짐: 대기 없이 바로 시작 (시작 음성은 켜진 경우에만)
+      preparing = false;
+      $("startBtn").disabled = false;
+      $("startBtn").textContent = "시작";
+      speakToggleVoice("startVoice", "시작");
+      startGame();
+      return;
+    }
     const begin = () => {
       if (!preparing) return;
       prepTimers.push(setTimeout(() => {
@@ -231,6 +267,7 @@
         preparing = false;
         $("startBtn").disabled = false;
         $("startBtn").textContent = "시작";
+        speakToggleVoice("startVoice", "시작"); // 기본 꺼짐
         startGame(); // advance()에서 출발 휘슬 재생
       }, 1000));
     };
@@ -363,6 +400,7 @@
     else if (started && !paused) startAuto();
   });
 
+  mountSoundToggles();
   render();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("../../sw.js").catch(() => {});
 })();

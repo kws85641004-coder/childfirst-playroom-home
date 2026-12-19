@@ -45,6 +45,33 @@
   } catch (e) {}
   if (cfg.exercises.indexOf(cfg.fixedExercise) < 0) cfg.fixedExercise = cfg.exercises[0];
 
+  /* 소리 토글: 기본값=기존 동작 (공용 assets/sound-toggles.js) */
+  var SOUND_APP_ID = "safe-cracker";
+  var SOUND_DEFAULTS = { readyVoice: false, startVoice: false, startWhistle: false, endWhistle: true };
+  function soundToggleOn(key) {
+    return window.SoundToggles
+      ? SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS)
+      : soundOn && SOUND_DEFAULTS[key] === true;
+  }
+  function playStartWhistle() {
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("startWhistle") && window.FxSound) FxSound.whistle();
+  }
+  function playEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("endWhistle") && window.FxSound) FxSound.longAlarm();
+  }
+  function speakToggleVoice(key, text) {
+    if (!soundToggleOn(key) || !("speechSynthesis" in window)) return;
+    try {
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "ko-KR"; u.rate = 1.0; u.volume = 1.0;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles) SoundToggles.mount(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+  }
   function $(id) { return document.getElementById(id); }
   var viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
   stage.appendChild(toastEl);
@@ -323,6 +350,9 @@
     $("setupView").style.display = "none";
     $("playView").style.display = "flex";
     hideModal();
+    speakToggleVoice("readyVoice", "준비"); // 기본 꺼짐
+    speakToggleVoice("startVoice", "시작"); // 기본 꺼짐
+    playStartWhistle(); // 기본 꺼짐
     renderPlay();
   }
   $("startBtn").addEventListener("click", startGame);
@@ -490,8 +520,10 @@
     if (result.counts.green === cfg.digits) {
       game.over = true;
       renderPlay();
-      if (soundOn && window.FxSound && FxSound.longAlarm) FxSound.longAlarm();
-      else tone(1174, 500, 0.14);
+      if (soundToggleOn("endWhistle")) {
+        if (soundOn && window.FxSound && FxSound.longAlarm) FxSound.longAlarm();
+        else tone(1174, 500, 0.14);
+      }
       if (soundOn && "speechSynthesis" in window) {
         try {
           var u = new SpeechSynthesisUtterance("금고가 열렸어요!");
@@ -553,5 +585,6 @@
     addEventListener("load", function () { navigator.serviceWorker.register("../../sw.js").catch(function () {}); });
   }
   fitStage();
+  mountSoundToggles();
   syncSetup();
 })();

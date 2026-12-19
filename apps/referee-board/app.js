@@ -390,6 +390,36 @@
   if ([0.5, 1, 1.5, 2, 2.5].indexOf(Number(settings.startDelay)) < 0) settings.startDelay = 1.5;
   else settings.startDelay = Number(settings.startDelay);
 
+
+  // 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로.
+  // 출발 휘슬은 기존에 없어 기본 꺼짐(켜면 시작 시퀀스가 재생한다).
+  const SOUND_APP_ID = "referee-board";
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: true, count8: Boolean(settings.voiceCount) };
+  function soundGate(key) {
+    if (window.SoundToggles && typeof SoundToggles.isEnabled === "function") {
+      return SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS);
+    }
+    return SOUND_DEFAULTS[key] !== false && soundOn;
+  }
+  function soundStored(key) {
+    if (window.SoundToggles && typeof SoundToggles.get === "function") {
+      const v = SoundToggles.get(SOUND_APP_ID, SOUND_DEFAULTS);
+      if (v && typeof v[key] === "boolean") return v[key];
+    }
+    return null;
+  }
+  function soundSet(key, value) {
+    if (window.SoundToggles && typeof SoundToggles.set === "function") SoundToggles.set(SOUND_APP_ID, key, value);
+  }
+
+  function mountSoundToggles() {
+    if (window.SoundToggles && typeof SoundToggles.mount === "function") {
+      SoundToggles.mount(SOUND_APP_ID, { timer: true, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+    }
+  }
+  mountSoundToggles();
+  // 기존 숫자 음성 버튼과 count8 토글을 같은 값으로 유지한다.
+  function count8On() { const v = soundStored("count8"); return v === null ? Boolean(settings.voiceCount) : v; }
   let phase = "idle"; // idle | running | paused | finished
   let seqPreparing = false; // 시작 시퀀스(준비 음성→대기) 진행 중
   const seq = window.StartSequence
@@ -658,7 +688,7 @@
     remainSec = Math.max(0, (endAt - Date.now()) / 1000);
     const whole = Math.ceil(remainSec);
     if (whole !== lastPushedSec) { lastPushedSec = whole; pushState(); }
-    if (settings.voiceCount && whole <= 10 && whole >= 1 && whole !== lastSpoken) {
+    if (count8On() && whole <= 10 && whole >= 1 && whole !== lastSpoken) {
       lastSpoken = whole;
       speak(String(whole));
     }
@@ -667,7 +697,7 @@
       phase = "finished";
       remainSec = 0;
       if ("speechSynthesis" in window) speechSynthesis.cancel();
-      try { if (window.FxSound && soundOn) FxSound.longAlarm(); else { tone(220, 650, 0, 0.16, "square"); tone(220, 650, 750, 0.16, "square"); } } catch (e) {}
+      try { if (soundGate("endWhistle")) { if (window.FxSound && soundOn) FxSound.longAlarm(); else { tone(220, 650, 0, 0.16, "square"); tone(220, 650, 750, 0.16, "square"); } } } catch (e) {}
       pushState();
     }
     renderTimer();
@@ -700,6 +730,9 @@
       renderTimer();
       const started = seq.run({
         delay: settings.startDelay,
+        appId: SOUND_APP_ID,
+        soundDefaults: SOUND_DEFAULTS,
+        startWhistle: true,
         onPhase: function () { if (seqPreparing) renderTimer(); },
         onStart: function () {
           seqPreparing = false;
@@ -779,7 +812,8 @@
   $("roundMinusBtn").addEventListener("click", () => setRoundSec(settings.roundSec - 10));
   $("roundPlusBtn").addEventListener("click", () => setRoundSec(settings.roundSec + 10));
   $("voiceToggleBtn").addEventListener("click", () => {
-    settings.voiceCount = !settings.voiceCount;
+    settings.voiceCount = !count8On();
+    soundSet("count8", settings.voiceCount);
     save(); syncSettingsUI();
   });
   $("allowRefTimerBtn").addEventListener("click", () => {
@@ -822,6 +856,8 @@
   });
 
   function syncSettingsUI() {
+    const storedCount8 = soundStored("count8");
+    if (storedCount8 !== null) settings.voiceCount = storedCount8;
     $("roundSecInput").value = settings.roundSec;
     courtCountRow.querySelectorAll(".option-btn").forEach((b) =>
       b.classList.toggle("selected", Number(b.dataset.count) === settings.courtCount));

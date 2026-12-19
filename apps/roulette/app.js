@@ -20,6 +20,37 @@
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
 
+  /* 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로. 돌리기 시작이 시작 지점, 당첨 공개가 종료 지점이다. 틱음·당첨 효과음은 그대로 둔다. */
+  const SOUND_APP_ID = "roulette";
+  const SOUND_DEFAULTS = { readyVoice: false, startVoice: false, startWhistle: false, endWhistle: false };
+  function soundToggleOn(key) {
+    return !!(window.SoundToggles && SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS));
+  }
+  function speakToggleWord(word, key, onend) {
+    if (!soundToggleOn(key) || !("speechSynthesis" in window)) { if (onend) onend(); return; }
+    try {
+      const utter = new SpeechSynthesisUtterance(word);
+      utter.lang = "ko-KR";
+      utter.rate = 1.0;
+      if (onend) { utter.onend = onend; utter.onerror = onend; }
+      speechSynthesis.speak(utter);
+    } catch (e) { if (onend) onend(); }
+  }
+  function announceSoundStart() {
+    // 준비 종료 뒤 시작을 이어야 블루투스 깨우기 대기가 준비 음성을 버리지 않는다.
+    speakToggleWord("준비", "readyVoice", () => speakToggleWord("시작", "startVoice"));
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+  }
+  function playSoundEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+  }
+  function mountSoundToggle() {
+    if (!window.SoundToggles || typeof SoundToggles.mountButton !== "function") return;
+    const host = document.getElementById("soundToggleMount");
+    const el = SoundToggles.mountButton(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS });
+    if (el && el.nodeType === 1 && !el.parentNode && host) host.appendChild(el);
+  }
+
   let presets = BUILTIN.map((p) => ({ ...p, items: [...p.items], defaultItems: [...p.items] }));
   let activeId = presets[0].id;
   try {
@@ -229,6 +260,7 @@
     const startAt = performance.now();
     spinning = true;
     spinBtn.disabled = true;
+    announceSoundStart();
     buildPresetBar(runPresetBar, true);
     let lastTickSeg = Math.floor((270 - rotation) / seg);
     function frame(now) {
@@ -255,6 +287,7 @@
         tone(880, 240, 0, 0.11);
         tone(1174, 240, 260, 0.11);
         tone(1568, 520, 520, 0.11);
+        playSoundEndWhistle();
       }
     }
     requestAnimationFrame(frame);
@@ -321,6 +354,7 @@
   if ("serviceWorker" in navigator) {
     addEventListener("load", () => navigator.serviceWorker.register("../../sw.js").catch(() => {}));
   }
+  mountSoundToggle();
   fitStage();
   buildPresetBar(presetBar, false);
   buildItems();

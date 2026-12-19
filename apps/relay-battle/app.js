@@ -223,6 +223,33 @@
   let tickTimer = null, lastTickAt = 0;
   let calTarget = "blue";
   let startPending = false; // 준비 시퀀스 진행 중 (phase는 idle 유지 → 타격 차단)
+
+  // 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로.
+  // 출발 휘슬은 기존에 없어 기본 꺼짐(켜면 시작 시퀀스가 재생한다).
+  const SOUND_APP_ID = "relay-battle";
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: true, count8: false };
+  function soundGate(key) {
+    if (window.SoundToggles && typeof SoundToggles.isEnabled === "function") {
+      return SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS);
+    }
+    return SOUND_DEFAULTS[key] !== false && soundOn;
+  }
+  if (window.SoundToggles && typeof SoundToggles.mount === "function") {
+    SoundToggles.mount(SOUND_APP_ID, { timer: true, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+  }
+  // 8초 카운트 음성(기본 꺼짐): 토글을 켰을 때만 팔~일을 읽는다.
+  let lastCount8Sec = null;
+  function speakCount8(remain) {
+    const whole = Math.ceil(remain);
+    if (whole > 8) { lastCount8Sec = null; return; }
+    if (whole < 1 || whole === lastCount8Sec || !soundGate("count8")) return;
+    lastCount8Sec = whole;
+    try {
+      const u = new SpeechSynthesisUtterance(["", "일", "이", "삼", "사", "오", "육", "칠", "팔"][whole]);
+      u.lang = "ko-KR"; u.rate = 1.2; u.volume = 1.0;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
   const seq = window.StartSequence
     ? StartSequence.create({ soundOn: function () { return soundOn; } })
     : { run: function (o) { if (o && o.onStart) o.onStart(); return true; }, cancel: function () {} };
@@ -377,6 +404,7 @@
       const now = Date.now();
       elapsedSec += (now - lastTickAt) / 1000;
       lastTickAt = now;
+      if (settings.timeLimit > 0) speakCount8(settings.timeLimit - elapsedSec);
       if (settings.timeLimit > 0 && elapsedSec >= settings.timeLimit) {
         elapsedSec = settings.timeLimit;
         renderBattle();
@@ -395,6 +423,9 @@
     renderBattle();
     const started = seq.run({
       delay: settings.startDelay,
+      appId: SOUND_APP_ID,
+      soundDefaults: SOUND_DEFAULTS,
+      startWhistle: true,
       onPhase: function () {},
       onStart: function () {
         startPending = false;
@@ -448,13 +479,13 @@
     if (winner === "draw") {
       title.textContent = "🤝 무승부!";
       $("resultSub").textContent = "양 팀 모두 " + counts.blue + "회 · 기록 " + elapsedSec.toFixed(1) + "초";
-      sfx.whistleEnd();
+      if (soundGate("endWhistle")) sfx.whistleEnd();
     } else {
       const loser = winner === "blue" ? "red" : "blue";
       title.textContent = winner === "blue" ? "🏆 청팀 우승!" : "🏆 홍팀 우승!";
       $("resultSub").textContent = "달성 기록 " + elapsedSec.toFixed(1) + "초 · 상대 남은 횟수 " +
         Math.max(0, settings.goal - counts[loser]) + "회";
-      sfx.fanfare();
+      if (soundGate("endWhistle")) sfx.fanfare();
     }
     $("resultBlue").textContent = counts.blue + " / " + settings.goal;
     $("resultRed").textContent = counts.red + " / " + settings.goal;

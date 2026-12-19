@@ -9,6 +9,34 @@
     tvPad = Boolean(home.tvPad);
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
+
+  /* 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로. 시작 시퀀스를 켠 경우의 기존 준비·시작 음성이 기본 켜짐이다. 시퀀스 자체의 켜짐/꺼짐은 기존 설정이 맡는다. */
+  const SOUND_APP_ID = "poomsae-tournament";
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: false };
+  function soundToggleOn(key) {
+    return !!(window.SoundToggles && SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS));
+  }
+  function speakToggleWord(word, key) {
+    if (!soundToggleOn(key) || !("speechSynthesis" in window)) return;
+    try {
+      const utter = new SpeechSynthesisUtterance(word);
+      utter.lang = "ko-KR";
+      utter.rate = 1.0;
+      speechSynthesis.speak(utter);
+    } catch (e) {}
+  }
+  function playSoundStartWhistle() {
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+  }
+  function playSoundEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+  }
+  function mountSoundToggle() {
+    if (!window.SoundToggles || typeof SoundToggles.mountButton !== "function") return;
+    const host = document.getElementById("soundToggleMount");
+    const el = SoundToggles.mountButton(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS });
+    if (el && el.nodeType === 1 && !el.parentNode && host) host.appendChild(el);
+  }
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
   document.querySelectorAll(".modal-backdrop,.winner-overlay").forEach((el) => stage.appendChild(el));
@@ -637,6 +665,7 @@
   function openReport() { renderReport(); $("reportModal").classList.add("open"); }
 
   function initHost() {
+    mountSoundToggle();
     buildSetup();
     startHost();
     if (rounds.length) { renderBracket(); }
@@ -703,10 +732,14 @@
         showToast("준비…");
         seq.run({
           delay: settings.startDelay,
+          appId: SOUND_APP_ID,
+          soundDefaults: SOUND_DEFAULTS,
+          startWhistle: true,
           onStart: () => { preparing = false; pushState(); showToast("경기 개시!"); }
         });
       } else {
         tone(880, 180, 0, 0.11);
+        playSoundStartWhistle();
       }
     });
     $("boardBackBtn").addEventListener("click", () => { if (seq) seq.cancel(); preparing = false; renderBracket(); showView("bracketView"); });
@@ -733,6 +766,7 @@
       advance(current.r, current.i, winner, false);
       save();
       tone(880, 200, 0, 0.12); tone(1174, 260, 180, 0.12);
+      playSoundEndWhistle();
       const champ = champion();
       selected = null;
       outer: for (let r = 0; r < rounds.length; r++) {
@@ -760,6 +794,7 @@
         save(); renderBracket(); showView("bracketView");
         showToast(`기록 저장: ${m.blue} ${fmt2(total)}점`);
         tone(880, 200, 0, 0.12); tone(1174, 260, 180, 0.12);
+        playSoundEndWhistle();
         return;
       }
       if (!allSubmitted()) { showToast(`아직 제출하지 않은 심판이 있습니다 (${submittedCount()}/${effectiveJudgeCount()})`); return; }

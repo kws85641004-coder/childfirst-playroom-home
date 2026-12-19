@@ -122,6 +122,51 @@
   let modalMode = "add"; // add | edit
   let combo = 0, maxCombo = 0, countTimers = [];
 
+  // 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로.
+  // 출발 휘슬은 기존에 없어 기본 꺼짐(켜면 시작 시퀀스가 재생한다).
+  const SOUND_APP_ID = "charades";
+  const SOUND_DEFAULTS = { readyVoice: false, startVoice: false, startWhistle: false, endWhistle: true, count8: false };
+  function soundGate(key) {
+    if (window.SoundToggles && typeof SoundToggles.isEnabled === "function") {
+      return SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS);
+    }
+    return SOUND_DEFAULTS[key] !== false && soundOn;
+  }
+  function soundStored(key) {
+    if (window.SoundToggles && typeof SoundToggles.get === "function") {
+      const v = SoundToggles.get(SOUND_APP_ID, SOUND_DEFAULTS);
+      if (v && typeof v[key] === "boolean") return v[key];
+    }
+    return null;
+  }
+  function soundSet(key, value) {
+    if (window.SoundToggles && typeof SoundToggles.set === "function") SoundToggles.set(SOUND_APP_ID, key, value);
+  }
+
+  function mountSoundToggles() {
+    if (window.SoundToggles && typeof SoundToggles.mountButton === "function") {
+      const btn = SoundToggles.mountButton(SOUND_APP_ID, { timer: true, defaults: SOUND_DEFAULTS });
+      const box = document.getElementById("soundToggleMount");
+      if (box && btn && btn.nodeType === 1) box.appendChild(btn);
+    }
+  }
+  mountSoundToggles();
+  // 준비·시작 음성은 기존 3·2·1 카운트다운이 대신해 기본 꺼짐.
+
+  // 8초 카운트 음성(기본 꺼짐): 토글을 켰을 때만 팔~일을 읽는다.
+  let lastCount8Sec = null;
+  function speakCount8(remain) {
+    const whole = Math.ceil(remain);
+    if (whole > 8) { lastCount8Sec = null; return; }
+    if (whole < 1 || whole === lastCount8Sec || !soundGate("count8")) return;
+    lastCount8Sec = whole;
+    try {
+      const u = new SpeechSynthesisUtterance(["", "일", "이", "삼", "사", "오", "육", "칠", "팔"][whole]);
+      u.lang = "ko-KR"; u.rate = 1.2; u.volume = 1.0;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify({ v: 2, topics, mode, topicId, topicIds, roundSec })); } catch (e) {}
   }
@@ -297,6 +342,7 @@
     }
   }
   function startRound() {
+    lastCount8Sec = null;
     shuffleDeck();
     correctCount = 0;
     passCount = 0;
@@ -317,6 +363,7 @@
     timerId = setInterval(() => {
       if (paused) return;
       remainSec--;
+      speakCount8(remainSec);
       if (remainSec <= 10 && remainSec > 0) tone(1200, 90, 0, 0.09);
       if (remainSec <= 0) {
         remainSec = 0;
@@ -352,8 +399,10 @@
     } catch (e) {}
     if (timerId) clearInterval(timerId);
     timerId = null;
-    tone(440, 500, 0, 0.12);
-    tone(440, 700, 560, 0.12);
+    if (soundGate("endWhistle")) {
+      tone(440, 500, 0, 0.12);
+      tone(440, 700, 560, 0.12);
+    }
     $("resultTopic").textContent = topicLabel();
     $("resultScore").textContent = `🎉 ${correctCount}개 맞췄어요!`;
     $("gradeBadge").textContent = (correctCount >= 20 ? "👑 전설의 표현왕" : correctCount >= 12 ? "🔥 환상의 팀워크" : correctCount >= 6 ? "⭐ 몸짓 에이스" : "👏 도전 완료!") + (maxCombo >= 2 ? ` · 최대 ${maxCombo}연속` : "");

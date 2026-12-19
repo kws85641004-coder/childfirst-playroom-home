@@ -505,6 +505,33 @@
   let lastComboAt = 0;
   let calTarget = 0; // 0 = 전체
   let startPending = false; // 준비 시퀀스 진행 중 (phase는 idle 유지 → 타격·응원 차단)
+
+  // 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로.
+  // 출발 휘슬은 기존에 없어 기본 꺼짐(켜면 시작 시퀀스가 재생한다).
+  const SOUND_APP_ID = "boss-challenge";
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: true, count8: false };
+  function soundGate(key) {
+    if (window.SoundToggles && typeof SoundToggles.isEnabled === "function") {
+      return SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS);
+    }
+    return SOUND_DEFAULTS[key] !== false && soundOn;
+  }
+  if (window.SoundToggles && typeof SoundToggles.mount === "function") {
+    SoundToggles.mount(SOUND_APP_ID, { timer: true, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+  }
+  // 8초 카운트 음성(기본 꺼짐): 토글을 켰을 때만 팔~일을 읽는다.
+  let lastCount8Sec = null;
+  function speakCount8(remain) {
+    const whole = Math.ceil(remain);
+    if (whole > 8) { lastCount8Sec = null; return; }
+    if (whole < 1 || whole === lastCount8Sec || !soundGate("count8")) return;
+    lastCount8Sec = whole;
+    try {
+      const u = new SpeechSynthesisUtterance(["", "일", "이", "삼", "사", "오", "육", "칠", "팔"][whole]);
+      u.lang = "ko-KR"; u.rate = 1.2; u.volume = 1.0;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
   const seq = window.StartSequence
     ? StartSequence.create({ soundOn: function () { return soundOn; } })
     : { run: function (o) { if (o && o.onStart) o.onStart(); return true; }, cancel: function () {} };
@@ -867,6 +894,7 @@
       lastTickAt = now;
       remainSec -= dt;
       elapsedSec += dt;
+      speakCount8(remainSec);
       if (remainSec <= 0) {
         remainSec = 0;
         renderBattle();
@@ -886,6 +914,9 @@
     pushState(); // 폰에 "준비 중" 표시
     const started = seq.run({
       delay: settings.startDelay,
+      appId: SOUND_APP_ID,
+      soundDefaults: SOUND_DEFAULTS,
+      startWhistle: true,
       onPhase: function () {},
       onStart: function () {
         startPending = false;
@@ -933,7 +964,7 @@
     stopTick();
     renderBattle();
     pushState();
-    if (cleared) sfx.fanfare(); else sfx.fail();
+    if (soundGate("endWhistle")) { if (cleared) sfx.fanfare(); else sfx.fail(); }
     const remainPct = settings.maxHp > 0 ? Math.round((hp / settings.maxHp) * 100) : 0;
     $("resultTitle").textContent = cleared ? "🎉 보스 클리어!" : "💪 아쉬워요! 다음엔 꼭!";
     $("resultSub").textContent = cleared

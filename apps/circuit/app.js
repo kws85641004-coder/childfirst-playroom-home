@@ -46,6 +46,35 @@
   let segIndex = 0, segmentRemain = 0;
   let running = false, finished = false, started = false;
   const startSeq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
+
+  // 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로.
+  // 출발 휘슬은 기존에 없어 기본 꺼짐(켜면 시작 시퀀스가 재생한다).
+  const SOUND_APP_ID = "circuit";
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: true, count8: voiceNumbers };
+  function soundGate(key) {
+    if (window.SoundToggles && typeof SoundToggles.isEnabled === "function") {
+      return SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS);
+    }
+    return SOUND_DEFAULTS[key] !== false && soundOn;
+  }
+  function soundStored(key) {
+    if (window.SoundToggles && typeof SoundToggles.get === "function") {
+      const v = SoundToggles.get(SOUND_APP_ID, SOUND_DEFAULTS);
+      if (v && typeof v[key] === "boolean") return v[key];
+    }
+    return null;
+  }
+  function soundSet(key, value) {
+    if (window.SoundToggles && typeof SoundToggles.set === "function") SoundToggles.set(SOUND_APP_ID, key, value);
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles && typeof SoundToggles.mount === "function") {
+      SoundToggles.mount(SOUND_APP_ID, { timer: true, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+    }
+  }
+  mountSoundToggles();
+  // 기존 숫자 음성 버튼과 count8 토글을 같은 값으로 유지한다.
+  function count8On() { const v = soundStored("count8"); return v === null ? voiceNumbers : v; }
   let endAt = 0, tickTimer = null, lastSpokenSec = null;
 
   function fitStage() {
@@ -132,6 +161,8 @@
   }
 
   function syncSetup() {
+    const storedCount8 = soundStored("count8");
+    if (storedCount8 !== null) voiceNumbers = storedCount8;
     roundInput.value = rounds;
     restInput.value = restSec;
     voiceBtn.textContent = "숫자 음성 " + (voiceNumbers ? "켜짐" : "꺼짐");
@@ -273,8 +304,10 @@
     stationName.classList.remove("rest");
     nextBanner.style.display = "none";
     syncRun();
-    if (window.FxSound && soundOn) FxSound.longAlarm();
-    else { tone(880, 260, 0, 0.12); tone(880, 260, 320, 0.12); tone(1174, 520, 640, 0.12); }
+    if (soundGate("endWhistle")) {
+      if (window.FxSound && soundOn) FxSound.longAlarm();
+      else { tone(880, 260, 0, 0.12); tone(880, 260, 320, 0.12); tone(1174, 520, 640, 0.12); }
+    }
   }
 
   function advance() {
@@ -303,11 +336,11 @@
     const whole = Math.ceil(segmentRemain);
     let speakWhole = null;
     let forceWake = false;
-    if (voiceNumbers && lastSpokenSec === null && segmentRemain > 8) {
+    if (count8On() && lastSpokenSec === null && segmentRemain > 8) {
       const leadMs = firstCountLeadMs(segmentRemain);
       if (leadMs > 0 && (segmentRemain - 8) * 1000 <= leadMs) { speakWhole = 8; forceWake = true; }
     }
-    if (speakWhole === null && voiceNumbers && whole <= 8 && whole >= 1 && whole !== lastSpokenSec) {
+    if (speakWhole === null && count8On() && whole <= 8 && whole >= 1 && whole !== lastSpokenSec) {
       speakWhole = whole;
     }
     if (speakWhole !== null) {
@@ -355,7 +388,7 @@
     restSec = Math.min(120, Math.max(0, Number(restInput.value) || 0));
     syncSetup();
   });
-  voiceBtn.addEventListener("click", () => { voiceNumbers = !voiceNumbers; syncSetup(); });
+  voiceBtn.addEventListener("click", () => { voiceNumbers = !count8On(); soundSet("count8", voiceNumbers); syncSetup(); });
   $("presetBasicBtn").addEventListener("click", () => applyBuiltin("basic"));
   $("presetTaekwondoBtn").addEventListener("click", () => applyBuiltin("taekwondo"));
   $("savePresetBtn").addEventListener("click", () => {
@@ -391,7 +424,7 @@
   startBtn.addEventListener("click", () => {
     if (running) { pauseRun(); return; }
     if ((!started || finished) && startSeq) {
-      startSeq.run({ delay: 1.5, onStart: () => beginRun() });
+      startSeq.run({ delay: 1.5, appId: SOUND_APP_ID, soundDefaults: SOUND_DEFAULTS, startWhistle: true, onStart: () => beginRun() });
     } else beginRun();
   });
   $("resetBtn").addEventListener("click", () => { if (startSeq) startSeq.cancel(); resetRun(); });

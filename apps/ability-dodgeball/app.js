@@ -80,6 +80,36 @@
   let running = false, paused = false;
   let lastSpoken = -1;
 
+  // 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로.
+  // 출발 휘슬은 기존에 없어 기본 꺼짐(켜면 시작 시퀀스가 재생한다).
+  const SOUND_APP_ID = "ability-dodgeball";
+  const SOUND_DEFAULTS = { readyVoice: false, startVoice: false, startWhistle: false, endWhistle: true, count8: voiceOn };
+  function soundGate(key) {
+    if (window.SoundToggles && typeof SoundToggles.isEnabled === "function") {
+      return SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS);
+    }
+    return SOUND_DEFAULTS[key] !== false && soundOn;
+  }
+  function soundStored(key) {
+    if (window.SoundToggles && typeof SoundToggles.get === "function") {
+      const v = SoundToggles.get(SOUND_APP_ID, SOUND_DEFAULTS);
+      if (v && typeof v[key] === "boolean") return v[key];
+    }
+    return null;
+  }
+  function soundSet(key, value) {
+    if (window.SoundToggles && typeof SoundToggles.set === "function") SoundToggles.set(SOUND_APP_ID, key, value);
+  }
+
+  function mountSoundToggles() {
+    if (window.SoundToggles && typeof SoundToggles.mount === "function") {
+      SoundToggles.mount(SOUND_APP_ID, { timer: true, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+    }
+  }
+  mountSoundToggles();
+  // 준비·시작 음성은 기존에 없어 기본 꺼짐. 기존 숫자 음성 버튼과 count8을 같은 값으로 유지한다.
+  function count8On() { const v = soundStored("count8"); return v === null ? voiceOn : v; }
+
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify({ powers, matchSec, voiceOn })); } catch (e) {}
   }
@@ -104,6 +134,8 @@
     syncVoiceButtons();
   }
   function syncVoiceButtons() {
+    const storedCount8 = soundStored("count8");
+    if (storedCount8 !== null) voiceOn = storedCount8;
     ["voiceBtn", "pickVoiceBtn", "battleVoiceBtn"].forEach((id) => {
       const btn = $(id);
       btn.textContent = "숫자 음성 " + (voiceOn ? "켜짐" : "꺼짐");
@@ -348,7 +380,7 @@
     remainSec--;
     if (remainSec <= 10 && remainSec >= 1) {
       tone(1046, 140, 0, 0.09);
-      if (voiceOn && lastSpoken !== remainSec) {
+      if (count8On() && lastSpoken !== remainSec) {
         lastSpoken = remainSec;
         speak(String(remainSec));
       }
@@ -357,7 +389,7 @@
       remainSec = 0;
       stopTimer();
       // 종료 휘슬
-      if(soundOn&&window.FxSound&&FxSound.longAlarm)FxSound.longAlarm();else{tone(2093,700,0,0.12);tone(2093,900,800,0.12);}
+      if(soundGate("endWhistle")){if(soundOn&&window.FxSound&&FxSound.longAlarm)FxSound.longAlarm();else{tone(2093,700,0,0.12);tone(2093,900,800,0.12);}}
       showToast("경기 종료!");
     }
     syncBattle();
@@ -368,7 +400,7 @@
   $("plusBtn").addEventListener("click", () => setMatchSec(matchSec + 10));
   $("timeInput").addEventListener("change", (e) => setMatchSec(Number(e.target.value)));
   ["voiceBtn", "pickVoiceBtn", "battleVoiceBtn"].forEach((id) => {
-    $(id).addEventListener("click", () => { voiceOn = !voiceOn; save(); syncVoiceButtons(); });
+    $(id).addEventListener("click", () => { voiceOn = !count8On(); soundSet("count8", voiceOn); save(); syncVoiceButtons(); });
   });
   $("startPickBtn").addEventListener("click", () => {
     if (powers.filter((p) => p.enabled).length < 3) {

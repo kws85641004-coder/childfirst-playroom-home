@@ -8,6 +8,37 @@
     tvPad = Boolean(home.tvPad);
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
+
+  /* 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로. 정답 동작 이름 읽기는 별도 동작이라 준비 음성 토글과 분리해 유지한다. */
+  const SOUND_APP_ID = "poomsae-look";
+  const SOUND_DEFAULTS = { readyVoice: false, startVoice: false, startWhistle: false, endWhistle: false };
+  function soundToggleOn(key) {
+    return !!(window.SoundToggles && SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS));
+  }
+  function speakToggleWord(word, key, onend) {
+    if (!soundToggleOn(key) || !("speechSynthesis" in window)) { if (onend) onend(); return; }
+    try {
+      const utter = new SpeechSynthesisUtterance(word);
+      utter.lang = "ko-KR";
+      utter.rate = 1.0;
+      if (onend) { utter.onend = onend; utter.onerror = onend; }
+      speechSynthesis.speak(utter);
+    } catch (e) { if (onend) onend(); }
+  }
+  function announceSoundStart() {
+    // 준비 종료 뒤 시작을 이어야 블루투스 깨우기 대기가 준비 음성을 버리지 않는다.
+    speakToggleWord("준비", "readyVoice", () => speakToggleWord("시작", "startVoice"));
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+  }
+  function playSoundEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+  }
+  function mountSoundToggle() {
+    if (!window.SoundToggles || typeof SoundToggles.mountButton !== "function") return;
+    const host = document.getElementById("soundToggleMount");
+    const el = SoundToggles.mountButton(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS });
+    if (el && el.nodeType === 1 && !el.parentNode && host) host.appendChild(el);
+  }
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
   document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
@@ -122,6 +153,7 @@
     tone(880, 220, 0, 0.1);
     tone(1174, 380, 240, 0.1);
     speak(motion.label);
+    playSoundEndWhistle();
     scheduleAuto();
   }
   function nextQuestion() {
@@ -134,6 +166,7 @@
     historyIdx = history.length - 1;
     questionNo = historyIdx + 1;
     showQuestion();
+    announceSoundStart();
   }
 
   mainBtn.addEventListener("click", () => {
@@ -166,6 +199,7 @@
   if ("serviceWorker" in navigator) {
     addEventListener("load", () => navigator.serviceWorker.register("../../sw.js").catch(() => {}));
   }
+  mountSoundToggle();
   fitStage();
   syncControls();
 })();

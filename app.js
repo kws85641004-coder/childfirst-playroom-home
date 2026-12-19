@@ -544,7 +544,8 @@
   //  "templates"처럼 구간이 아닌 부분 문자열은 매칭하지 않는다.)
   var RECOVER_KEEP_KEYS = new Set([
     "dojo-spec-session", // PIN 잠금 해제 세션: 수업 중 재입력 부담을 만들지 않게 보존
-    "ifirst_face_unlocked" // 얼굴 출석 잠금 해제 세션: 위와 동일
+    "ifirst_face_unlocked", // 얼굴 출석 잠금 해제 세션: 위와 동일
+    "ifirst_sound_toggles_v1" // 앱별 소리 토글(준비/시작 음성·출발/종료 휘슬·8초 카운트) 보존 보장
   ]);
   function recoverTransientKey(key) {
     if (!key || RECOVER_KEEP_KEYS.has(key)) return false;

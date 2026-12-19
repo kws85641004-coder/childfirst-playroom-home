@@ -40,6 +40,47 @@
   let remainingSec = durationSec;
   let running = false, finished = false, startingWithVoice = false;
   const seq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
+
+  // 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로.
+  // 출발 휘슬은 기존에 없어 기본 꺼짐(켜면 시작 시퀀스가 재생한다).
+  const SOUND_APP_ID = "reaction";
+  const SOUND_DEFAULTS = { readyVoice: voiceReady, startVoice: voiceReady, startWhistle: false, endWhistle: true, count8: false };
+  function soundGate(key) {
+    if (window.SoundToggles && typeof SoundToggles.isEnabled === "function") {
+      return SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS);
+    }
+    return SOUND_DEFAULTS[key] !== false && soundOn;
+  }
+  function soundStored(key) {
+    if (window.SoundToggles && typeof SoundToggles.get === "function") {
+      const v = SoundToggles.get(SOUND_APP_ID, SOUND_DEFAULTS);
+      if (v && typeof v[key] === "boolean") return v[key];
+    }
+    return null;
+  }
+  function soundSet(key, value) {
+    if (window.SoundToggles && typeof SoundToggles.set === "function") SoundToggles.set(SOUND_APP_ID, key, value);
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles && typeof SoundToggles.mount === "function") {
+      SoundToggles.mount(SOUND_APP_ID, { timer: true, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+    }
+  }
+  mountSoundToggles();
+
+  // 8초 카운트 음성(기본 꺼짐): 토글을 켰을 때만 팔~일을 읽는다.
+  let lastCount8Sec = null;
+  function speakCount8(remain) {
+    const whole = Math.ceil(remain);
+    if (whole > 8) { lastCount8Sec = null; return; }
+    if (whole < 1 || whole === lastCount8Sec || !soundGate("count8")) return;
+    lastCount8Sec = whole;
+    try {
+      const u = new SpeechSynthesisUtterance(["", "일", "이", "삼", "사", "오", "육", "칠", "팔"][whole]);
+      u.lang = "ko-KR"; u.rate = 1.2; u.volume = 1.0;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
   let tickTimer = null, actionTimer = null, endAt = 0, lastAction = "";
 
   function fitStage() {
@@ -104,6 +145,8 @@
   }
 
   function syncSetup() {
+    const storedReady = soundStored("readyVoice"), storedStart = soundStored("startVoice");
+    if (storedReady !== null || storedStart !== null) voiceReady = Boolean(storedReady || storedStart);
     timeValue.textContent = fmtPad(durationSec);
     directInput.value = durationSec;
     voiceBtn.textContent = "준비·시작 음성 " + (voiceReady ? "켜짐" : "꺼짐");
@@ -216,19 +259,21 @@
     stopTimers();
     showAction("종료!", true);
     syncRun();
-    if(soundOn&&window.FxSound&&FxSound.longAlarm)FxSound.longAlarm();else{tone(880,260,0,0.12);tone(880,260,320,0.12);tone(1174,520,640,0.12);}
+    if(soundGate("endWhistle")){if(soundOn&&window.FxSound&&FxSound.longAlarm)FxSound.longAlarm();else{tone(880,260,0,0.12);tone(880,260,320,0.12);tone(1174,520,640,0.12);}}
   }
 
   function beginRun() {
     if (finished || remainingSec <= 0) {
       remainingSec = durationSec;
       finished = false;
+      lastCount8Sec = null;
     }
     running = true;
     endAt = Date.now() + remainingSec * 1000;
     stopTimers();
     tickTimer = setInterval(() => {
       remainingSec = Math.max(0, (endAt - Date.now()) / 1000);
+      speakCount8(remainingSec);
       syncRun();
       if (remainingSec <= 0) finishRun();
     }, 100);
@@ -262,7 +307,7 @@
   $("minus10Btn").addEventListener("click", () => setDuration(durationSec - 10));
   $("plus10Btn").addEventListener("click", () => setDuration(durationSec + 10));
   directInput.addEventListener("change", () => setDuration(Number(directInput.value)));
-  voiceBtn.addEventListener("click", () => { voiceReady = !voiceReady; syncSetup(); });
+  voiceBtn.addEventListener("click", () => { voiceReady = !voiceReady; soundSet("readyVoice", voiceReady); soundSet("startVoice", voiceReady); syncSetup(); });
   document.querySelectorAll("#startDelayRow [data-start-delay]").forEach((btn) => {
     btn.addEventListener("click", () => { startDelay = Number(btn.dataset.startDelay); syncSetup(); });
   });
@@ -301,11 +346,14 @@
   });
   startBtn.addEventListener("click", () => {
     if (running || startingWithVoice) return;
-    if (voiceReady && seq && (finished || remainingSec >= durationSec)) {
+    if (seq && (voiceReady || soundStored("readyVoice") || soundStored("startVoice") || soundStored("startWhistle")) && (finished || remainingSec >= durationSec)) {
       startingWithVoice = true;
       syncRun();
       seq.run({
         delay: startDelay,
+        appId: SOUND_APP_ID,
+        soundDefaults: SOUND_DEFAULTS,
+        startWhistle: true,
         waitStartVoice: true,
         onPhase: (phase) => { if (phase === "start") showAction("시작!", false); },
         onStart: () => { startingWithVoice = false; beginRun(); }

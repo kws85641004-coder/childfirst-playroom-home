@@ -30,6 +30,33 @@
     }
   } catch (e) {}
 
+  /* 소리 토글: 기본값=기존 동작 (공용 assets/sound-toggles.js) */
+  const SOUND_APP_ID = "dice";
+  const SOUND_DEFAULTS = { readyVoice: false, startVoice: false, startWhistle: false, endWhistle: false };
+  function soundToggleOn(key) {
+    return window.SoundToggles
+      ? SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS)
+      : soundOn && SOUND_DEFAULTS[key] === true;
+  }
+  function playStartWhistle() {
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("startWhistle") && window.FxSound) FxSound.whistle();
+  }
+  function playEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("endWhistle") && window.FxSound) FxSound.longAlarm();
+  }
+  function speakToggleVoice(key, text) {
+    if (!soundToggleOn(key) || !("speechSynthesis" in window)) return;
+    try {
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "ko-KR"; u.rate = 1.0; u.volume = 1.0;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles) SoundToggles.mount(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+  }
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
   document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
@@ -152,6 +179,9 @@
 
   function roll() {
     if (rolling) return;
+    speakToggleVoice("readyVoice", "준비"); // 기본 꺼짐
+    speakToggleVoice("startVoice", "시작"); // 기본 꺼짐
+    playStartWhistle(); // 기본 꺼짐
     rolling = true;
     rollBtn.disabled = true;
     missions = currentMissions().map((m, i) => m || DEFAULT_MISSIONS[i]);
@@ -177,6 +207,7 @@
       resultMission.style.fontSize = (len <= 8 ? 150 : len <= 12 ? 122 : len <= 16 ? 100 : 82) + "px";
       resultFormula.textContent = count === 2 ? `${values[0]} + ${values[1]} = ${total}` : `${total}`;
       showView("result");
+      playEndWhistle(); // 기본 꺼짐
       tone(880, 220, 0, 0.12);
       tone(1174, 420, 240, 0.12);
     }, 1550);
@@ -196,6 +227,7 @@
     addEventListener("load", () => navigator.serviceWorker.register("../../sw.js").catch(() => {}));
   }
   fitStage();
+  mountSoundToggles();
   buildMissionGrid();
   showView("setup");
 })();

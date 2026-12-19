@@ -7,6 +7,25 @@
     tvPad = Boolean(home.tvPad);
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
+  /* 소리 토글: 기본값=기존 동작 (공용 assets/sound-toggles.js) */
+  const SOUND_APP_ID = "count";
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: false };
+  function soundToggleOn(key) {
+    return window.SoundToggles
+      ? SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS)
+      : soundOn && SOUND_DEFAULTS[key] === true;
+  }
+  function playStartWhistle() {
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("startWhistle") && window.FxSound) FxSound.whistle();
+  }
+  function playEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("endWhistle") && window.FxSound) FxSound.longAlarm();
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles) SoundToggles.mount(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+  }
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
   document.querySelectorAll(".modal-overlay,.modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
@@ -184,6 +203,7 @@
     $("resultDetail").textContent = exercises.map((e) => `${e.name} ${e.target}회`).join(" · ");
     mainView.style.display = "none";
     doneView.style.display = "";
+    playEndWhistle(); // 기본 꺼짐: 종목 완료 멜로디는 그대로
   }
   function resetAll() {
     cancelSeq();
@@ -202,8 +222,9 @@
     if (!hasStarted && seq) {
       preparing = true;
       render();
-      seq.run({ delay: startDelay, onStart: () => {
+      seq.run({ appId: SOUND_APP_ID, soundDefaults: SOUND_DEFAULTS, delay: startDelay, onStart: () => {
         preparing = false;
+        playStartWhistle(); // 기본 꺼짐: 카운트 신호음은 게이트하지 않음
         hasStarted = true;
         running = true;
         schedule();
@@ -416,6 +437,7 @@
     save(); renderSettings(); render();
   });
 
+  mountSoundToggles();
   render();
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("../../sw.js").catch(() => {});

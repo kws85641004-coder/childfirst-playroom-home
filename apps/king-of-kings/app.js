@@ -28,6 +28,25 @@
     if ([0.5, 1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay; rosterText=s.rosterText||'';
   } catch (e) {}
 
+  /* 소리 토글: 기본값=기존 동작 (공용 assets/sound-toggles.js) */
+  const SOUND_APP_ID = "king-of-kings";
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: true };
+  function soundToggleOn(key) {
+    return window.SoundToggles
+      ? SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS)
+      : soundOn && SOUND_DEFAULTS[key] === true;
+  }
+  function playStartWhistle() {
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("startWhistle") && window.FxSound) FxSound.whistle();
+  }
+  function playEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("endWhistle") && window.FxSound) FxSound.longAlarm();
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles) SoundToggles.mount(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+  }
   const $ = (id) => document.getElementById(id);
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
@@ -200,7 +219,7 @@
     $("rankList").innerHTML=ranked.map((p,i)=>`${i+1}위 ${esc(p.name)}${p.outAt!==null?" · "+fmt(p.outAt)+" 탈락":""}`).join("<br>");
     $("winnerDetail").textContent=`최종 경과 시간 ${fmt(elapsed)} · 동작 ${actionCount}개`;
     $("winnerOverlay").classList.add("open");
-    if(window.FxSound&&soundOn)FxSound.longAlarm();
+    if(soundToggleOn("endWhistle")&&window.FxSound&&soundOn)FxSound.longAlarm();
     syncRun();
   }
   function resetRun() {
@@ -259,6 +278,7 @@
     phase = "running";
     runStartedAt = Date.now();
     if (first) {
+      playStartWhistle(); // 기본 꺼짐
       switchAction(true);
     } else {
       switchEndAt = Date.now() + switchRemain * 1000;
@@ -326,6 +346,7 @@
     preparing = true;
     syncRun();
     seq.run({
+      appId: SOUND_APP_ID, soundDefaults: SOUND_DEFAULTS,
       delay: startDelay,
       onStart: () => { preparing = false; beginRun(); }
     });
@@ -350,6 +371,7 @@
     addEventListener("load", () => navigator.serviceWorker.register("../../sw.js").catch(() => {}));
   }
   fitStage();
+  mountSoundToggles();
   buildActions();
   syncSetup();
   resetRun();

@@ -49,6 +49,33 @@
   let hasStarted = false;
   const startSeq = window.StartSequence ? StartSequence.create({ soundOn: () => soundOn }) : null;
 
+  // 소리 토글(공용 assets/sound-toggles.js): 기본값은 기존 동작 그대로.
+  // 출발 휘슬은 기존에 없어 기본 꺼짐(켜면 시작 시퀀스가 재생한다).
+  const SOUND_APP_ID = "class-timer";
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: true, count8: true };
+  function soundGate(key) {
+    if (window.SoundToggles && typeof SoundToggles.isEnabled === "function") {
+      return SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS);
+    }
+    return SOUND_DEFAULTS[key] !== false && soundOn;
+  }
+  function soundStored(key) {
+    if (window.SoundToggles && typeof SoundToggles.get === "function") {
+      const v = SoundToggles.get(SOUND_APP_ID, SOUND_DEFAULTS);
+      if (v && typeof v[key] === "boolean") return v[key];
+    }
+    return null;
+  }
+  function soundSet(key, value) {
+    if (window.SoundToggles && typeof SoundToggles.set === "function") SoundToggles.set(SOUND_APP_ID, key, value);
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles && typeof SoundToggles.mount === "function") {
+      SoundToggles.mount(SOUND_APP_ID, { timer: true, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+    }
+  }
+  mountSoundToggles();
+
   function fitStage() {
     const vw = viewportWrap.clientWidth || window.innerWidth;
     const vh = viewportWrap.clientHeight || window.innerHeight;
@@ -140,8 +167,10 @@
     remainingSec = 0;
     syncRun();
     showView("end");
-    if (window.FxSound && soundOn) FxSound.longAlarm();
-    else { beep(880, 260, 0); beep(880, 260, 320); beep(1174, 520, 640); }
+    if (soundGate("endWhistle")) {
+      if (window.FxSound && soundOn) FxSound.longAlarm();
+      else { beep(880, 260, 0); beep(880, 260, 320); beep(1174, 520, 640); }
+    }
   }
 
   // 8초 카운트 첫 숫자(팔) 지연 보정: 긴 침묵 뒤에는 블루투스 깨우기 선행
@@ -161,11 +190,11 @@
     const whole = Math.ceil(remainingSec);
     let speakWhole = null;
     let forceWake = false;
-    if (soundOn && lastBeepSec === null && remainingSec > 8) {
+    if (soundOn && soundGate("count8") && lastBeepSec === null && remainingSec > 8) {
       const leadMs = firstCountLeadMs(remainingSec);
       if (leadMs > 0 && (remainingSec - 8) * 1000 <= leadMs) { speakWhole = 8; forceWake = true; }
     }
-    if (speakWhole === null && soundOn && whole <= 8 && whole >= 1 && whole !== lastBeepSec) {
+    if (speakWhole === null && soundOn && soundGate("count8") && whole <= 8 && whole >= 1 && whole !== lastBeepSec) {
       speakWhole = whole;
     }
     if (speakWhole !== null) {
@@ -232,7 +261,7 @@
   startPauseBtn.addEventListener("click", () => {
     if (running) { pause(); return; }
     if (!hasStarted && startSeq) {
-      startSeq.run({ delay: 1.5, onStart: () => { hasStarted = true; start(); } });
+      startSeq.run({ delay: 1.5, appId: SOUND_APP_ID, soundDefaults: SOUND_DEFAULTS, startWhistle: true, onStart: () => { hasStarted = true; start(); } });
     } else start();
   });
   document.getElementById("runMinus30Btn").addEventListener("click", () => {
@@ -267,7 +296,7 @@
     remainingSec = durationSec;
     showView("run");
     hasStarted = false;
-    if (startSeq) startSeq.run({ delay: 1.5, onStart: () => { hasStarted = true; start(); } });
+    if (startSeq) startSeq.run({ delay: 1.5, appId: SOUND_APP_ID, soundDefaults: SOUND_DEFAULTS, startWhistle: true, onStart: () => { hasStarted = true; start(); } });
     else start();
   });
   document.getElementById("endExitBtn").addEventListener("click", () => {

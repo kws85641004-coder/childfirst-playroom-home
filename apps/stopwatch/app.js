@@ -24,6 +24,25 @@
     };
   } catch (e) {}
 
+  /* 소리 토글: 기본값=기존 동작 (공용 assets/sound-toggles.js) */
+  const SOUND_APP_ID = "stopwatch";
+  const SOUND_DEFAULTS = { readyVoice: settings.voiceReady, startVoice: settings.voiceReady, startWhistle: false, endWhistle: false };
+  function soundToggleOn(key) {
+    return window.SoundToggles
+      ? SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS)
+      : soundOn && SOUND_DEFAULTS[key] === true;
+  }
+  function playStartWhistle() {
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("startWhistle") && window.FxSound) FxSound.whistle();
+  }
+  function playEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("endWhistle") && window.FxSound) FxSound.longAlarm();
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles) SoundToggles.mount(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+  }
   function saveSettings() {
     try { localStorage.setItem(SW_KEY, JSON.stringify(settings)); } catch (e) {}
   }
@@ -219,7 +238,18 @@
   formatMinSecBtn.addEventListener("click", () => { settings.showDecimal = false; saveSettings(); syncSetup(); });
   formatDecimalBtn.addEventListener("click", () => { settings.showDecimal = true; saveSettings(); syncSetup(); });
   voiceEvery10Btn.addEventListener("click", () => { settings.voiceEvery10 = !settings.voiceEvery10; saveSettings(); syncSetup(); });
-  voiceReadyBtn.addEventListener("click", () => { settings.voiceReady = !settings.voiceReady; saveSettings(); syncSetup(); });
+  voiceReadyBtn.addEventListener("click", () => {
+    settings.voiceReady = !settings.voiceReady;
+    SOUND_DEFAULTS.readyVoice = settings.voiceReady;
+    SOUND_DEFAULTS.startVoice = settings.voiceReady;
+    saveSettings(); syncSetup();
+    // 기존 버튼과 소리 토글 칩 동기화
+    if (window.SoundToggles) {
+      SoundToggles.set(SOUND_APP_ID, "readyVoice", settings.voiceReady, SOUND_DEFAULTS);
+      SoundToggles.set(SOUND_APP_ID, "startVoice", settings.voiceReady, SOUND_DEFAULTS);
+      mountSoundToggles();
+    }
+  });
   document.getElementById("clearRecordsBtn").addEventListener("click", () => {
     settings.records = [];
     saveSettings();
@@ -244,20 +274,22 @@
       return;
     }
     if (startingWithVoice) return;
-    if (settings.voiceReady && soundOn && accumulatedMs === 0) {
+    if (soundOn && accumulatedMs === 0 && (soundToggleOn("readyVoice") || soundToggleOn("startVoice"))) {
       startingWithVoice = true;
       startPauseBtn.textContent = "준비 중";
       if (window.StartSequence) {
         if (!window.__swSeq) window.__swSeq = StartSequence.create({ soundOn: function () { return soundOn; } });
-        window.__swSeq.run({ onStart: function () { startingWithVoice = false; beginRun(); } });
+        window.__swSeq.run({ appId: SOUND_APP_ID, soundDefaults: SOUND_DEFAULTS, onStart: function () { startingWithVoice = false; playStartWhistle(); beginRun(); } });
         return;
       }
       speak("준비, 시작", () => {
         startingWithVoice = false;
+        playStartWhistle();
         beginRun();
       });
       return;
     }
+    if (accumulatedMs === 0) playStartWhistle(); // 기본 꺼짐
     beginRun();
   });
 
@@ -279,6 +311,7 @@
     if (running) pauseRun();
     syncSetup();
     showView("setup");
+    playEndWhistle(); // 기본 꺼짐
     showToast("계측을 종료했습니다");
   });
 
@@ -306,6 +339,7 @@
   }
 
   fitStage();
+  mountSoundToggles();
   syncSetup();
   syncRun();
   showView("setup");

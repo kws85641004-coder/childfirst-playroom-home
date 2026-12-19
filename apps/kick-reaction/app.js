@@ -20,6 +20,25 @@
   } catch (e) {}
   document.documentElement.style.setProperty("--tv-pad", tvPad ? "28px" : "0px");
 
+  /* 소리 토글: 기본값=기존 동작 (공용 assets/sound-toggles.js) */
+  var SOUND_APP_ID = "kick-reaction";
+  var SOUND_DEFAULTS = { readyVoice: true, startVoice: false, startWhistle: true, endWhistle: true };
+  function soundToggleOn(key) {
+    return window.SoundToggles
+      ? SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS)
+      : soundOn && SOUND_DEFAULTS[key] === true;
+  }
+  function playStartWhistle() {
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("startWhistle") && window.FxSound) FxSound.whistle();
+  }
+  function playEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("endWhistle") && window.FxSound) FxSound.longAlarm();
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles) SoundToggles.mountButton(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS });
+  }
   function $(id) { return document.getElementById(id); }
   var viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
 
@@ -442,6 +461,7 @@
   }
 
   // ================= TV 호스트 =================
+  mountSoundToggles(); // 호스트 전용 (?join=1은 위에서 반환)
   function fitStage() {
     var s = Math.min((viewportWrap.clientWidth || innerWidth) / 1280,
       (viewportWrap.clientHeight || innerHeight) / 800);
@@ -740,7 +760,7 @@
     renderBanner();
     renderTeams();
     syncResetState(); // 새 판 시작마다 폰 표시·쿨다운 초기화
-    speak("준비");
+    if (soundToggleOn("readyVoice")) speak("준비");
     var delay = 1500 + Math.random() * 3000; // 1.5~4.5초 랜덤
     signalTimer = setTimeout(fireSignal, delay);
   }
@@ -753,8 +773,11 @@
     renderBanner();
     renderTeams();
     broadcastState();
-    if (soundOn && window.FxSound && FxSound.whistle) FxSound.whistle();
-    else tone(2200, 420, 0.3);
+    if (soundToggleOn("startWhistle")) {
+      if (soundOn && window.FxSound && FxSound.whistle) FxSound.whistle();
+      else tone(2200, 420, 0.3);
+    }
+    if (soundToggleOn("startVoice")) speak("시작"); // 기본 꺼짐
     deadlineTimer = setTimeout(endRound, SIGNAL_WINDOW_MS);
   }
 
@@ -818,8 +841,10 @@
     showView("result");
     renderResult();
     broadcastState();
-    if (soundOn && window.FxSound && FxSound.longAlarm) FxSound.longAlarm();
-    else { tone(784, 220, 0.14, 0); tone(988, 220, 0.14, 180); tone(1175, 380, 0.14, 360); }
+    if (soundToggleOn("endWhistle")) {
+      if (soundOn && window.FxSound && FxSound.longAlarm) FxSound.longAlarm();
+      else { tone(784, 220, 0.14, 0); tone(988, 220, 0.14, 180); tone(1175, 380, 0.14, 360); }
+    }
   }
 
   // ---- 진행 화면 ----

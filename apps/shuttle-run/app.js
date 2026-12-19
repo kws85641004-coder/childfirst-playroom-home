@@ -27,6 +27,25 @@
     if ([0.5, 1, 1.5, 2, 2.5].includes(s.startDelay)) startDelay = s.startDelay;
   } catch (e) {}
 
+  /* 소리 토글: 기본값=기존 동작 (공용 assets/sound-toggles.js) */
+  const SOUND_APP_ID = "shuttle-run";
+  const SOUND_DEFAULTS = { readyVoice: true, startVoice: true, startWhistle: false, endWhistle: true };
+  function soundToggleOn(key) {
+    return window.SoundToggles
+      ? SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS)
+      : soundOn && SOUND_DEFAULTS[key] === true;
+  }
+  function playStartWhistle() {
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("startWhistle") && window.FxSound) FxSound.whistle();
+  }
+  function playEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("endWhistle") && window.FxSound) FxSound.longAlarm();
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles) SoundToggles.mountButton(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS });
+  }
   const $ = (id) => document.getElementById(id);
   const viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
   document.querySelectorAll(".modal-backdrop,.winner-overlay,.result-overlay").forEach((el) => stage.appendChild(el));
@@ -163,8 +182,10 @@
     if (tickTimer) clearInterval(tickTimer);
     tickTimer = null;
     syncRun();
-    if (window.FxSound && soundOn) FxSound.longAlarm();
-    else { beep(880, 280, 0, 0.09); beep(880, 280, 340, 0.09); beep(1174, 560, 680, 0.09); }
+    if (soundToggleOn("endWhistle")) {
+      if (window.FxSound && soundOn) FxSound.longAlarm();
+      else { beep(880, 280, 0, 0.09); beep(880, 280, 340, 0.09); beep(1174, 560, 680, 0.09); }
+    }
     showToast(reason === "goal" ? `목표 ${goal}회 달성!` : "셔틀런 완료!");
   }
 
@@ -213,8 +234,9 @@
     if (phase === "idle" && seq) {
       preparing = true;
       syncRun();
-      seq.run({ delay: startDelay, onStart: () => {
+      seq.run({ appId: SOUND_APP_ID, soundDefaults: SOUND_DEFAULTS, delay: startDelay, onStart: () => {
         preparing = false;
+        playStartWhistle(); // 기본 꺼짐: 구간 삐 신호는 게임 신호라 게이트하지 않음
         phase = "running";
         segmentRemain = segmentDuration(level);
         startTimers();
@@ -286,6 +308,7 @@
     addEventListener("load", () => navigator.serviceWorker.register("../../sw.js").catch(() => {}));
   }
   fitStage();
+  mountSoundToggles();
   syncSetup();
   resetRun();
   document.addEventListener("visibilitychange",()=>{if(document.hidden&&phase==="running"){cancelSeq();pauseRun();}});

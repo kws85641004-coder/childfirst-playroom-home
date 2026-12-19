@@ -1,10 +1,11 @@
-const CACHE_NAME = "ifirst-playroom-home-v122";
+const CACHE_NAME = "ifirst-playroom-home-v123";
 const CORE_FILES = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./assets/bt-wake.js",
+  "./assets/sound-toggles.js",
   "./manifest.json",
   "./icon.svg",
   "./apps/class-timer/index.html",

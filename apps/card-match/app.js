@@ -56,6 +56,33 @@
     }
   } catch (e) {}
 
+  /* 소리 토글: 기본값=기존 동작 (공용 assets/sound-toggles.js) */
+  var SOUND_APP_ID = "card-match";
+  var SOUND_DEFAULTS = { readyVoice: false, startVoice: false, startWhistle: false, endWhistle: true };
+  function soundToggleOn(key) {
+    return window.SoundToggles
+      ? SoundToggles.isEnabled(SOUND_APP_ID, key, SOUND_DEFAULTS)
+      : soundOn && SOUND_DEFAULTS[key] === true;
+  }
+  function playStartWhistle() {
+    if (window.SoundToggles) SoundToggles.playStartWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("startWhistle") && window.FxSound) FxSound.whistle();
+  }
+  function playEndWhistle() {
+    if (window.SoundToggles) SoundToggles.playEndWhistle(SOUND_APP_ID, SOUND_DEFAULTS);
+    else if (soundToggleOn("endWhistle") && window.FxSound) FxSound.longAlarm();
+  }
+  function speakToggleVoice(key, text) {
+    if (!soundToggleOn(key) || !("speechSynthesis" in window)) return;
+    try {
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "ko-KR"; u.rate = 1.0; u.volume = 1.0;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function mountSoundToggles() {
+    if (window.SoundToggles) SoundToggles.mount(SOUND_APP_ID, { timer: false, defaults: SOUND_DEFAULTS, container: document.getElementById("soundToggleMount") });
+  }
   function $(id) { return document.getElementById(id); }
   var viewportWrap = $("viewportWrap"), stage = $("stage"), toastEl = $("toast");
   stage.appendChild(toastEl);
@@ -482,7 +509,7 @@
     playing = false;
     clearInterval(elapsedTimer); elapsedTimer = null;
     renderStatus();
-    if (soundOn && window.FxSound && FxSound.longAlarm) FxSound.longAlarm();
+    if (soundToggleOn("endWhistle") && soundOn && window.FxSound && FxSound.longAlarm) FxSound.longAlarm();
     var time = fmtTime(elapsedSec());
     var title, body;
     if (cfg.mode === "coop") {
@@ -509,6 +536,7 @@
   }
 
   function startGame() {
+    speakToggleVoice("readyVoice", "준비"); // 기본 꺼짐
     stopTimers();
     boards = [];
     turnTeam = 0;
@@ -563,6 +591,8 @@
     beginPlay();
   }
   function beginPlay() {
+    speakToggleVoice("startVoice", "시작"); // 기본 꺼짐
+    playStartWhistle(); // 기본 꺼짐
     playing = true;
     startedAt = Date.now();
     renderStatus();
@@ -593,6 +623,7 @@
     addEventListener("load", function () { navigator.serviceWorker.register("../../sw.js").catch(function () {}); });
   }
   fitStage();
+  mountSoundToggles();
   buildRewards();
   syncSetup();
 })();

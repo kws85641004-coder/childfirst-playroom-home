@@ -12,6 +12,11 @@
    - delay: 준비 음성 종료 후 대기 초 (0.5~2.0, 기본 1.0)
    - soundOn이 false면 음성·신호음 없이 대기 후 시작
    - 실행 중 중복 run()은 무시(락)
+   - 소리 토글(assets/sound-toggles.js): run({ appId, soundDefaults, startWhistle })로 연결한다.
+     readyVoice 꺼짐이면 준비 음성+대기를 생략하고, startVoice 꺼짐이면 시작 음성만
+     생략한다(타이밍 유지). 둘 다 꺼짐이고 출발 휘슬도 꺼짐/없음이면 블루투스 깨우기
+     선행 대기 없이 즉시 onStart. startWhistle===true일 때만 시작 시점에 출발 휘슬을
+     울린다(기본 false라 기존 앱 동작은 그대로). appId가 없으면 기존 동작 유지.
 */
 (function () {
   "use strict";
@@ -65,7 +70,9 @@
   function markAudio() {
     try { if (window.BtWake && typeof window.BtWake.markAudio === "function") window.BtWake.markAudio(); } catch (e) {}
   }
-  function speakReady(done, alive) {
+  /* 첫 소리(준비/시작 음성·출발 휘슬) 앞 블루투스 깨우기 선행 대기 후 next() 실행.
+     깨우기가 필요 없으면(끄기·상시·최근 소리 후) 그 자리에서 바로 실행한다. */
+  function wakeThen(next, alive) {
     var wake = btWake();
     if (wake) {
       var needWake = false;
@@ -75,14 +82,13 @@
           : (typeof wake.shouldWake === "function" && !!wake.shouldWake());
       } catch (e) { needWake = false; }
       if (!needWake) {
-        // 끄기·상시·최근 소리 후: 깨우기 promise를 거치지 않고 즉시 준비 음성.
-        if (!alive || alive()) speakReadyVoice(done);
+        if (!alive || alive()) next();
         return;
       }
       var proceed = function () {
         if (alive && !alive()) return; // 취소(리셋/나가기/일시정지) 뒤 늦은 음성 방지
-        markAudio(); // tts.js가 준비 음성에 깨우기를 또 걸지 않게
-        speakReadyVoice(done);
+        markAudio(); // tts.js가 첫 음성에 깨우기를 또 걸지 않게
+        next();
       };
       try {
         // cancelled로 resolve돼도 이 시퀀스가 살아 있으면 음성은 진행한다.
@@ -98,10 +104,36 @@
     } catch (e) {}
     if (preTick && window.FxSound) {
       FxSound.tone(1500, 90, 0, 0.12);
-      setTimeout(function () { if (!alive || alive()) speakReadyVoice(done); }, 290);
+      setTimeout(function () { if (!alive || alive()) next(); }, 290);
       return;
     }
-    speakReadyVoice(done);
+    next();
+  }
+  function speakReady(done, alive) {
+    wakeThen(function () { speakReadyVoice(done); }, alive);
+  }
+  /* 소리 토글 게이트: SoundToggles가 있으면 그걸 쓰고, 없으면 저장값을 직접 읽는다.
+     appId가 없는 기존 호출은 게이트 없이 기존 동작을 유지한다. */
+  function toggleEnabled(appId, key, defaults) {
+    if (!appId) return true;
+    if (window.SoundToggles && typeof window.SoundToggles.isEnabled === "function") {
+      return window.SoundToggles.isEnabled(appId, key, defaults);
+    }
+    try {
+      var home = JSON.parse(localStorage.getItem("ifirst_playroom_home_v1") || "{}");
+      if (home && home.soundOn === false) return false;
+      var all = JSON.parse(localStorage.getItem("ifirst_sound_toggles_v1") || "{}");
+      var saved = all && typeof all === "object" ? all[appId] : null;
+      if (saved && typeof saved[key] === "boolean") return saved[key];
+    } catch (e) {}
+    return !(defaults && defaults[key] === false);
+  }
+  function playStartWhistle(appId, defaults) {
+    if (appId && window.SoundToggles && typeof window.SoundToggles.playStartWhistle === "function") {
+      window.SoundToggles.playStartWhistle(appId, defaults);
+      return;
+    }
+    whistle();
   }
   function speakReadyVoice(done) {
     if (!("speechSynthesis" in window)) { done(); return; }
@@ -164,29 +196,65 @@
       var onStart = typeof runOpts.onStart === "function" ? runOpts.onStart : function () {};
       var onPhase = typeof runOpts.onPhase === "function" ? runOpts.onPhase : function () {};
       var alive = function () { return running && gen === generation; };
+      /* 소리 토글: appId가 있을 때만 게이트를 적용한다(없으면 기존 동작).
+         create()에 준 appId/soundDefaults/startWhistle도 폴백으로 받는다. */
+      var appId = runOpts.appId || opts.appId || null;
+      var soundDefaults = runOpts.soundDefaults || opts.soundDefaults || null;
+      var wantWhistle = runOpts.startWhistle === true || opts.startWhistle === true;
+      var on = soundOn();
+      var readyOn = on && toggleEnabled(appId, "readyVoice", soundDefaults);
+      var startOn = on && toggleEnabled(appId, "startVoice", soundDefaults);
+      var whistleOn = wantWhistle && on && toggleEnabled(appId, "startWhistle", soundDefaults);
       onPhase("ready");
-      var afterVoice = function () {
+      var startNow = function () {
+        if (!alive()) return;
+        onPhase("start");
+        if (runOpts.waitStartVoice === true && startOn) {
+          speakStart(function () {
+            if (!alive()) return;
+            running = false;
+            if (whistleOn) playStartWhistle(appId, soundDefaults);
+            onStart();
+          });
+        } else {
+          running = false;
+          if (startOn) speakStart();
+          if (whistleOn) playStartWhistle(appId, soundDefaults);
+          onStart();
+        }
+      };
+      if (!appId) {
+        /* 기존 호출: 준비 음성(소리 켬) -> 대기 -> 시작 음성+시작 그대로 */
+        var afterVoice = function () {
+          if (!alive()) return;
+          onPhase("wait");
+          timer = setTimeout(function () {
+            timer = null;
+            startNow();
+          }, delay * 1000);
+        };
+        if (on) speakReady(afterVoice, alive);
+        else afterVoice();
+        return true;
+      }
+      if (!readyOn && !startOn && !whistleOn) {
+        /* 낼 소리가 없으면 깨우기 선행 대기 없이 즉시 시작 */
+        startNow();
+        return true;
+      }
+      if (!readyOn) {
+        /* 준비 음성+대기 생략: 첫 소리(시작 음성/출발 휘슬) 앞 깨우기만 거친다 */
+        wakeThen(startNow, alive);
+        return true;
+      }
+      speakReady(function () {
         if (!alive()) return;
         onPhase("wait");
         timer = setTimeout(function () {
           timer = null;
-          if (!alive()) return;
-          onPhase("start");
-          if (runOpts.waitStartVoice === true && soundOn()) {
-            speakStart(function () {
-              if (!alive()) return;
-              running = false;
-              onStart();
-            });
-          } else {
-            running = false;
-            if (soundOn()) speakStart();
-            onStart();
-          }
+          startNow();
         }, delay * 1000);
-      };
-      if (soundOn()) speakReady(afterVoice, alive);
-      else afterVoice();
+      }, alive);
       return true;
     }
     return { run: run, cancel: cancel, isRunning: function () { return running; } };
