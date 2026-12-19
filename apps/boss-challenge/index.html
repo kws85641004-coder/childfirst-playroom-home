@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>보스 챌린지 · 아이퍼스트 플레이룸</title>
   <link rel="stylesheet" href="styles.css?v=83" />
   <link rel="manifest" href="../../manifest.json" />
@@ -133,6 +133,7 @@
   <!-- 모바일 센서 뷰 -->
   <div class="device-view" id="deviceView" style="display:none;">
     <div id="devicePick">
+      <button type="button" class="resume-btn" id="resumeBtn" style="display:none"></button>
       <div class="device-title">미트 센서</div>
       <div class="device-sub">내 팀을 골라 주세요</div>
       <div class="device-msg" id="deviceMsg"></div>
@@ -150,8 +151,15 @@
       <div class="device-sub">미트에 폰을 단단히 붙이세요.</div>
     </div>
     <div class="lock-overlay" id="lockOverlay" style="display:none;">
-      <div class="lock-icon">🔒</div><div class="lock-text">터치 잠금 중</div>
-      <div class="lock-sub" id="lockSub">해제하려면 3초간 길게 누르세요</div>
+      <div class="lock-icon" id="lockIcon">🔒</div>
+      <div class="lock-title" id="lockTitle">터치 잠금 중</div>
+      <div class="lock-hint" id="lockHint">🔓 3초 길게 눌러 잠금 해제</div>
+      <div class="lock-gauge" aria-hidden="true"><div class="lock-gauge-fill" id="lockGaugeFill"></div></div>
+      <div class="lock-actions" id="lockActions" style="display:none">
+        <button type="button" class="lock-action-btn" id="lockChangeBtn">팀 바꾸기</button>
+        <button type="button" class="lock-action-btn" id="lockExitBtn">나가기</button>
+        <button type="button" class="lock-action-btn lock-relock-btn" id="lockRelockBtn">🔒 다시 잠그기</button>
+      </div>
     </div>
   </div>
 

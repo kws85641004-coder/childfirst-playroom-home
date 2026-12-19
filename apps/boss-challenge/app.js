@@ -102,6 +102,7 @@
   // 현재 앱이 반응 대결일 때만 피크 대기 없이 임계값에서 즉시 전송한다.
   if (isDevice) {
     viewportWrap.style.display = "none";
+    document.documentElement.classList.add("join-mode");
     const deviceView = $("deviceView");
     deviceView.style.display = "flex";
     const room = params.get("room") || "";
@@ -111,6 +112,233 @@
     let lastResetSeq = null, lastSyncReset = false;
     let lastSendAt = 0, peak = 0, peakTimer = null;
     const titleEl = document.querySelector(".device-title");
+
+    // ---- 이어하기·자동 터치 잠금·WakeLock (모바일 공통 패턴) ----
+    // shared-sensor의 getResume/clearResume가 없으면 조용히 건너뛴다(방어 코드).
+    // 이어하기 입장은 dev.join(team, resumeInfo)로 gen을 넘긴다(구버전 join은 무시).
+    var resumeInfo = null;
+    var resumeRefreshGen = 0;
+    var joinInFlight = false;
+    var wakeLockObj = null;
+    var lockUnlocked = false;
+    var lockHold = null;
+    function setJoinMsg(text) { var el = $("deviceMsg"); if (el) el.textContent = text || ""; }
+    function clearResumeSafe() {
+      resumeRefreshGen++;
+      resumeInfo = null;
+      var b = $("resumeBtn"); if (b) b.style.display = "none";
+      try {
+        if (window.SharedSensor && typeof SharedSensor.clearResume === "function") SharedSensor.clearResume();
+      } catch (e) {}
+    }
+    function refreshResume() {
+      var btn = $("resumeBtn");
+      if (!btn) return;
+      var gen = ++resumeRefreshGen;
+      btn.style.display = "none";
+      resumeInfo = null;
+      if (!room || !window.SharedSensor || typeof SharedSensor.getResume !== "function") return;
+      var p;
+      try { p = SharedSensor.getResume(room); } catch (e) { return; }
+      Promise.resolve(p).then(function (info) {
+        if (gen !== resumeRefreshGen || mySlot || joinInFlight) return;
+        var team = info && Number(info.team != null ? info.team : info.slot);
+        if (!info || !isFinite(team) || team < 1 || team > 10 || Math.floor(team) !== team) return;
+        resumeInfo = info;
+        btn.textContent = "🔄 방금 하던 " + team + "팀 바로 이어하기";
+        btn.style.display = "block";
+      }).catch(function () {});
+    }
+    function acquireWakeLock() {
+      try {
+        if (!navigator.wakeLock || typeof navigator.wakeLock.request !== "function") return;
+        if (wakeLockObj) return;
+        navigator.wakeLock.request("screen").then(function (wl) {
+          wakeLockObj = wl;
+          if (wl && typeof wl.addEventListener === "function") {
+            wl.addEventListener("release", function () { if (wakeLockObj === wl) wakeLockObj = null; });
+          }
+          if (!mySlot) releaseWakeLock();
+        }).catch(function () {});
+      } catch (e) {}
+    }
+    function releaseWakeLock() {
+      var wl = wakeLockObj;
+      wakeLockObj = null;
+      if (wl) { try { var r = wl.release(); if (r && r.catch) r.catch(function () {}); } catch (e) {} }
+    }
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible" && mySlot) acquireWakeLock();
+    });
+    function setLockGauge(pct) {
+      var f = $("lockGaugeFill");
+      if (f) f.style.width = Math.max(0, Math.min(100, pct)) + "%";
+    }
+    function cancelLockHold() {
+      if (lockHold) {
+        if (lockHold.raf) cancelAnimationFrame(lockHold.raf);
+        lockHold = null;
+      }
+      setLockGauge(lockUnlocked ? 100 : 0);
+    }
+    function showTouchLock() {
+      lockUnlocked = false;
+      cancelLockHold();
+      $("lockIcon").textContent = "🔒";
+      $("lockTitle").textContent = "터치 잠금 중";
+      $("lockHint").textContent = "🔓 3초 길게 눌러 잠금 해제";
+      $("lockHint").style.display = "";
+      $("lockActions").style.display = "none";
+      setLockGauge(0);
+      $("lockOverlay").style.display = "flex";
+    }
+    function hideTouchLock() {
+      lockUnlocked = false;
+      cancelLockHold();
+      setLockGauge(0);
+      $("lockOverlay").style.display = "none";
+    }
+    function unlockTouchLock() {
+      lockUnlocked = true;
+      cancelLockHold();
+      $("lockIcon").textContent = "🔓";
+      $("lockTitle").textContent = "잠금 해제됨";
+      $("lockHint").textContent = "팀을 바꾸거나 나갈 수 있어요";
+      $("lockActions").style.display = "flex";
+      setLockGauge(100);
+    }
+    function lockHoldTick() {
+      if (!lockHold) return;
+      var pct = (Date.now() - lockHold.start) / 3000 * 100;
+      setLockGauge(pct);
+      if (pct >= 100) { lockHold = null; unlockTouchLock(); return; }
+      lockHold.raf = requestAnimationFrame(lockHoldTick);
+    }
+    function showSensorScreen(slot) {
+      mySlot = slot;
+      peak = 0; lastSendAt = 0;
+      if (peakTimer) { clearTimeout(peakTimer); peakTimer = null; }
+      clearDeviceDisplay();
+      $("deviceTeamBig").textContent = slot + "팀";
+      $("devicePick").style.display = "none";
+      $("devicePlay").style.display = "flex";
+      setJoinMsg("");
+      if (lastHostState) applyHostState(lastHostState);
+    }
+    function showTeamSelect(msg) {
+      mySlot = 0;
+      peak = 0;
+      if (peakTimer) { clearTimeout(peakTimer); peakTimer = null; }
+      $("devicePlay").style.display = "none";
+      $("devicePick").style.display = "flex";
+      setJoinMsg(msg || "");
+    }
+    function leaveToTeamSelect(msg) {
+      clearResumeSafe();
+      hideTouchLock();
+      releaseWakeLock();
+      try { if (typeof dev !== "undefined" && dev && typeof dev.leave === "function") dev.leave(); } catch (e) {}
+      showTeamSelect(msg);
+    }
+    function requestMotionPermission() {
+      try {
+        if (typeof DeviceMotionEvent !== "undefined" &&
+            typeof DeviceMotionEvent.requestPermission === "function") {
+          return DeviceMotionEvent.requestPermission().then(function (r) {
+            return r === "granted" ? "granted" : "denied";
+          }).catch(function () { return "denied"; });
+        }
+      } catch (e) {}
+      return Promise.resolve("not-needed");
+    }
+    function joinFlow(slot, isResume) {
+      if (typeof dev === "undefined" || !dev) { setJoinMsg("서버에 연결할 수 없어요."); return; }
+      // iOS 센서 권한은 클릭 제스처 안에서 동기적으로 요청해야 한다.
+      var permPromise = requestMotionPermission();
+      permPromise.then(function (perm) {
+        var doJoin = function () {
+          if (joinInFlight) return;
+          joinInFlight = true;
+          setJoinMsg("연결 중…");
+          var joinPromise;
+          try {
+            joinPromise = (isResume && resumeInfo) ? dev.join(slot, resumeInfo) : dev.join(slot);
+          } catch (e) { joinPromise = Promise.reject(e); }
+          Promise.resolve(joinPromise).then(function () {
+            joinInFlight = false;
+            resumeRefreshGen++;
+            resumeInfo = null;
+            var rb = $("resumeBtn"); if (rb) rb.style.display = "none";
+            showSensorScreen(slot);
+            acquireWakeLock();
+            if (perm === "denied") {
+              // 권한이 없으면 잠그지 않는다(센서 권한 버튼을 눌러야 하므로).
+              $("motionPermBtn").style.display = "block";
+            } else {
+              $("motionPermBtn").style.display = "none";
+              showTouchLock();
+            }
+          }).catch(function () {
+            joinInFlight = false;
+            setJoinMsg("입장에 실패했어요. 잠시 후 다시 눌러 주세요.");
+            if (isResume) refreshResume();
+          });
+        };
+        if (!isResume && window.SharedSensor && typeof SharedSensor.joinConfirm === "function") {
+          SharedSensor.joinConfirm(slot + "팀으로 입장할까요?\n이미 다른 기기가 연결돼 있으면 그 기기는 나가고 이 기기가 대신 연결돼요.", doJoin);
+        } else {
+          doJoin();
+        }
+      });
+    }
+    var resumeBtnEl = $("resumeBtn");
+    if (resumeBtnEl) resumeBtnEl.addEventListener("click", function () {
+      if (!resumeInfo) return;
+      joinFlow(Number(resumeInfo.team != null ? resumeInfo.team : resumeInfo.slot), true);
+    });
+    $("motionPermBtn").addEventListener("click", function () {
+      requestMotionPermission().then(function (perm) {
+        if (perm !== "denied") {
+          $("motionPermBtn").style.display = "none";
+          if (mySlot) showTouchLock();
+        }
+      });
+    });
+    $("lockBtn").addEventListener("click", function () { showTouchLock(); });
+    var lockEl = $("lockOverlay");
+    lockEl.addEventListener("pointerdown", function (e) {
+      if (lockUnlocked || lockHold) return;
+      e.preventDefault();
+      lockHold = { pointerId: e.pointerId, start: Date.now(), raf: 0 };
+      lockHold.raf = requestAnimationFrame(lockHoldTick);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (ev) {
+      lockEl.addEventListener(ev, function (e) {
+        if (lockHold && e.pointerId != null && lockHold.pointerId != null &&
+            e.pointerId !== lockHold.pointerId) return;
+        if (!lockUnlocked) cancelLockHold();
+      });
+    });
+    lockEl.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    lockEl.addEventListener("touchstart", function (e) {
+      if (!lockUnlocked) e.preventDefault();
+    }, { passive: false });
+    ["lockChangeBtn", "lockExitBtn", "lockRelockBtn"].forEach(function (id) {
+      $(id).addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+    });
+    $("lockChangeBtn").addEventListener("click", function (e) {
+      e.stopPropagation();
+      leaveToTeamSelect("팀을 다시 선택하세요.");
+    });
+    $("lockExitBtn").addEventListener("click", function (e) {
+      e.stopPropagation();
+      leaveToTeamSelect("나갔어요. 다시 입장하려면 팀을 선택하세요.");
+    });
+    $("lockRelockBtn").addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (mySlot) showTouchLock(); else hideTouchLock();
+    });
+    refreshResume();
 
     const grid = $("deviceTeamGrid");
     for (let i = 1; i <= 10; i++) {
@@ -189,15 +417,18 @@
     const dev = (window.SharedSensor && room) ? SharedSensor.createDevice("boss", room, {
       onHostState: applyHostState,
       onKicked(reason) {
+        if (reason === "kicked" || reason === "reset") clearResumeSafe();
         mySlot = 0;
         peak = 0;
         if (peakTimer) { clearTimeout(peakTimer); peakTimer = null; }
         clearDeviceDisplay();
         $("devicePlay").style.display = "none";
-        $("lockOverlay").style.display = "none";
+        hideTouchLock();
+        releaseWakeLock();
         const reconnect = () => {
           $("devicePick").style.display = "flex";
           setMsg(reason === "replaced" ? "다른 기기가 교체 입장했어요. 팀을 다시 골라 주세요." : "연결이 해제됐어요. 팀을 다시 골라 주세요.");
+          if (reason !== "kicked" && reason !== "reset") refreshResume();
         };
         if (window.showDisconnect) window.showDisconnect(reason, reconnect);
         else reconnect();
@@ -205,29 +436,8 @@
     }) : null;
     if (!dev) setMsg("방 정보가 없어요. TV 화면의 QR을 다시 스캔해 주세요.");
 
-    function joinTeam(slot) {
-      if (!dev) return;
-      SharedSensor.joinConfirm(slot+"팀으로 입장할까요?\n이미 사용 중인 팀이면 기존 기기가 나가고 교체 입장됩니다.",()=>{ setMsg("입장 중… (서버 첫 연결은 조금 걸릴 수 있어요)"); Promise.resolve(dev.join(slot)).then(() => {
-        mySlot = slot;
-        peak = 0; lastSendAt = 0;
-        if (peakTimer) { clearTimeout(peakTimer); peakTimer = null; }
-        clearDeviceDisplay();
-        $("deviceTeamBig").textContent = slot + "팀";
-        $("devicePick").style.display = "none";
-        $("devicePlay").style.display = "flex";
-        setMsg("");
-        if (lastHostState) applyHostState(lastHostState);
-        if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
-          $("motionPermBtn").style.display = "";
-        }
-      }).catch(() => setMsg("입장에 실패했어요. 잠시 뒤 다시 눌러 주세요.")); });
-    }
-    $("motionPermBtn").addEventListener("click", () => {
-      DeviceMotionEvent.requestPermission().then((r) => {
-        if (r === "granted") $("motionPermBtn").style.display = "none";
-        else setMsg("센서 권한이 거부됐어요. 브라우저 설정에서 허용해 주세요.");
-      }).catch(() => {});
-    });
+    function joinTeam(slot) { joinFlow(slot, false); }
+    // 센서 권한·터치 잠금 핸들러는 위 공통 패턴(joinFlow/showTouchLock)이 담당한다.
 
     function flushPeak() {
       const p = peak;
@@ -265,25 +475,6 @@
       }
     });
 
-    // 터치 잠금: 2초 길게 눌러 해제
-    let lockHoldTimer = null;
-    $("lockBtn").addEventListener("click", () => {
-      $("lockOverlay").style.display = "flex";
-      $("lockSub").textContent = "해제하려면 3초간 길게 누르세요";
-    });
-    const overlay = $("lockOverlay");
-    overlay.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      $("lockSub").textContent = "누르는 중… 그대로 유지하세요";
-      lockHoldTimer = setTimeout(() => {
-        overlay.style.display = "none";
-        lockHoldTimer = null;
-      }, 3000);
-    });
-    ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => overlay.addEventListener(ev, () => {
-      if (lockHoldTimer) { clearTimeout(lockHoldTimer); lockHoldTimer = null; }
-      if (overlay.style.display !== "none") $("lockSub").textContent = "해제하려면 3초간 길게 누르세요";
-    }));
     return;
   }
 

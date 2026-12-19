@@ -1,6 +1,8 @@
 // 아이퍼스트 플레이룸 공용 실시간 QR 동기화 서버 (의존성 없는 Node http + SSE)
 // 앱: referee(심판 전광판) / sensor(미트 센서 공용 방: 타격·보스·릴레이) / strike·boss·relay(옛 방, 하위 호환)
 // 방(room)마다 슬롯 1~10(심판 전광판은 경기장 10×심판 5명=1~50), 강제 덮어쓰기, 개별 해제·전체 초기화, 12초 하트비트 자동 해제.
+// 슬롯별 해제 세대 번호 gen(초기 0): 선생님 해제(kick)·전체 초기화(reset)·강제 교체(replaced) 시 +1 되어
+// 폰에 저장된 옛 gen의 이어하기가 무효화된다. timeout(하트비트·recover)·leave는 gen을 올리지 않아 자동 재입장이 유지된다.
 "use strict";
 const http = require("http");
 const crypto = require("crypto");
@@ -9,7 +11,7 @@ const PORT = process.env.PORT || 10000;
 const APPS = new Set(["referee", "sensor", "strike", "boss", "poomsae", "face", "relay"]);
 const HEARTBEAT_LIMIT_MS = 12000;
 
-// rooms: key `${app}/${room}` -> { app, room, hostToken, hostState, slots: Map<slot,{token,lastSeen}>, hostClients:Set<res>, deviceClients:Map<token,res> }
+// rooms: key `${app}/${room}` -> { app, room, hostToken, hostState, slots: Map<slot,{token,lastSeen}>, gens: Map<slot,gen>, hostClients:Set<res>, deviceClients:Map<token,res> }
 const rooms = new Map();
 
 function token() { return crypto.randomBytes(16).toString("hex"); }
@@ -21,9 +23,24 @@ function roomCode() {
 }
 function getRoom(app, room) { return rooms.get(app + "/" + room); }
 function maxSlot(app) { return app === "referee" ? 50 : 10; }
+// 슬롯 해제 세대 번호: 슬롯이 비어 있어도 방이 살아 있는 동안 유지된다.
+function slotGen(r, slot) {
+  if (!r.gens) r.gens = new Map();
+  return r.gens.get(slot) || 0;
+}
+function bumpGen(r, slot) {
+  const gen = slotGen(r, slot) + 1;
+  r.gens.set(slot, gen);
+  return gen;
+}
+// 점유 중 = 슬롯에 항목이 있고 하트비트가 살아 있음(12초 이내).
+function slotEntryAlive(r, slot) {
+  const entry = r.slots.get(slot);
+  return entry && Date.now() - entry.lastSeen <= HEARTBEAT_LIMIT_MS ? entry : null;
+}
 function slotsView(r) {
   const out = [];
-  for (let i = 1; i <= maxSlot(r.app); i++) out.push({ slot: i, connected: r.slots.has(i) });
+  for (let i = 1; i <= maxSlot(r.app); i++) out.push({ slot: i, connected: r.slots.has(i), gen: slotGen(r, i) });
   return out;
 }
 function send(res, obj) {
@@ -33,12 +50,19 @@ function notifyHost(r, obj) { r.hostClients.forEach((res) => send(res, obj)); }
 function notifySlots(r) { notifyHost(r, { type: "slots", slots: slotsView(r) }); }
 function broadcastDevices(r, obj) { r.deviceClients.forEach((res) => send(res, obj)); }
 
-function kickSlot(r, slot, reason) {
+// invalidate=true면 gen을 +1 해 저장된 이어하기 정보를 무효화한다(선생님 kick/reset, 강제 교체).
+// timeout(하트비트 감시·recover)·left는 invalidate 없이 호출해 자동 재입장을 유지한다.
+// 슬롯이 이미 비어 있어도 invalidate면 gen은 올린다(꺼져 있던 폰의 저장값 무효화 목적).
+function kickSlot(r, slot, reason, invalidate) {
   const entry = r.slots.get(slot);
-  if (!entry) return false;
+  if (invalidate) bumpGen(r, slot);
+  if (!entry) {
+    if (invalidate) notifySlots(r);
+    return false;
+  }
   r.slots.delete(slot);
   const res = r.deviceClients.get(entry.token);
-  if (res) { send(res, { type: "kicked", reason: reason || "kicked" }); try { res.end(); } catch (e) {} r.deviceClients.delete(entry.token); }
+  if (res) { send(res, { type: "kicked", reason: reason || "kicked", slot, gen: slotGen(r, slot) }); try { res.end(); } catch (e) {} r.deviceClients.delete(entry.token); }
   notifySlots(r);
   return true;
 }
@@ -127,6 +151,35 @@ const server = http.createServer(async (req, res) => {
   if (parts[0] !== "api" || parts[1] !== "live" || !APPS.has(parts[2])) { json(res, 404, { error: "not found" }); return; }
   const app = parts[2];
 
+  // 점유/유효성 조회(이어하기 버튼 표시 판단용):
+  // GET /api/live/:app/:room/slot-check?slot=N&gen=G[&token=T]
+  // -> 200 {exists, slot, occupied, valid, gen, self}
+  //   exists=false: 방 없음(gen=null). valid: gen이 현재 gen과 일치(해제 무효화 안 됨). gen 생략/형식 오류면 valid=false.
+  //   occupied: 다른 기기가 하트비트 살아 있는 상태로 점유 중. token이 점유자와 일치하면 self=true, occupied=false.
+  //   이어하기 버튼 표시 조건: exists && valid && !occupied
+  if (req.method === "GET" && parts[4] === "slot-check" && parts.length === 5) {
+    const slot = Number(url.searchParams.get("slot"));
+    if (!Number.isInteger(slot) || slot < 1 || slot > maxSlot(app)) { json(res, 400, { error: "slot 1-" + maxSlot(app) }); return; }
+    const roomObj = getRoom(app, parts[3]);
+    if (!roomObj) { json(res, 200, { exists: false, slot, occupied: false, valid: false, gen: null, self: false }); return; }
+    roomObj.lastActivity = Date.now();
+    const genParam = url.searchParams.get("gen");
+    const genNum = genParam === null || genParam.trim() === "" ? NaN : Number(genParam);
+    const curGen = slotGen(roomObj, slot);
+    const entry = slotEntryAlive(roomObj, slot);
+    const tk = url.searchParams.get("token");
+    const self = !!(entry && tk && entry.token === tk);
+    json(res, 200, {
+      exists: true,
+      slot,
+      occupied: !!entry && !self,
+      valid: Number.isInteger(genNum) && genNum >= 0 && genNum === curGen,
+      gen: curGen,
+      self
+    });
+    return;
+  }
+
   // 방 생성/복구: POST /api/live/:app/rooms {room?, hostToken?}
   if (req.method === "POST" && parts[3] === "rooms" && parts.length === 4) {
     const body = await readBody(req);
@@ -138,13 +191,13 @@ const server = http.createServer(async (req, res) => {
         room = null; // 남의 방이면 새 코드 발급
       } else {
         const hostToken = typeof body.hostToken === "string" && body.hostToken.length >= 16 ? body.hostToken : token();
-        rooms.set(app + "/" + room, { app, room, hostToken, hostState: null, slots: new Map(), hostClients: new Set(), deviceClients: new Map(), lastActivity: Date.now() });
+        rooms.set(app + "/" + room, { app, room, hostToken, hostState: null, slots: new Map(), gens: new Map(), hostClients: new Set(), deviceClients: new Map(), lastActivity: Date.now() });
         json(res, 200, { room, hostToken, slots: slotsView(getRoom(app, room)) }); return;
       }
     }
     do { room = roomCode(); } while (getRoom(app, room));
     const hostToken = token();
-    rooms.set(app + "/" + room, { app, room, hostToken, hostState: null, slots: new Map(), hostClients: new Set(), deviceClients: new Map(), lastActivity: Date.now() });
+    rooms.set(app + "/" + room, { app, room, hostToken, hostState: null, slots: new Map(), gens: new Map(), hostClients: new Set(), deviceClients: new Map(), lastActivity: Date.now() });
     json(res, 200, { room, hostToken, slots: slotsView(getRoom(app, room)) });
     return;
   }
@@ -190,15 +243,37 @@ const server = http.createServer(async (req, res) => {
   if (req.method !== "POST") { json(res, 405, { error: "method" }); return; }
   const body = await readBody(req);
 
-  // 슬롯 입장(강제 덮어쓰기): POST /join {slot}
+  // 슬롯 입장(강제 덮어쓰기): POST /join {slot[, resumeGen, token]}
+  // - resumeGen 없음: 일반 입장. 점유 중이면 강제 교체하고 gen을 +1 해 교체된 폰의 저장값을 무효화한다
+  //   (새 폰은 오른 gen을 받는다). 빈 슬롯 입장은 gen을 올리지 않는다.
+  // - resumeGen 있음: 이어하기 전용. 현재 gen과 다르면 409 {error:"stale-gen", valid:false, occupied, gen, slot},
+  //   다른 기기가 점유 중이면(본인 token 일치 제외) 교체하지 않고 409 {error:"occupied", valid:true, occupied:true, gen, slot}.
+  // - 성공: 200 {token, slot, gen, hostState}. 폰은 이 gen을 저장해야 한다(남을 교체해 입장하면 gen이 오른 값을 받는다).
+  //   본인 token이 점유자와 일치하는 재입장(새로고침 등)은 gen을 올리지 않는다.
   if (action === "join") {
     const slot = Number(body.slot);
     if (!Number.isInteger(slot) || slot < 1 || slot > maxSlot(app)) { json(res, 400, { error: "slot 1-" + maxSlot(app) }); return; }
-    if (r.slots.has(slot)) kickSlot(r, slot, "replaced");
+    const hasResume = body.resumeGen !== undefined && body.resumeGen !== null;
+    if (hasResume && (!Number.isInteger(body.resumeGen) || body.resumeGen < 0)) { json(res, 400, { error: "resumeGen must be a non-negative integer" }); return; }
+    let entry = slotEntryAlive(r, slot);
+    if (r.slots.has(slot) && !entry) kickSlot(r, slot, "timeout"); // 하트비트 죽은 좀비 항목 정리(gen 무효화 없음)
+    const curGen = slotGen(r, slot);
+    if (hasResume && body.resumeGen !== curGen) {
+      json(res, 409, { error: "stale-gen", valid: false, occupied: !!entry, gen: curGen, slot });
+      return;
+    }
+    if (entry) {
+      const self = typeof body.token === "string" && body.token === entry.token;
+      if (hasResume && !self) {
+        json(res, 409, { error: "occupied", valid: true, occupied: true, gen: curGen, slot });
+        return;
+      }
+      kickSlot(r, slot, "replaced", !self);
+    }
     const tk = token();
     r.slots.set(slot, { token: tk, lastSeen: Date.now() });
     notifySlots(r);
-    json(res, 200, { token: tk, slot, hostState: r.hostState });
+    json(res, 200, { token: tk, slot, gen: slotGen(r, slot), hostState: r.hostState });
     return;
   }
 
@@ -236,12 +311,21 @@ const server = http.createServer(async (req, res) => {
   }
   if (action === "kick") {
     const slot = Number(body.slot);
-    json(res, 200, { ok: kickSlot(r, slot, "kicked") });
+    if (!Number.isInteger(slot) || slot < 1 || slot > maxSlot(app)) { json(res, 400, { error: "slot 1-" + maxSlot(app) }); return; }
+    // 선생님 명시 해제: 연결 중이면 kicked 이벤트, gen +1로 저장값 무효화(빈 슬롯이어도 gen은 오른다).
+    // ok는 실제로 연결돼 있던 폰을 끊었는지 여부.
+    const ok = kickSlot(r, slot, "kicked", true);
+    json(res, 200, { ok, slot, gen: slotGen(r, slot) });
     return;
   }
   if (action === "reset") {
-    [...r.slots.keys()].forEach((slot) => kickSlot(r, slot, "reset"));
-    json(res, 200, { ok: true });
+    // 전체 초기화: 점유 슬롯은 reset 이벤트로 끊고, 빈 슬롯 포함 전 슬롯 gen +1로 저장값 전부 무효화.
+    for (let slot = 1; slot <= maxSlot(app); slot++) {
+      if (r.slots.has(slot)) kickSlot(r, slot, "reset", true);
+      else bumpGen(r, slot);
+    }
+    notifySlots(r);
+    json(res, 200, { ok: true, slots: slotsView(r) });
     return;
   }
   json(res, 404, { error: "not found" });

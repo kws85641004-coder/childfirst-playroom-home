@@ -121,9 +121,12 @@
     }
 
     return {
-      join: function (s) {
+      join: function (s, opts) {
         kicked = false;
-        return post("/api/live/" + app + "/" + room + "/join", { slot: s }).then(function (j) {
+        var body = { slot: s };
+        if (opts && typeof opts.resumeGen === "number") body.resumeGen = opts.resumeGen;
+        if (opts && typeof opts.gen === "number" && body.resumeGen === undefined) body.resumeGen = opts.gen;
+        return post("/api/live/" + app + "/" + room + "/join", body).then(function (j) {
           token = j.token; slot = j.slot;
           connect();
           if (hbTimer) clearInterval(hbTimer);

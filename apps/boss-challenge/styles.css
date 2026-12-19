@@ -250,3 +250,34 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:var(--tex
 
 .lock-icon{font-size:90px;line-height:1}
 .lock-text{white-space:nowrap;font-size:min(44px,10vw)!important}
+
+/* ===== 모바일 QR 한 화면 맞춤·이어하기·자동 터치 잠금 (100dvh) ===== */
+html.join-mode,html.join-mode body{overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.device-view{height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;box-sizing:border-box;justify-content:flex-start;gap:0;padding:max(10px,env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom))}
+.device-view #devicePick,.device-view #devicePlay{height:100%;min-height:0;box-sizing:border-box;gap:1.2vh;gap:1.2dvh}
+.device-view #devicePlay{justify-content:center}
+.device-view .resume-btn{flex:0 0 auto;width:100%;max-width:520px;height:clamp(48px,8vh,64px);height:clamp(48px,8dvh,64px);padding:0 10px;border-radius:16px;border:3px solid #00df86;background:#06351f;color:#d1fae5;font-family:inherit;font-weight:900;white-space:nowrap;cursor:pointer}
+.device-view .resume-btn{font-size:min(24px,5.4vw)}
+.device-view .resume-btn:active{background:#0a5c36}
+.device-view .device-title{flex:0 0 auto;line-height:1.1;white-space:nowrap;font-size:min(46px,5.5vh,9vw);font-size:min(46px,5.5dvh,9vw)}
+.device-view .device-sub{flex:0 0 auto;line-height:1.25;white-space:nowrap;font-size:min(21px,3.2vh,5.6vw);font-size:min(21px,3.2dvh,5.6vw)}
+.device-view .device-msg{flex:0 0 auto;min-height:22px;line-height:1.25;font-size:min(18px,3vh,4.8vw);font-size:min(18px,3dvh,4.8vw)}
+.device-view .device-team-grid{flex:1 1 auto;min-height:0;grid-template-rows:repeat(5,1fr);gap:1.2vh 12px;gap:1.2dvh 12px}
+.device-view .device-team-btn{height:auto;min-height:0;padding:0;border-radius:16px}
+.device-view .device-team-btn{font-size:min(38px,5vh,9vw);font-size:min(38px,5dvh,9vw)}
+.device-view .device-team-big{font-size:min(100px,15vh,24vw);font-size:min(100px,15dvh,24vw)}
+.device-view .device-status{font-size:min(34px,5.5vh,8vw);font-size:min(34px,5.5dvh,8vw)}
+.device-view .device-stats{font-size:min(25px,4vh);font-size:min(25px,4dvh)}
+.device-view .device-stats b{font-size:min(38px,6vh);font-size:min(38px,6dvh)}
+.device-view .device-btn{flex:0 0 auto;height:clamp(56px,9.5vh,84px);height:clamp(56px,9.5dvh,84px)}
+.device-view .device-btn{font-size:min(26px,6vw)}
+.device-view .lock-overlay{box-sizing:border-box;gap:2vh;gap:2dvh;padding:max(16px,env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none}
+.device-view .lock-overlay .lock-icon{line-height:1;font-size:min(84px,14vh);font-size:min(84px,14dvh)}
+.device-view .lock-title{color:#fff;line-height:1.15;white-space:nowrap;font-size:min(40px,10vw)!important}
+.device-view .lock-hint{color:#777;font-weight:800;line-height:1.3;white-space:nowrap;font-size:min(22px,5.6vw)}
+.device-view .lock-gauge{width:min(320px,72vw);height:10px;border-radius:999px;background:#222;overflow:hidden}
+.device-view .lock-gauge-fill{height:100%;width:0%;border-radius:999px;background:#00df86}
+.device-view .lock-actions{display:flex;flex-wrap:wrap;gap:12px;width:min(420px,88vw)}
+.device-view .lock-action-btn{flex:1 1 40%;height:60px;padding:0 8px;border-radius:14px;border:2px solid #3a4356;background:#1a212f;color:#fff;font-family:inherit;font-weight:900;white-space:nowrap;cursor:pointer}
+.device-view .lock-action-btn{font-size:min(24px,6vw)}
+.device-view .lock-relock-btn{flex-basis:100%;border-color:#00df86;background:#00df86;color:#071018}
